@@ -33,10 +33,12 @@ jobs:
           cache: "false"
       - run: cargo fmt --all --check
 
-  clippy:
-    name: Clippy (${{ matrix.os }})
+  # Clippy and the tests share one job per OS: one runner each (macOS runners are the scarce ones, and a job that
+  # never gets a runner fails the whole run) and one dependency download.
+  check:
+    name: Clippy and tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
     defaults:
@@ -52,31 +54,14 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-rust
-      - run: cargo clippy --all-targets --locked -- -D warnings
-
-  test:
-    name: Test (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    defaults:
-      run:
-        shell: bash
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-rust
+      - name: Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
       - name: Require the OpenSSH client tools
         # the agent end-to-end test silently passes when ssh-add is missing; the agent is Unix-only
         if: runner.os != 'Windows'
         run: command -v ssh-add ssh-keygen
-      - run: cargo test --locked
+      - name: Tests
+        run: cargo test --locked
 
   loc:
     name: Source file size
@@ -147,7 +132,7 @@ jobs:
   ci-ok:
     name: CI OK
     if: always()
-    needs: [fmt, clippy, test, loc, docs, deny, workflows]
+    needs: [fmt, check, loc, docs, deny, workflows]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
