@@ -204,6 +204,17 @@ impl App {
                 }
                 ui.label(RichText::new(tf!("Encrypted vault: {}", "Archivio cifrato: {}", data_dir().join("vault.scrigno").display())).size(12.0).color(muted()));
             });
+            // the notice GPL section 5(d) asks an interactive program to show
+            settings_card(ui, t!("About", "Informazioni"), |ui| {
+                ui.label(format!("Scrigno {}", env!("CARGO_PKG_VERSION")));
+                let notice = t!(
+                    "Free software under the GNU General Public License, version 3 or later, with no warranty.",
+                    "Software libero con licenza GNU General Public License, versione 3 o successiva, senza garanzia."
+                );
+                ui.label(RichText::new(notice).size(12.0).color(muted()));
+                let source = tf!("Source code: {}", "Codice sorgente: {}", env!("CARGO_PKG_REPOSITORY"));
+                ui.label(RichText::new(source).size(12.0).color(muted()));
+            });
         });
         if toggle_sk {
             self.show_secret_key = !self.show_secret_key;

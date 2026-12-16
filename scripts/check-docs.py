@@ -9,7 +9,7 @@ Checks:
   2. Inline-code repo paths (`src/...`, `docs/...`, `scripts/...`, `.github/...`, `.claude/...`) and `NAME.md`
      files exist.
   3. README.md and docs/ never point at gitignored files: they do not exist in a fresh clone.
-  4. The README "Project layout" tree lists every module under src/ and names nothing that is gone.
+  4. The "Project layout" tree in CONTRIBUTING.md lists every module under src/ and names nothing that is gone.
   5. Every .rs file opens with a `//!` doc comment (CLAUDE.md convention; tests.rs files are exempt).
 
 usage: check-docs.py        (exit status 1 when anything is wrong)
@@ -116,7 +116,7 @@ def check_docs() -> int:
 
 
 def check_layout() -> None:
-    readme = ROOT / "README.md"
+    readme = ROOT / "CONTRIBUTING.md"
     lines = readme.read_text(encoding="utf-8").splitlines()
     start = next((i for i, line in enumerate(lines) if HEADING.match(line) and "project layout" in line.lower()), None)
     if start is None:

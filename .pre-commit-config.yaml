@@ -94,7 +94,7 @@ repos:
         language: system
         types: [rust]
         pass_filenames: false
-      # links, inline-code paths, the README layout and `//!` headers; the same script runs in CI.
+      # links, inline-code paths, the CONTRIBUTING layout and `//!` headers; the same script runs in CI.
       # `language: python` runs it in the hook's own venv, so it works wherever pre-commit does
       - id: docs-check
         name: docs match the repository

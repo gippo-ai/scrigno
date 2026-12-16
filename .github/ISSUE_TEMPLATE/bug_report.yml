@@ -1,0 +1,52 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Never paste a real vault, Secret Key, password or private key**, and reproduce with a
+        throwaway data directory (`SCRIGNO_HOME=<empty dir>`) when you can. A security problem goes to a
+        [private advisory](https://github.com/gippo-ai/scrigno/security/advisories/new) instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Create an account in an empty SCRIGNO_HOME
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Scrigno version
+      description: "`scrigno --version`, or the release archive name."
+      placeholder: "0.3.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [macOS (Apple Silicon), macOS (Intel), Linux, Windows]
+    validations:
+      required: true
+  - type: input
+    id: os-version
+    attributes:
+      label: OS version and desktop
+      placeholder: "macOS 15.2 / Ubuntu 24.04, GNOME on Wayland / Windows 11"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Output or screenshots
+      description: Terminal output (check it holds no secrets) or a screenshot.
+      render: text

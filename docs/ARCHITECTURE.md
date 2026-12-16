@@ -127,4 +127,4 @@ targets as described in CLAUDE.md (Commands).
 | `Session::save` refuses to write over a file that is newer than the session's copy, or another file at the same revision; a second window on the data directory is refused | `src/vault/session/mod.rs`, `src/vault/lock.rs` |
 | Idle and clipboard timers use `idle::Activity`, never a bare `Instant` (which stops during sleep) | `src/idle.rs` |
 | Hand-written source files stay under 500 lines | `scripts/check-loc.sh`, `.claude/hooks/check-loc.sh` |
-| Every module opens with a `//!` comment; docs links and the README layout match the repo | `scripts/check-docs.py` (pre-commit `docs-check`, CI `docs` job) |
+| Every module opens with a `//!` comment; docs links and the CONTRIBUTING layout match the repo | `scripts/check-docs.py` (pre-commit `docs-check`, CI `docs` job) |

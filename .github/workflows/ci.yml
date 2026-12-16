@@ -101,7 +101,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-rust
-      - name: Links, paths, README layout and module headers
+      - name: Links, paths, CONTRIBUTING layout and module headers
         run: python3 scripts/check-docs.py
       - name: Rustdoc warnings are errors
         run: cargo doc --no-deps --document-private-items --locked

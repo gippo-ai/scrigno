@@ -34,6 +34,8 @@ def main() -> int:
     files = {
         f"{name}/{exe}": release_dir / exe,
         f"{name}/README.md": Path("README.md"),
+        # GPL-3.0-or-later: the licence travels with every copy of the program
+        f"{name}/LICENSE": Path("LICENSE"),
         # the binary embeds these: their licences require the notice to travel with every copy
         f"{name}/licenses/Inter-OFL.txt": Path("assets/fonts/Inter-OFL.txt"),
         f"{name}/licenses/Phosphor-MIT.txt": Path("assets/icons/Phosphor-MIT.txt"),

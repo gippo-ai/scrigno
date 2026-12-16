@@ -1,0 +1,27 @@
+name: Feature request
+description: An idea or an improvement
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Scrigno is local-first on purpose: no server, no account, no network access in the vault. Ideas that need
+        those are likely out of scope, but say why you need them: there may be another way.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you would like
+    validations:
+      required: true
+  - type: textarea
+    id: security
+    attributes:
+      label: Security impact
+      description: Does this change what is stored, what leaves the vault, or what a prompt approves?
