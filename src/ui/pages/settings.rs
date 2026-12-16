@@ -1,6 +1,6 @@
 //! Settings page: security, SSH, vaults, account, import and export.
 
-use super::{page_title, settings_card};
+use super::{page_title, setting_row, settings_card};
 use crate::ui::App;
 use crate::ui::appearance::{self, Appearance};
 use crate::ui::icons::Icon;
@@ -53,8 +53,7 @@ impl App {
             page_title(ui, t!("Settings", "Impostazioni"), t!("Security, SSH agent, account and data.", "Sicurezza, agente SSH, account e dati."));
             let st = &mut settings;
             settings_card(ui, t!("Appearance", "Aspetto"), |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(t!("Theme", "Tema"));
+                setting_row(ui, t!("Theme", "Tema"), |ui| {
                     segmented(
                         ui,
                         &mut appearance,
@@ -65,14 +64,12 @@ impl App {
                         ],
                     );
                 });
-                ui.horizontal(|ui| {
-                    ui.label("Language / Lingua");
+                setting_row(ui, "Language / Lingua", |ui| {
                     language_combo(ui, &mut language);
                 });
             });
             settings_card(ui, t!("Security", "Sicurezza"), |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(t!("Lock automatically after", "Blocca automaticamente dopo"));
+                setting_row(ui, t!("Lock automatically after", "Blocca automaticamente dopo"), |ui| {
                     let label = |m: i64| match m {
                         m if m < 0 => t!("Never", "Mai").to_string(),
                         0 => t!("Immediately", "Subito").to_string(),
@@ -94,16 +91,14 @@ impl App {
             });
             settings_card(ui, t!("SSH agent and keys", "Agente SSH e chiavi"), |ui| {
                 check_box(ui, &mut st.ssh_agent_enabled, t!("Use the SSH agent", "Usa l'agente SSH"));
-                ui.horizontal(|ui| {
-                    ui.label(t!("Remember approvals", "Ricorda le autorizzazioni"));
+                setting_row(ui, t!("Remember approvals", "Ricorda le autorizzazioni"), |ui| {
                     combo_box("ad").selected_text(st.approval_duration.label()).show_ui(ui, |ui| {
                         for d in ApprovalDuration::ALL {
                             ui.selectable_value(&mut st.approval_duration, d, d.label());
                         }
                     });
                 });
-                ui.horizontal(|ui| {
-                    ui.label(t!("Ask for approval for", "Chiedi l'autorizzazione per"));
+                setting_row(ui, t!("Ask for approval for", "Chiedi l'autorizzazione per"), |ui| {
                     combo_box("am").selected_text(st.approval_model.label()).show_ui(ui, |ui| {
                         for m in [AuthModel::ApplicationAndTerminalSession, AuthModel::Application] {
                             ui.selectable_value(&mut st.approval_model, m, m.label());
@@ -112,8 +107,7 @@ impl App {
                 });
                 check_box(ui, &mut st.allow_sha1_rsa, t!("Allow RSA signatures with SHA-1 (ssh-rsa) for very old servers", "Consenti firme RSA con SHA-1 (ssh-rsa) per server molto vecchi"));
                 ui.label(RichText::new(t!("Off by default: SHA-1 is no longer considered safe, and recent OpenSSH clients use rsa-sha2.", "Disattivato per impostazione predefinita: SHA-1 non è più considerato sicuro e i client OpenSSH recenti usano rsa-sha2.")).size(12.0).color(muted()));
-                ui.horizontal(|ui| {
-                    ui.label(t!("Default type for new keys", "Tipo predefinito per le nuove chiavi"));
+                setting_row(ui, t!("Default type for new keys", "Tipo predefinito per le nuove chiavi"), |ui| {
                     segmented(
                         ui,
                         &mut st.keygen_type,
@@ -157,8 +151,7 @@ impl App {
                 ui.label(RichText::new(t!("A vault can be deleted only when it is empty. Its name matters to the SSH agent's configuration file.", "Un archivio si può eliminare solo quando è vuoto. Il nome conta per il file di configurazione dell'agente SSH.")).size(12.0).color(muted()));
             });
             settings_card(ui, "Account", |ui| {
-                ui.horizontal(|ui| {
-                    ui.label("Secret Key:");
+                setting_row(ui, "Secret Key", |ui| {
                     ui.label(RichText::new(if show_sk { secret.to_string() } else { "A3-••••••-••••••-•••••-•••••-•••••-•••••".into() }).monospace().color(ink()));
                     if tonal_button(ui, None, if show_sk { t!("Hide", "Nascondi") } else { t!("Show", "Mostra") }).clicked() {
                         toggle_sk = true;

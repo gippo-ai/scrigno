@@ -46,6 +46,7 @@ To look at the window without a vault, render it from sample data:
 cargo run -- --screenshot docs/screenshot.png --view home
 # options: --view home|item|login|issue|security|ssh|settings|edit|generator|new|menu|approval|lock|create, --dark,
 #          --size 960x600, --lang it (this run only; the saved choice is untouched)
+#          --ppp 1 (draw at 1x, as on a 1080p monitor, whatever screen the window opens on)
 # use SCRIGNO_HOME=<empty dir> for lock and create, which read the data directory
 ```
 
@@ -76,8 +77,8 @@ src/
 
 The domain layers (`crypto`, `vault`, `generator`, `ssh`) never depend on the UI. Module responsibilities, the
 unlock and save flows and the platform split are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); the visual system is
-in [DESIGN.md](DESIGN.md). Fonts are in `assets/fonts/` (Inter, SIL Open Font License), icons in `assets/icons/`
-(Phosphor Duotone, MIT, rendered by `scripts/build-icons.mjs`), brand images and tokens in `brand/`.
+in [DESIGN.md](DESIGN.md). Fonts are in `assets/fonts/` (Inter, SIL Open Font License), icons in `assets/icons/src/`
+(Phosphor Duotone SVGs, MIT, rasterised at run time), brand images and tokens in `brand/`.
 
 ## Write the change
 

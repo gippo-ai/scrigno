@@ -45,16 +45,14 @@ pub(super) fn backup_card(
             .size(12.0)
             .color(muted()),
         );
-        ui.horizontal(|ui| {
-            ui.label(t!("Folder", "Cartella"));
+        super::setting_row(ui, t!("Folder", "Cartella"), |ui| {
             ui.add(
                 egui::TextEdit::singleline(&mut st.backup_dir)
                     .hint_text(t!("path of the backup folder", "percorso della cartella dei backup"))
                     .desired_width(320.0),
             );
         });
-        ui.horizontal(|ui| {
-            ui.label(t!("Copies to keep", "Copie da tenere"));
+        super::setting_row(ui, t!("Copies to keep", "Copie da tenere"), |ui| {
             combo_box("backup-keep")
                 .selected_text(st.backup_keep.to_string())
                 .show_ui(ui, |ui| {

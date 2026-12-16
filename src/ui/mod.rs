@@ -25,6 +25,7 @@ mod screens;
 mod secret;
 mod state;
 mod theme;
+mod vector;
 mod widgets;
 mod windows;
 
@@ -157,7 +158,7 @@ impl App {
         let appearance = appearance::load();
         cc.egui_ctx.set_theme(appearance.preference());
         let mut app = App {
-            brand: brand::Brand::load(&cc.egui_ctx),
+            brand: brand::Brand::load(),
             sidebar_rail: false,
             lock_reveal: false,
             appearance,
@@ -262,7 +263,6 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         theme::sync(&ctx);
-        self.scrim(&ctx);
         match self.screen {
             Screen::Lock => self.lock_screen(ui),
             Screen::Create => self.create_screen(ui),
@@ -270,6 +270,7 @@ impl eframe::App for App {
             Screen::Main => self.main_screen(ui),
             Screen::Busy => self.busy_screen(ui),
         }
+        self.scrim(&ctx, ui.layer_id());
         self.approval_window(&ctx);
         self.cli_approval_window(&ctx);
         self.recovery_window(&ctx);
@@ -298,6 +299,7 @@ impl eframe::App for App {
                         });
                 });
         }
+        theme::fit_text_to_screen(&ctx);
         self.screenshot(&ctx);
     }
 

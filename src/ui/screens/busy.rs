@@ -7,7 +7,7 @@ use eframe::egui::{self, RichText};
 
 impl App {
     pub(in crate::ui) fn busy_screen(&mut self, ui: &mut egui::Ui) {
-        let brand = self.brand.clone();
+        let brand = self.brand;
         let mut quit = false;
         Self::centered_card(ui, &brand, 420.0, |ui| {
             ui.vertical_centered(|ui| {

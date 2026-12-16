@@ -13,7 +13,7 @@ use eframe::egui::{self, CornerRadius, Margin, RichText};
 
 impl App {
     pub(in crate::ui) fn lock_screen(&mut self, ui: &mut egui::Ui) {
-        let brand = self.brand.clone();
+        let brand = self.brand;
         let has_device_sk = self.device_sk.is_some();
         // typed when the device remembers none, or when the person wants a different one (an older backup, a rotated key)
         let show_sk = !has_device_sk || self.use_other_sk;

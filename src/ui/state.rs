@@ -86,10 +86,16 @@ pub struct ShotArgs {
     /// `item` (default), `home`, `login`, `security`, `ssh`, `settings`, `lock` or `create`.
     pub view: String,
     pub dark: bool,
+    /// Pixels per point to draw at, whatever the screen the window opens on (`--ppp 1` shows a 1x monitor).
+    pub ppp: Option<f32>,
+    /// The window size in points.
+    pub size: [f32; 2],
 }
 
 pub(super) struct Screenshot {
     pub(super) path: PathBuf,
+    pub(super) ppp: Option<f32>,
+    pub(super) size: [f32; 2],
     /// When the window opened: the picture waits for entrance animations to finish.
     pub(super) started: std::time::Instant,
     /// Show the account menu open.

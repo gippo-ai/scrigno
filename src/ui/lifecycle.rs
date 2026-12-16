@@ -79,6 +79,8 @@ impl App {
         self.session = Some(Session::ephemeral(data));
         self.shot = Some(Screenshot {
             path: args.path,
+            ppp: args.ppp,
+            size: args.size,
             started: std::time::Instant::now(),
             open_menu,
             requested: false,
@@ -191,6 +193,14 @@ impl App {
         if shot.done.load(Ordering::SeqCst) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             return;
+        }
+        // another scale than the screen's: zoom, and size the window so the picture keeps its size in points
+        if let (Some(target), Some(native)) = (shot.ppp, ctx.native_pixels_per_point())
+            && (ctx.pixels_per_point() - target).abs() > 0.001
+        {
+            ctx.set_zoom_factor(target / native);
+            let inner = egui::Vec2::from(shot.size) * target / native;
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(inner));
         }
         if self.frame >= 120 && shot.started.elapsed() >= std::time::Duration::from_millis(1500) && !shot.requested {
             shot.requested = true;

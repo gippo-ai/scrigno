@@ -29,7 +29,7 @@ pub(in crate::ui) fn kit_text(account: &str, secret_key: &str) -> String {
 
 impl App {
     pub(in crate::ui) fn kit_screen(&mut self, ui: &mut egui::Ui) {
-        let brand = self.brand.clone();
+        let brand = self.brand;
         let Some(s) = &self.session else { return };
         let sk = s.secret_key.clone();
         let name = s.data.account_name.clone();

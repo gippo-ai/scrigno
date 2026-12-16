@@ -15,7 +15,7 @@ use crate::ui::icons::Icon;
 use crate::ui::paint::{self, HERO};
 use crate::ui::theme::{CYAN, VIOLET, bold};
 use crate::ui::widgets::{card_frame, language_combo};
-use eframe::egui::{self, Align, Align2, Color32, FontId, Layout, Margin, Rect, Sense, UiBuilder, Vec2};
+use eframe::egui::{self, Align, Align2, Color32, FontId, Layout, Margin, Rect, UiBuilder, Vec2};
 
 /// Words of the brand panel (the line is the brand kit's own).
 fn headline() -> &'static str {
@@ -70,12 +70,7 @@ fn brand_panel(ui: &mut egui::Ui, rect: Rect, brand: &Brand) {
     let mut y = (rect.center().y - total / 2.0).max(rect.top() + 36.0);
     let sym_rect = Rect::from_min_size(egui::pos2(rect.left() + pad - 14.0, y), Vec2::splat(sym));
     paint::glow(&p, sym_rect.center(), sym * 0.9, CYAN.gamma_multiply(0.35));
-    p.image(
-        brand.symbol.id(),
-        sym_rect,
-        Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-        Color32::WHITE,
-    );
+    brand.symbol.paint(&p, sym_rect, Color32::WHITE);
     y += sym + 24.0;
     p.galley(egui::pos2(rect.left() + pad, y), head.clone(), Color32::WHITE);
     y += head.size().y + 14.0;
@@ -145,12 +140,6 @@ impl App {
 
     /// The symbol, centred, at the head of a form.
     fn logo(ui: &mut egui::Ui, brand: &Brand) {
-        let (rect, _) = ui.allocate_exact_size(brand.symbol_small.size, Sense::hover());
-        ui.painter().image(
-            brand.symbol_small.id(),
-            rect,
-            Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-            Color32::WHITE,
-        );
+        brand.symbol_small.show(ui, brand.symbol_small.size);
     }
 }

@@ -12,7 +12,7 @@ use eframe::egui::{self, RichText};
 
 impl App {
     pub(in crate::ui) fn create_screen(&mut self, ui: &mut egui::Ui) {
-        let brand = self.brand.clone();
+        let brand = self.brand;
         let mut create = false;
         let mut restore = false;
         let mut back = false;

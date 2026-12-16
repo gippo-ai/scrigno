@@ -1,6 +1,7 @@
 //! Surfaces: the solid card, the translucent "glass" card, and the floating panel; plus the category tile.
 
 use crate::generator::Strength;
+use crate::ui::brand::Picture;
 use crate::ui::icons::Icon;
 use crate::ui::paint::{self, HERO, Stop};
 use crate::ui::theme::{CYAN, HERO_SHADOW, avatar_color, category_tint, pal, semibold, strength_color};
@@ -115,7 +116,7 @@ pub(in crate::ui) fn strength_bar(ui: &mut egui::Ui, strength: Strength, pct: u3
 pub(in crate::ui) fn paint_hero_tile(
     p: &egui::Painter,
     rect: egui::Rect,
-    watermark: Option<(egui::TextureId, egui::Rect, u8)>,
+    watermark: Option<(&Picture, egui::Rect, u8)>,
 ) {
     p.add(
         Shadow {
@@ -134,8 +135,7 @@ pub(in crate::ui) fn paint_hero_tile(
         (0.3 * rect.width()).min(170.0),
         CYAN.gamma_multiply(0.28),
     );
-    if let Some((texture, at, alpha)) = watermark {
-        let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
-        clipped.image(texture, at, uv, Color32::from_white_alpha(alpha));
+    if let Some((mark, at, alpha)) = watermark {
+        mark.paint(&clipped, at, Color32::from_white_alpha(alpha));
     }
 }

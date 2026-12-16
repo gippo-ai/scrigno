@@ -3,6 +3,7 @@
 use super::breach_check::{BreachAction, breach_card};
 use super::page_title;
 use crate::ui::App;
+use crate::ui::brand::Picture;
 use crate::ui::icons::Icon;
 use crate::ui::paint;
 use crate::ui::state::Nav;
@@ -161,7 +162,7 @@ fn stats(f: &Figures) -> [Stat<'static>; 3] {
 }
 
 /// The score on the brand tile, and the three numbers beside it (under it on a narrow window).
-fn score_row(ui: &mut egui::Ui, report: &Report, figures: &Figures, mark: (egui::TextureId, Vec2)) {
+fn score_row(ui: &mut egui::Ui, report: &Report, figures: &Figures, mark: Picture) {
     let width = ui.available_width();
     let (hero, rest, tile_h) = if width < 860.0 {
         let (a, _) = ui.allocate_exact_size(Vec2::new(width, 168.0), Sense::hover());
@@ -179,7 +180,7 @@ fn score_row(ui: &mut egui::Ui, report: &Report, figures: &Figures, mark: (egui:
     paint_hero_tile(
         p,
         hero,
-        Some((mark.0, egui::Rect::from_center_size(mark_at, mark.1 * 0.52), 26)),
+        Some((&mark, egui::Rect::from_center_size(mark_at, mark.size * 0.52), 26)),
     );
     let ring_at = egui::pos2(hero.left() + 26.0 + 64.0, hero.center().y);
     let track = Color32::from_white_alpha(46);
@@ -320,7 +321,7 @@ impl App {
             _ => None,
         };
         let running = self.breach_rx.is_some();
-        let mark = (self.brand.watermark.id(), self.brand.watermark.size);
+        let mark = self.brand.watermark;
         let Some(d) = self.data() else { return };
         let Some(report) = review else { return };
         let mut path = d.settings.breach_file.clone();

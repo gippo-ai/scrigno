@@ -91,12 +91,16 @@ and accessible-name states.
 - **Search field**: a 46 high rounded pill with the search icon, focus shown as a 2 px accent edge.
 - **Pill**: a small rounded label for a state; the words carry the meaning.
 - **Score ring**: an arc over a track, brand colours when healthy, amber or red when not, with the score inside.
-- **Icons**: Phosphor Duotone (MIT), rendered to PNG by `scripts/build-icons.mjs` from `assets/icons/src` and embedded
-  (`src/ui/icons.rs`). Places and kinds of thing (the sidebar, the item categories, empty states) are drawn with the
+- **Icons**: Phosphor Duotone (MIT), SVGs in `assets/icons/src`, embedded and rasterised for the exact device pixels
+  they cover (`src/ui/icons.rs`, `src/ui/vector.rs`), on a rect snapped to the pixel grid, so they stay sharp on a 1x
+  monitor. Places and kinds of thing (the sidebar, the item categories, empty states) are drawn with the
   brand gradient: cyan to blue to violet on the navy column and in the dark theme, electric to violet on light
-  surfaces. Ordinary icons (copy, eye, close, chevrons, search) are white masks tinted at draw time; the simplest of
-  those come from the Bold weight, because the duotone version of a plus or a chevron has a filled square behind it.
-  A warning icon keeps its amber.
+  surfaces, with the duotone fill. Ordinary icons (copy, eye, close, chevrons, search) are tinted at draw time and drop
+  the duotone fill, so a small control icon is a clean line; the simplest of them come from the Bold weight. A warning
+  icon keeps its amber. The brand marks are the kit's SVGs, drawn the same way.
+- **Text**: Inter with hinting on and sub-pixel binning off: glyphs sit on whole pixels, which keeps stems sharp at 1x.
+  Below 1.5 pixels per point both themes darken glyph edges a little (`2c - c²` coverage), as OS text renderers do, so
+  thin stems do not fade to grey; a dense screen keeps egui's default per theme (`theme::fit_text_to_screen`).
 - **Toast**: navy pill at the bottom centre with a cyan check.
 
 ## Layout

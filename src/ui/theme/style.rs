@@ -3,6 +3,34 @@
 use super::{DARK, LIGHT, Palette, fonts, semibold};
 use eframe::egui::style::{HandleShape, ScrollStyle, WidgetVisuals};
 use eframe::egui::{self, Color32, CornerRadius, FontId, Margin, Shadow, Stroke, TextStyle, Theme, Vec2};
+use eframe::epaint::FontColorTransferFunction;
+
+/// Below this many pixels per point a screen is "1x" (a 1080p monitor, not a Retina one).
+const LOW_DENSITY: f32 = 1.5;
+
+/// How glyph coverage becomes alpha. On a 1x screen both themes darken the stems a little (as the OS text renderers
+/// do), or a 14 px stem of one pixel or less fades to grey; on a dense screen each theme keeps egui's own choice.
+fn text_transfer(theme: Theme, pixels_per_point: f32) -> FontColorTransferFunction {
+    if pixels_per_point < LOW_DENSITY {
+        FontColorTransferFunction::TwoCoverageMinusCoverageSq
+    } else if theme == Theme::Dark {
+        FontColorTransferFunction::DARK_MODE_DEFAULT
+    } else {
+        FontColorTransferFunction::LIGHT_MODE_DEFAULT
+    }
+}
+
+/// Fits the text rendering to the density of the screen the window is on now; a window dragged between a Retina
+/// display and a 1080p monitor changes it. Cheap when nothing changed (the font atlas is rebuilt only on a change).
+pub(in crate::ui) fn fit_text_to_screen(ctx: &egui::Context) {
+    let ppp = ctx.pixels_per_point();
+    for theme in [Theme::Light, Theme::Dark] {
+        let want = text_transfer(theme, ppp);
+        if ctx.style_of(theme).visuals.text_options.color_transfer_function != want {
+            ctx.style_mut_of(theme, |s| s.visuals.text_options.color_transfer_function = want);
+        }
+    }
+}
 
 /// Controls (buttons, fields, combo boxes) are this round; cards and panels are rounder (see `widgets`).
 const CONTROL_RADIUS: u8 = 10;
@@ -50,6 +78,8 @@ fn visuals(p: &Palette) -> egui::Visuals {
     } else {
         egui::Visuals::light()
     };
+    // whole-pixel glyph positions: binning to quarter pixels evens out kerning but blurs every stem on a 1x screen
+    v.text_options.subpixel_binning = false;
     v.panel_fill = p.panel;
     v.window_fill = p.panel;
     v.window_stroke = Stroke::new(1.0, p.line_strong);
@@ -91,4 +121,31 @@ fn visuals(p: &Palette) -> egui::Visuals {
     v.widgets.active = widget(p.accent_soft, p.accent, p.text);
     v.widgets.open = widget(p.panel, p.line_strong, p.text);
     v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_1x_screen_darkens_the_stems_in_both_themes_and_a_dense_one_keeps_the_defaults() {
+        for theme in [Theme::Light, Theme::Dark] {
+            assert_eq!(
+                text_transfer(theme, 1.0),
+                FontColorTransferFunction::TwoCoverageMinusCoverageSq
+            );
+            assert_eq!(
+                text_transfer(theme, 1.25),
+                FontColorTransferFunction::TwoCoverageMinusCoverageSq
+            );
+        }
+        assert_eq!(
+            text_transfer(Theme::Light, 2.0),
+            FontColorTransferFunction::LIGHT_MODE_DEFAULT
+        );
+        assert_eq!(
+            text_transfer(Theme::Dark, 2.0),
+            FontColorTransferFunction::DARK_MODE_DEFAULT
+        );
+    }
 }

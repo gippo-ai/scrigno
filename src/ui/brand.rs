@@ -1,30 +1,64 @@
 //! Brand images from `brand/` (kit v2.4): the symbol, a white watermark of it, the horizontal lockup for the navy column, and the window icon.
 //!
-//! The PNGs are embedded and resized once at start to about twice the size they are shown at, in premultiplied alpha so
-//! the soft edges of the transparent logos do not pick up a dark fringe.
+//! The marks are the kit's SVGs, rasterised for the exact pixels they cover (see `vector`), so they stay sharp on a 1x
+//! monitor and on a Retina one alike. The window icon is the kit's PNG, which the OS scales itself.
 
-use eframe::egui::{self, ColorImage, TextureHandle, TextureOptions, Vec2};
-use image::{ImageFormat, imageops};
+use super::vector;
+use eframe::egui::{self, Color32, Painter, Rect, Vec2};
+use image::ImageFormat;
 
-const SYMBOL: &[u8] = include_bytes!("../../brand/logo/png/scrigno-symbol-gradient-1024.png");
-const SYMBOL_WHITE: &[u8] = include_bytes!("../../brand/logo/png/scrigno-symbol-mono-white-1200.png");
-const LOCKUP_ON_NAVY: &[u8] = include_bytes!("../../brand/logo/png/scrigno-horizontal-dark-1920.png");
+const SYMBOL: &str = include_str!("../../brand/logo/svg/scrigno-symbol-gradient.svg");
+const SYMBOL_WHITE: &str = include_str!("../../brand/logo/svg/scrigno-symbol-mono-white.svg");
+const LOCKUP_ON_NAVY: &str = include_str!("../../brand/logo/svg/scrigno-horizontal-dark.svg");
 const APP_ICON: &[u8] = include_bytes!("../../brand/app-icon/scrigno-app-dark-256.png");
 
-/// A decoded image and the size (in points) it is meant to be drawn at.
-#[derive(Clone)]
+/// A vector mark and the size (in points) it is usually drawn at.
+#[derive(Clone, Copy)]
 pub(super) struct Picture {
-    tex: TextureHandle,
+    name: &'static str,
+    svg: &'static str,
     pub size: Vec2,
 }
 
 impl Picture {
-    pub(super) fn id(&self) -> egui::TextureId {
-        self.tex.id()
+    /// `width` points wide, as tall as the artwork's proportions make it.
+    fn new(name: &'static str, svg: &'static str, width: f32) -> Self {
+        let aspect = view_box(svg).map_or(1.0, |(w, h)| h / w);
+        Picture {
+            name,
+            svg,
+            size: Vec2::new(width, width * aspect),
+        }
+    }
+
+    /// Draws the mark into `rect`, tinted by `tint` (white keeps its colours; a white alpha fades it).
+    pub(super) fn paint(&self, p: &Painter, rect: Rect, tint: Color32) {
+        let svg = self.svg;
+        vector::paint(p, self.name, 0, rect, tint, || Some(svg.to_owned()));
+    }
+
+    /// Takes room for the mark at `size` in the layout and draws it there.
+    pub(super) fn show(&self, ui: &mut egui::Ui, size: Vec2) {
+        let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+        if ui.is_rect_visible(rect) {
+            self.paint(ui.painter(), rect, Color32::WHITE);
+        }
     }
 }
 
-#[derive(Clone)]
+/// Width and height of an SVG's `viewBox`.
+fn view_box(svg: &str) -> Option<(f32, f32)> {
+    let start = svg.find("viewBox=\"")? + "viewBox=\"".len();
+    let len = svg[start..].find('"')?;
+    let mut numbers = svg[start..start + len]
+        .split_whitespace()
+        .skip(2)
+        .map(str::parse::<f32>);
+    let (w, h) = (numbers.next()?.ok()?, numbers.next()?.ok()?);
+    (w > 0.0 && h > 0.0).then_some((w, h))
+}
+
+#[derive(Clone, Copy)]
 pub(super) struct Brand {
     /// The coloured symbol, large (hero) and small (headers, forms).
     pub symbol: Picture,
@@ -35,47 +69,13 @@ pub(super) struct Brand {
     pub lockup_on_navy: Picture,
 }
 
-/// Decodes `png` and resizes it to `width_px` wide, keeping the aspect ratio.
-fn decode(png: &[u8], width_px: u32) -> Option<ColorImage> {
-    let img = image::load_from_memory_with_format(png, ImageFormat::Png)
-        .ok()?
-        .to_rgba8();
-    let height_px = (f64::from(img.height()) * f64::from(width_px) / f64::from(img.width()))
-        .round()
-        .max(1.0) as u32;
-    // premultiply before resizing, so transparent pixels do not drag their (black) colour into the edge
-    let mut pre = img;
-    for p in pre.pixels_mut() {
-        let a = u32::from(p.0[3]);
-        for c in &mut p.0[..3] {
-            *c = ((u32::from(*c) * a + 127) / 255) as u8;
-        }
-    }
-    let out = imageops::resize(&pre, width_px, height_px, imageops::FilterType::Lanczos3);
-    Some(ColorImage::from_rgba_premultiplied(
-        [width_px as usize, height_px as usize],
-        out.as_raw(),
-    ))
-}
-
-fn picture(ctx: &egui::Context, name: &str, png: &[u8], width_pt: f32) -> Picture {
-    // twice the points: sharp on a 2x display, and still fine on a 1x one
-    let px = (width_pt * 2.0).round() as u32;
-    let image = decode(png, px).unwrap_or_else(|| ColorImage::filled([1, 1], egui::Color32::TRANSPARENT));
-    let aspect = image.size[1] as f32 / image.size[0] as f32;
-    Picture {
-        tex: ctx.load_texture(name, image, TextureOptions::LINEAR),
-        size: Vec2::new(width_pt, width_pt * aspect),
-    }
-}
-
 impl Brand {
-    pub(super) fn load(ctx: &egui::Context) -> Self {
+    pub(super) fn load() -> Self {
         Brand {
-            symbol: picture(ctx, "brand-symbol", SYMBOL, 360.0),
-            symbol_small: picture(ctx, "brand-symbol-small", SYMBOL, 64.0),
-            watermark: picture(ctx, "brand-watermark", SYMBOL_WHITE, 240.0),
-            lockup_on_navy: picture(ctx, "brand-lockup-navy", LOCKUP_ON_NAVY, 156.0),
+            symbol: Picture::new("brand-symbol", SYMBOL, 360.0),
+            symbol_small: Picture::new("brand-symbol", SYMBOL, 64.0),
+            watermark: Picture::new("brand-watermark", SYMBOL_WHITE, 240.0),
+            lockup_on_navy: Picture::new("brand-lockup-navy", LOCKUP_ON_NAVY, 156.0),
         }
     }
 }
@@ -98,23 +98,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_embedded_brand_image_decodes() {
-        for (name, png) in [
+    fn every_embedded_brand_image_renders() {
+        for (name, svg) in [
             ("symbol", SYMBOL),
             ("symbol white", SYMBOL_WHITE),
             ("lockup on navy", LOCKUP_ON_NAVY),
         ] {
-            let img = decode(png, 120).unwrap_or_else(|| panic!("{name} does not decode"));
-            assert_eq!(img.size[0], 120, "{name}");
-            assert!(img.size[1] > 0, "{name}");
+            let (w, h) = view_box(svg).unwrap_or_else(|| panic!("{name} has no viewBox"));
+            let px = [120, (120.0 * h / w).round() as u32];
+            let img = vector::rasterise(svg, px[0], px[1]).unwrap_or_else(|| panic!("{name} does not render"));
+            assert!(vector::alpha_sum(&img) > 0, "{name} is empty");
         }
         let icon = window_icon().expect("window icon");
         assert_eq!(icon.rgba.len(), (icon.width * icon.height * 4) as usize);
     }
 
     #[test]
-    fn a_transparent_edge_stays_transparent_after_resizing() {
-        let img = decode(SYMBOL, 64).expect("symbol");
+    fn the_lockup_keeps_the_kit_proportions() {
+        let lockup = Brand::load().lockup_on_navy;
+        assert_eq!(lockup.size.x, 156.0);
+        assert!((lockup.size.y - 156.0 * 305.0 / 1340.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_transparent_edge_stays_transparent() {
+        let img = vector::rasterise(SYMBOL, 64, 64).expect("symbol");
         // the corner of the symbol's square canvas is empty
         let corner = img.pixels[0];
         assert_eq!(corner.a(), 0, "{corner:?}");

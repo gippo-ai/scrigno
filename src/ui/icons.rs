@@ -1,15 +1,16 @@
-//! Icons: the Phosphor Duotone set (MIT, `assets/icons/`), rendered to PNGs by `scripts/build-icons.mjs` and embedded.
+//! Icons: the Phosphor Duotone set (MIT, SVG sources in `assets/icons/src/`), embedded and rasterised at the exact
+//! pixel size they are drawn at (see `vector`).
 //!
 //! Each icon comes in three looks. `Mask` is white and takes any colour at draw time (the ordinary icons: copy, eye,
-//! close); `Brand` and `Glow` carry the brand gradient (electric to violet on light surfaces, cyan to blue to violet on
-//! the navy column and the dark theme) and are used where an icon names a place or a kind of thing: the sidebar, the
-//! item categories, the empty states. Textures are made the first time an icon is drawn.
+//! close); it leaves out the duotone's faint fill, so a small control icon is a clean line on any surface. `Brand` and
+//! `Glow` keep the fill and carry the brand gradient (electric to violet on light surfaces, cyan to blue to violet on
+//! the navy column and the dark theme); they are used where an icon names a place or a kind of thing: the sidebar, the
+//! item categories, the empty states.
 
 use super::theme::is_dark;
+use super::vector;
 use crate::vault::Category;
-use eframe::egui::{self, Color32, Pos2, Rect, Response, Sense, TextureHandle, TextureId, TextureOptions, Vec2};
-use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
+use eframe::egui::{self, Color32, Pos2, Rect, Response, Sense, Vec2};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Look {
@@ -20,20 +21,23 @@ enum Look {
 
 macro_rules! icons {
     ($($name:ident),* $(,)?) => {
-        #[derive(Clone, Copy, PartialEq, Eq, Hash)]
+        #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
         pub(super) enum Icon { $($name),* }
 
         impl Icon {
             #[cfg(test)]
             const ALL: &'static [Icon] = &[$(Icon::$name),*];
 
-            fn bytes(self, look: Look) -> &'static [u8] {
-                match (self, look) {
-                    $(
-                        (Icon::$name, Look::Mask) => include_bytes!(concat!("../../assets/icons/", stringify!($name), ".mask.png")),
-                        (Icon::$name, Look::Brand) => include_bytes!(concat!("../../assets/icons/", stringify!($name), ".brand.png")),
-                        (Icon::$name, Look::Glow) => include_bytes!(concat!("../../assets/icons/", stringify!($name), ".glow.png")),
-                    )*
+            /// The Phosphor source, `fill="currentColor"` on a 256 unit square.
+            fn svg(self) -> &'static str {
+                match self {
+                    $(Icon::$name => include_str!(concat!("../../assets/icons/src/", stringify!($name), ".svg")),)*
+                }
+            }
+
+            fn name(self) -> &'static str {
+                match self {
+                    $(Icon::$name => stringify!($name),)*
                 }
             }
         }
@@ -91,30 +95,47 @@ icons! {
 /// sites speak in the size of the visible shape.
 const OVERSCAN: f32 = 1.16;
 
-fn cache() -> &'static Mutex<HashMap<(Icon, Look), TextureHandle>> {
-    static CACHE: OnceLock<Mutex<HashMap<(Icon, Look), TextureHandle>>> = OnceLock::new();
-    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+/// The brand gradients, in the icons' 256 unit space, corner to corner of the drawn shape.
+const BRAND_STOPS: &[(f32, &str)] = &[(0.0, "#0066FF"), (1.0, "#7A3DFF")];
+const GLOW_STOPS: &[(f32, &str)] = &[(0.0, "#00E5FF"), (0.55, "#3D8BFF"), (1.0, "#9D7BFF")];
+
+/// `svg` without its duotone layer (the paths drawn at `opacity="0.2"`).
+fn without_duotone(svg: &str) -> String {
+    let mut out = String::with_capacity(svg.len());
+    let mut rest = svg;
+    while let Some(start) = rest.find("<path") {
+        let Some(len) = rest[start..].find("/>") else { break };
+        let element = &rest[start..start + len + 2];
+        out.push_str(&rest[..start]);
+        if !element.contains("opacity=\"0.2\"") {
+            out.push_str(element);
+        }
+        rest = &rest[start + len + 2..];
+    }
+    out.push_str(rest);
+    out
 }
 
-/// The texture of an icon in a look, made on first use.
-fn texture(ctx: &egui::Context, icon: Icon, look: Look) -> Option<TextureId> {
-    let mut cache = cache().lock().ok()?;
-    if let Some(t) = cache.get(&(icon, look)) {
-        return Some(t.id());
-    }
-    let img = image::load_from_memory_with_format(icon.bytes(look), image::ImageFormat::Png)
-        .ok()?
-        .to_rgba8();
-    let size = [img.width() as usize, img.height() as usize];
-    let color = egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw());
-    let options = TextureOptions {
-        mipmap_mode: Some(egui::TextureFilter::Linear),
-        ..TextureOptions::LINEAR
+/// The SVG text of an icon in a look.
+fn source(icon: Icon, look: Look) -> String {
+    let svg = icon.svg();
+    let stops = match look {
+        Look::Mask => return without_duotone(svg).replace("currentColor", "#ffffff"),
+        Look::Brand => BRAND_STOPS,
+        Look::Glow => GLOW_STOPS,
     };
-    let handle = ctx.load_texture("icon", color, options);
-    let id = handle.id();
-    cache.insert((icon, look), handle);
-    Some(id)
+    let stops: String = stops
+        .iter()
+        .map(|(offset, colour)| format!(r#"<stop offset="{offset}" stop-color="{colour}"/>"#))
+        .collect();
+    let defs = format!(
+        r#"<defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="28" y1="28" x2="228" y2="228">{stops}</linearGradient></defs>"#
+    );
+    let svg = svg.replace("currentColor", "url(#g)");
+    match svg.find('>') {
+        Some(end) => format!("{}{defs}{}", &svg[..=end], &svg[end + 1..]),
+        None => svg,
+    }
 }
 
 impl Icon {
@@ -132,9 +153,8 @@ impl Icon {
     }
 
     fn draw(self, p: &egui::Painter, center: Pos2, size: f32, look: Look, tint: Color32) {
-        let Some(id) = texture(p.ctx(), self, look) else { return };
         let rect = Rect::from_center_size(center, Vec2::splat(size * OVERSCAN));
-        p.image(id, rect, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), tint);
+        vector::paint(p, self.name(), look as u32, rect, tint, || Some(source(self, look)));
     }
 
     /// Draws the icon in one colour, centred on `center`. `size` is the size of the visible shape.
@@ -164,15 +184,33 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_icon_exists_in_every_look_and_is_a_square_png() {
+    fn every_icon_renders_in_every_look() {
         for icon in Icon::ALL {
             for look in [Look::Mask, Look::Brand, Look::Glow] {
-                let img = image::load_from_memory_with_format(icon.bytes(look), image::ImageFormat::Png)
-                    .expect("icon decodes")
-                    .to_rgba8();
-                assert_eq!(img.width(), img.height());
-                assert!(img.pixels().any(|p| p.0[3] > 0), "an icon is not empty");
+                let image = vector::rasterise(&source(*icon, look), 24, 24)
+                    .unwrap_or_else(|| panic!("{icon:?} does not parse"));
+                assert!(vector::alpha_sum(&image) > 0, "{icon:?} is empty");
             }
+        }
+    }
+
+    #[test]
+    fn the_mask_look_drops_only_the_duotone_layer() {
+        let lock = Icon::Lock.svg();
+        let mask = without_duotone(lock);
+        assert!(lock.contains("opacity=\"0.2\""));
+        assert!(!mask.contains("opacity"));
+        assert_eq!(mask.matches("<path").count(), lock.matches("<path").count() - 1);
+        // an icon with no duotone layer is unchanged
+        assert_eq!(without_duotone(Icon::Check.svg()), Icon::Check.svg());
+    }
+
+    #[test]
+    fn the_gradient_looks_paint_with_the_gradient() {
+        for look in [Look::Brand, Look::Glow] {
+            let svg = source(Icon::Key, look);
+            assert!(svg.contains(r#"fill="url(#g)""#) && svg.contains("<linearGradient id=\"g\""));
+            assert!(!svg.contains("currentColor"));
         }
     }
 }

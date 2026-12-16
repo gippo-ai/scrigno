@@ -62,17 +62,20 @@ fn main() -> eframe::Result {
     if let Some(l) = flag_value("--lang").and_then(|c| i18n::Lang::from_code(c)) {
         i18n::set(l);
     }
-    let screenshot = flag_value("--screenshot").map(|path| ui::ShotArgs {
-        path: std::path::PathBuf::from(path),
-        view: flag_value("--view").cloned().unwrap_or_default(),
-        dark: args.iter().any(|a| a == "--dark"),
-    });
-
     // `--size 960x600` sets the window size, to check the layout at other sizes
     let size = flag_value("--size")
         .and_then(|v| v.split_once('x'))
         .and_then(|(w, h)| Some([w.parse::<f32>().ok()?, h.parse::<f32>().ok()?]))
         .unwrap_or([1280.0, 800.0]);
+    let screenshot = flag_value("--screenshot").map(|path| ui::ShotArgs {
+        path: std::path::PathBuf::from(path),
+        view: flag_value("--view").cloned().unwrap_or_default(),
+        dark: args.iter().any(|a| a == "--dark"),
+        ppp: flag_value("--ppp")
+            .and_then(|v| v.parse::<f32>().ok())
+            .filter(|p| *p >= 0.5 && *p <= 4.0),
+        size,
+    });
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("Scrigno")
         .with_inner_size(size)

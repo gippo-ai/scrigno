@@ -24,7 +24,7 @@ impl App {
         let mut open: Option<String> = None;
         let mut copy: Option<(String, &'static str)> = None;
         let mut new_item = false;
-        let mark = (self.brand.watermark.id(), self.brand.watermark.size);
+        let mark = self.brand.watermark;
 
         egui::ScrollArea::vertical()
             .id_salt("home")
@@ -102,7 +102,7 @@ impl App {
                 // the watermark only where it does not run into the digits
                 let watermark = (hero.width() >= 340.0).then(|| {
                     let at = egui::pos2(hero.right() - 78.0, hero.center().y + 6.0);
-                    (mark.0, egui::Rect::from_center_size(at, mark.1 * 0.68), 40)
+                    (&mark, egui::Rect::from_center_size(at, mark.size * 0.68), 40)
                 });
                 paint_hero_tile(p, hero, watermark);
                 if resp.hovered() {

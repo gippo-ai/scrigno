@@ -16,7 +16,7 @@ use eframe::egui::{self, Color32};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub(super) use fonts::{bold, medium, semibold};
-pub(super) use style::setup_style;
+pub(super) use style::{fit_text_to_screen, setup_style};
 
 const fn c3(r: u8, g: u8, b: u8) -> Color32 {
     Color32::from_rgb(r, g, b)
@@ -111,7 +111,7 @@ static DARK: Palette = Palette {
     ok: c3(0x34, 0xd3, 0x99),
     ok_soft: c4(0x34, 0xd3, 0x99, 0x24),
     warn: c3(0xfb, 0xbf, 0x24),
-    warn_soft: c4(0xfb, 0xbf, 0x24, 0x24),
+    warn_soft: c4(0xfb, 0xbf, 0x24, 0x1a),
     danger: c3(0xff, 0x6b, 0x77),
     danger_soft: c4(0xff, 0x6b, 0x77, 0x26),
     shadow: c4(0x00, 0x00, 0x08, 0x66),

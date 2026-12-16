@@ -10,7 +10,8 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
 - `cargo test` - unit + end-to-end tests (fast once built)
 - `cargo run -- --screenshot docs/screenshot.png --view home` - render the UI from `demo::sample()` and exit; never touches a real vault.
   `--view home|item|login|issue|security|ssh|settings|edit|generator|new|menu|approval|lock|create`, `--dark`, `--size 960x600`,
-  `--lang it` pick what to draw. `lock` and `create` read the data dir (account hint, "a vault exists"): run them with `SCRIGNO_HOME=<empty dir>`
+  `--lang it` pick what to draw, `--ppp 1` draws at 1x (a 1080p monitor) whatever screen the window opens on (by default
+  the picture has the scale of that screen, so check crispness with `--ppp 1`). `lock` and `create` read the data dir (account hint, "a vault exists"): run them with `SCRIGNO_HOME=<empty dir>`
 - `SCRIGNO_HOME=<dir> cargo run` - use a throwaway data dir instead of the real vault
 - CI gates, run before pushing: `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`,
   `cargo deny check` (`cargo install cargo-deny --locked`), `scripts/check-loc.sh`
@@ -42,7 +43,8 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
   new and edited files. Generated files (e.g. `Cargo.lock`) are exempt. Enforced for `.rs` files by the
   PostToolUse hook `.claude/hooks/check-loc.sh` (limit is the `LIMIT` constant there).
 - UI look: colours come from the active palette in `ui/theme` (`ink()`, `muted()`, `pal().raised`, ...), never `Color32::from_rgb`
-  in a screen; icons are `ui::icons::Icon` (Phosphor PNGs in `assets/icons/`: adding one means adding its SVG to `assets/icons/src` and running `scripts/build-icons.mjs`; `icon.art(..)` draws the gradient version, `icon.paint(..)` a tinted one);
+  in a screen; icons are `ui::icons::Icon` (Phosphor SVGs in `assets/icons/src/`, rasterised at the device pixel size by `ui::vector`: adding one means adding its SVG there and a name to the `icons!` list; `icon.art(..)` draws the gradient version, `icon.paint(..)` a tinted one);
+  brand marks (`ui::brand::Picture`) are drawn the same way, so never draw a bitmap scaled by the GPU for crisp art;
   text weights are font families (`semibold()`, `medium()`, `bold()`): egui's `.strong()` only changes the colour. The visual
   system is in `DESIGN.md`, product context in `PRODUCT.md`.
 - Anything secret written to disk (vault, device key, CSV export, Emergency Kit, exported SSH keys) goes through

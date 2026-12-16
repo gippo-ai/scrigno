@@ -267,8 +267,7 @@ impl App {
             .filter(|(_, n)| *n > 0)
             .collect();
         let tags = d.all_tags();
-        let lockup = (self.brand.lockup_on_navy.id(), self.brand.lockup_on_navy.size);
-        let mark = self.brand.symbol_small.id();
+        let brand = self.brand;
         let mut new_item = false;
 
         egui::Panel::left("sidebar")
@@ -283,15 +282,11 @@ impl App {
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.add_space(if rail { 6.0 } else { 8.0 });
-                    let size = if rail { Vec2::splat(40.0) } else { lockup.1 };
-                    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
-                    let tex = if rail { mark } else { lockup.0 };
-                    ui.painter().image(
-                        tex,
-                        rect,
-                        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                        Color32::WHITE,
-                    );
+                    if rail {
+                        brand.symbol_small.show(ui, Vec2::splat(40.0));
+                    } else {
+                        brand.lockup_on_navy.show(ui, brand.lockup_on_navy.size);
+                    }
                 });
                 ui.add_space(16.0);
                 egui::Panel::bottom("sidebar-foot")
