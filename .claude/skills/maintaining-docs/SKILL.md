@@ -83,8 +83,8 @@ pattern to that hook too.
   alternative above it.
 - A doc stays under ~300 lines; split by topic past that (the docs analogue of the 500-line source rule).
 - No version numbers or dates that rot ("as of v0.3"). The release job tracks versions.
-- Never cite, link or copy from `MECHANICS.md`, `mechanics.json` or the parent directory of the repo: they are
-  gitignored or outside the repo and absent in a clone. Derive from the source instead.
+- Never cite, link or copy from local notes that are not in the repo, or from its parent directory: they are absent
+  in a clone. Derive from the source instead.
 
 ## ADRs
 

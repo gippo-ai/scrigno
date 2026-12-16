@@ -56,8 +56,8 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
   of the Italian side calls the pure `i18n::pick`. Text that is stored (field labels from `template_fields`, the first
   vault's name, activity-log details) is in the language of the moment it was made; code that matches stored text
   must accept both languages. Activity outcomes are stored as codes (`vault::outcome`) and put into words when shown.
-- Never cite gitignored local notes (`MECHANICS.md`, `mechanics.json`) or another product's internals in code or
-  docs: comments explain a rule by its public source (an RFC, a paper, a documented format) or by the reason for it.
+- Never cite local notes that are not in the repo, or another product's internals, in code or docs: comments explain
+  a rule by its public source (an RFC, a paper, a documented format) or by the reason for it.
 - `ssh::agent::tests` sets the process-global `SCRIGNO_HOME` to `target/agent-test` with no lock. Vault tests must not:
   `Session::create_in` / `unlock_in` take a directory, so each test uses its own under `target/session-tests/`.
 - Vault file format: `FORMAT` in `vault/storage.rs` (2 = Argon2id + header as AEAD associated data; 1 = legacy PBKDF2,
