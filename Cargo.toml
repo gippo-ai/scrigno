@@ -1,6 +1,6 @@
 [package]
 name = "scrigno"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 # the toolchain pinned in rust-toolchain.toml: the only compiler CI builds and tests with
 rust-version = "1.97"
