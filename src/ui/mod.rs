@@ -1,0 +1,317 @@
+//! The window: owns the application state and hands each frame to the current screen.
+//!
+//! - `state`, `theme`, `widgets`: view state types, palette, shared drawing helpers
+//! - `actions`, `items`, `lifecycle`: what the window does (session, clipboard, drafts, per-frame upkeep)
+//! - `screens`: lock, create account, emergency kit, and the main three-column screen
+//! - `detail`: the selected item, shown or being edited
+//! - `pages`: full pages (Watchtower, SSH agent, settings)
+//! - `windows`: pop-up windows
+
+mod actions;
+mod appearance;
+mod backup;
+mod brand;
+mod breach;
+mod cli;
+mod clipboard;
+mod detail;
+mod icons;
+mod items;
+mod lifecycle;
+mod pages;
+mod paint;
+mod review;
+mod screens;
+mod secret;
+mod state;
+mod theme;
+mod widgets;
+mod windows;
+
+use crate::cli::broker::{Broker, Grant};
+use crate::cli::hub::Hub;
+use crate::generator::GeneratorSettings;
+use crate::idle::{Activity, SleepWatch};
+use crate::ssh::agent::Agent;
+use crate::vault::{ApprovalDuration, Location, Session, stored_account_name, vault_exists};
+pub use brand::window_icon;
+use eframe::egui::{self, Color32, CornerRadius, Margin, RichText};
+use secret::SecretText;
+pub use state::ShotArgs;
+use state::{Draft, ExportState, GenTarget, Nav, RecoveryUi, RestoreUi, Screen, Screenshot, Sort};
+use std::collections::HashSet;
+use std::sync::mpsc::Receiver;
+use std::time::Instant;
+use zeroize::Zeroizing;
+
+pub struct App {
+    brand: brand::Brand,
+    /// The sidebar is a rail of icons (a small window).
+    sidebar_rail: bool,
+    /// The master password on the lock screen is shown in clear (never kept: cleared at lock and unlock).
+    lock_reveal: bool,
+    appearance: appearance::Appearance,
+    screen: Screen,
+    session: Option<Session>,
+    // lock screen
+    pw_input: SecretText,
+    sk_input: SecretText,
+    /// The Secret Key this device remembers, read once per lock (the keystore is a system call).
+    device_sk: Option<Zeroizing<String>>,
+    remember_device: bool,
+    device_loc: Option<Location>,
+    account_hint: String,
+    lock_error: Option<String>,
+    unlocking: Option<Receiver<Result<Session, String>>>,
+    // create account
+    create_name: String,
+    create_pw: SecretText,
+    create_pw2: SecretText,
+    create_error: Option<String>,
+    kit_saved: bool,
+    kit_message: Option<String>,
+    // main
+    nav: Nav,
+    search: String,
+    focus_search: bool,
+    sort: Sort,
+    selected: Option<String>,
+    draft: Option<Draft>,
+    revealed: HashSet<String>,
+    show_new_item: bool,
+    show_new_vault: bool,
+    new_vault_name: String,
+    confirm_delete: Option<String>,
+    export: Option<ExportState>,
+    git_snippet_for: Option<String>,
+    // generator window
+    gen_open: bool,
+    gen_settings: GeneratorSettings,
+    gen_value: String,
+    gen_bits: f32,
+    gen_target: GenTarget,
+    // offline breach check
+    breach_rx: Option<Receiver<Result<crate::breach::Outcome, String>>>,
+    breach_result: Option<Result<breach::BreachResult, String>>,
+    // backups
+    backup_rev: Option<u64>,
+    backup_last: Option<crate::idle::Activity>,
+    backup_msg: Option<(bool, String)>,
+    backup_list: Vec<crate::vault::backup::BackupFile>,
+    backup_list_at: Option<Instant>,
+    backup_confirm_delete: bool,
+    restore_ui: Option<RestoreUi>,
+    // recovery of the Secret Key
+    recovery_ui: Option<RecoveryUi>,
+    // a prompt's buttons work only once it has been on screen for a moment
+    ssh_prompt_since: Option<(String, Instant)>,
+    cli_prompt_since: Option<(String, Instant)>,
+    // one window per data directory
+    data_dir_lock: Option<crate::vault::lock::DataDirLock>,
+    create_confirm_replace: bool,
+    use_other_sk: bool,
+    revealed_for: Option<String>,
+    review_cache: Option<(review::ReviewKey, crate::watchtower::Report)>,
+    // command line
+    cli: Hub,
+    broker: Broker,
+    cli_grant: Grant,
+    /// Whether the command line was switched on the last time the vault was open.
+    cli_enabled: bool,
+    cli_waiting_seen: bool,
+    // ssh agent
+    agent: Agent,
+    agent_config_text: String,
+    agent_config_msg: Option<(bool, String)>,
+    approve_duration: ApprovalDuration,
+    approve_all_apps: bool,
+    last_pending: usize,
+    // settings page
+    cp_current: SecretText,
+    cp_new: SecretText,
+    cp_new2: SecretText,
+    cp_msg: Option<(bool, String)>,
+    show_secret_key: bool,
+    csv_path: String,
+    csv_msg: Option<(bool, String)>,
+    // housekeeping
+    clipboard: Option<arboard::Clipboard>,
+    copied: Option<(Zeroizing<String>, Activity)>,
+    toast: Option<(String, Instant)>,
+    activity: Activity,
+    sleep: SleepWatch,
+    frame: u64,
+    shot: Option<Screenshot>,
+}
+
+impl App {
+    pub fn new(cc: &eframe::CreationContext<'_>, screenshot: Option<ShotArgs>) -> Self {
+        theme::setup_style(&cc.egui_ctx);
+        let agent = Agent::default();
+        let ctx = cc.egui_ctx.clone();
+        agent.set_repaint_hook(move || ctx.request_repaint());
+        let cli = Hub::default();
+        let ctx = cc.egui_ctx.clone();
+        cli.set_repaint_hook(move || ctx.request_repaint());
+        let exists = vault_exists();
+        let appearance = appearance::load();
+        cc.egui_ctx.set_theme(appearance.preference());
+        let mut app = App {
+            brand: brand::Brand::load(&cc.egui_ctx),
+            sidebar_rail: false,
+            lock_reveal: false,
+            appearance,
+            screen: if exists { Screen::Lock } else { Screen::Create },
+            session: None,
+            pw_input: SecretText::new(),
+            sk_input: SecretText::new(),
+            device_sk: None,
+            remember_device: true,
+            device_loc: None,
+            account_hint: stored_account_name().unwrap_or_default(),
+            lock_error: None,
+            unlocking: None,
+            create_name: String::new(),
+            create_pw: SecretText::new(),
+            create_pw2: SecretText::new(),
+            create_error: None,
+            kit_saved: false,
+            kit_message: None,
+            nav: Nav::Home,
+            search: String::new(),
+            focus_search: false,
+            sort: Sort::Title,
+            selected: None,
+            draft: None,
+            revealed: HashSet::new(),
+            show_new_item: false,
+            show_new_vault: false,
+            new_vault_name: String::new(),
+            confirm_delete: None,
+            export: None,
+            git_snippet_for: None,
+            gen_open: false,
+            gen_settings: GeneratorSettings::default(),
+            gen_value: String::new(),
+            gen_bits: 0.0,
+            gen_target: GenTarget::None,
+            breach_rx: None,
+            breach_result: None,
+            backup_rev: None,
+            backup_last: None,
+            backup_msg: None,
+            backup_list: Vec::new(),
+            backup_list_at: None,
+            backup_confirm_delete: false,
+            restore_ui: None,
+            recovery_ui: None,
+            ssh_prompt_since: None,
+            cli_prompt_since: None,
+            data_dir_lock: None,
+            create_confirm_replace: false,
+            use_other_sk: false,
+            revealed_for: None,
+            review_cache: None,
+            cli,
+            broker: Broker::default(),
+            cli_grant: Grant::Once,
+            cli_enabled: false,
+            cli_waiting_seen: false,
+            agent,
+            agent_config_text: String::new(),
+            agent_config_msg: None,
+            approve_duration: ApprovalDuration::UntilLock,
+            approve_all_apps: false,
+            last_pending: 0,
+            cp_current: SecretText::new(),
+            cp_new: SecretText::new(),
+            cp_new2: SecretText::new(),
+            cp_msg: None,
+            show_secret_key: false,
+            csv_path: String::new(),
+            csv_msg: None,
+            clipboard: None,
+            copied: None,
+            toast: None,
+            activity: Activity::now(),
+            sleep: SleepWatch::new(),
+            frame: 0,
+            shot: None,
+        };
+        if let Some(args) = screenshot {
+            app.prepare_screenshot(&cc.egui_ctx, args);
+        } else {
+            app.clipboard = arboard::Clipboard::new().ok();
+            // a second window on the same vault would silently overwrite what the first one saves
+            match crate::vault::lock::acquire(&crate::vault::data_dir()) {
+                Ok(lock) => app.data_dir_lock = Some(lock),
+                Err(crate::vault::lock::LockError::Held) => app.screen = Screen::Busy,
+                Err(crate::vault::lock::LockError::Io(e)) => app.toast(tf!(
+                    "Could not lock the data folder: {e}",
+                    "Impossibile prendere il blocco della cartella dei dati: {e}"
+                )),
+            }
+            app.refresh_device_key();
+        }
+        app.regenerate();
+        app
+    }
+}
+
+impl eframe::App for App {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        theme::sync(&ctx);
+        self.scrim(&ctx);
+        match self.screen {
+            Screen::Lock => self.lock_screen(ui),
+            Screen::Create => self.create_screen(ui),
+            Screen::EmergencyKit => self.kit_screen(ui),
+            Screen::Main => self.main_screen(ui),
+            Screen::Busy => self.busy_screen(ui),
+        }
+        self.approval_window(&ctx);
+        self.cli_approval_window(&ctx);
+        self.recovery_window(&ctx);
+        self.restore_window(&ctx);
+        self.rollback_window(&ctx);
+        if let Some((msg, _)) = &self.toast {
+            egui::Area::new(egui::Id::unique("toast"))
+                .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -28.0])
+                .show(&ctx, |ui| {
+                    egui::Frame::new()
+                        .fill(theme::NAVY)
+                        .stroke(egui::Stroke::new(1.0, Color32::from_white_alpha(38)))
+                        .corner_radius(CornerRadius::same(14))
+                        .shadow(egui::Shadow {
+                            offset: [0, 10],
+                            blur: 30,
+                            spread: 0,
+                            color: Color32::from_black_alpha(70),
+                        })
+                        .inner_margin(Margin::symmetric(18, 12))
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                icons::Icon::CircleCheck.show(ui, 18.0, theme::CYAN);
+                                ui.label(RichText::new(msg).color(Color32::WHITE));
+                            });
+                        });
+                });
+        }
+        self.screenshot(&ctx);
+    }
+
+    /// Runs before every `ui`, and also while the window is hidden (minimised or covered), when eframe runs no
+    /// interface pass at all. Everything that must go on without the window being seen lives here: the idle lock, the
+    /// lock on wake, clearing the clipboard, and calling the person back when something asks for approval.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.housekeeping(ctx);
+    }
+
+    fn on_exit(&mut self) {
+        self.clear_clipboard_on_exit();
+        self.backup_if_due(true);
+        self.agent.stop();
+        self.cli.stop();
+    }
+}

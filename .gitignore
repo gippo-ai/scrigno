@@ -1,0 +1,16 @@
+/target
+/shots
+*.tmp
+.DS_Store
+# local vault data and keys must never be committed
+vault.scrigno
+vault.scrigno.*
+device-secret-key
+agent.sock
+cli.sock
+scrigno-backup-*.scrigno
+.env
+.claude/settings.local.json
+# release tooling and packaging output
+node_modules/
+dist/

@@ -1,0 +1,136 @@
+# Scrigno
+
+Local-first password manager (Rust, egui/eframe) with a built-in SSH agent. Ships for macOS, Linux and Windows;
+the SSH agent is Unix-only (Unix sockets), so on Windows it is compiled out and the UI says it is unavailable.
+The git repo root is this `app/` dir only. Nothing outside it belongs to the project or may be committed.
+
+## Commands
+- `export PATH="$HOME/.cargo/bin:$PATH"` - if `cargo` is "not found", run this first
+- `cargo run --release` - launch the app
+- `cargo test` - unit + end-to-end tests (fast once built)
+- `cargo run -- --screenshot docs/screenshot.png --view home` - render the UI from `demo::sample()` and exit; never touches a real vault.
+  `--view home|item|login|issue|security|ssh|settings|edit|generator|new|menu|approval|lock|create`, `--dark`, `--size 960x600`,
+  `--lang it` pick what to draw. `lock` and `create` read the data dir (account hint, "a vault exists"): run them with `SCRIGNO_HOME=<empty dir>`
+- `SCRIGNO_HOME=<dir> cargo run` - use a throwaway data dir instead of the real vault
+- CI gates, run before pushing: `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`,
+  `cargo deny check` (`cargo install cargo-deny --locked`), `scripts/check-loc.sh`
+- `rustup target add x86_64-pc-windows-msvc && cargo clippy --target x86_64-pc-windows-msvc --all-targets -- -D warnings` -
+  checks the Windows build from macOS/Linux (analysis only: it cannot link or run). Do the same for
+  `x86_64-unknown-linux-gnu` after touching `#[cfg]` code.
+- `scripts/make-macos-app.sh [--install]` - builds `target/Scrigno.app` (release binary, brand icon, ad-hoc signature) and with
+  `--install` copies it to `/Applications` (or `~/Applications`); macOS only
+- `bash scripts/repro-build.sh [target]` - release build with normalised paths, the same one the release job runs;
+  Linux output is identical from any checkout path (CI checks it in `security.yml`), macOS only from the same path.
+- `python3 scripts/check-docs.py` and `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --document-private-items --locked` -
+  docs checks: links, paths, the CONTRIBUTING layout, `//!` headers, rustdoc warnings. They run as the `docs-check` pre-commit
+  hook (commit), `cargo-doc` (push) and the `docs` CI job, which `CI OK` requires
+- `actionlint` and `zizmor .github` - lint workflow changes (both must stay clean)
+- `pre-commit install` (once) and `pre-commit run --all-files` - git hooks (`.pre-commit-config.yaml`); commit stage is
+  fast, clippy + tests run on push, `pre-commit run --hook-stage manual cargo-deny` on demand
+
+## Conventions
+- UI text exists in English (default) and Italian, written in place as a pair: `t!("Lock", "Blocca")` (`&'static str`) or
+  `tf!("{n} items", "{n} elementi")` (`String`); see `src/i18n/`. Never a bare literal a person reads. Code, comments,
+  doc comments and commit messages are English.
+- Every module opens with a `//!` doc comment. `vault/` must not depend on `ui/`.
+- Docs (`README.md`, `docs/`, `SECURITY.md`) are English and change in the same commit as the behavior they describe.
+  Use the `maintaining-docs` skill (`.claude/skills/maintaining-docs/SKILL.md`) for any docs work: it says which doc
+  owns which fact and runs the checks. The PostToolUse hook `.claude/hooks/docs-impact.sh` reminds you, once per
+  session, when you edit code the docs describe (crypto, vault storage, hardening, SSH agent, workflows, ...).
+- Hand-written source files stay under 500 lines (LOC), for modularity and scalability. When a file approaches
+  the limit, split it into a submodule (`foo.rs` -> `foo/mod.rs` + focused files) before adding more. Applies to
+  new and edited files. Generated files (e.g. `Cargo.lock`) are exempt. Enforced for `.rs` files by the
+  PostToolUse hook `.claude/hooks/check-loc.sh` (limit is the `LIMIT` constant there).
+- UI look: colours come from the active palette in `ui/theme` (`ink()`, `muted()`, `pal().raised`, ...), never `Color32::from_rgb`
+  in a screen; icons are `ui::icons::Icon` (Phosphor PNGs in `assets/icons/`: adding one means adding its SVG to `assets/icons/src` and running `scripts/build-icons.mjs`; `icon.art(..)` draws the gradient version, `icon.paint(..)` a tinted one);
+  text weights are font families (`semibold()`, `medium()`, `bold()`): egui's `.strong()` only changes the colour. The visual
+  system is in `DESIGN.md`, product context in `PRODUCT.md`.
+- Anything secret written to disk (vault, device key, CSV export, Emergency Kit, exported SSH keys) goes through
+  `vault::write_private` (0600 from creation, atomic rename). Never `std::fs::write` for these.
+- Commits and PR titles follow Conventional Commits: semantic-release derives the version from them
+  (`feat` minor, `fix`/`perf` patch, `!` or `BREAKING CHANGE:` major, `docs`/`chore`/`ci`/`test`/`refactor` no release).
+  Never hand-edit `version` in `Cargo.toml` or `CHANGELOG.md`: the release job owns both.
+
+## Gotchas
+- The language is a process-wide atomic (`i18n::set`), so tests never set it: code under test reads English, and a test
+  of the Italian side calls the pure `i18n::pick`. Text that is stored (field labels from `template_fields`, the first
+  vault's name, activity-log details) is in the language of the moment it was made; code that matches stored text
+  must accept both languages. Activity outcomes are stored as codes (`vault::outcome`) and put into words when shown.
+- Never cite gitignored local notes (`MECHANICS.md`, `mechanics.json`) or another product's internals in code or
+  docs: comments explain a rule by its public source (an RFC, a paper, a documented format) or by the reason for it.
+- `ssh::agent::tests` sets the process-global `SCRIGNO_HOME` to `target/agent-test` with no lock. Vault tests must not:
+  `Session::create_in` / `unlock_in` take a directory, so each test uses its own under `target/session-tests/`.
+- Vault file format: `FORMAT` in `vault/storage.rs` (2 = Argon2id + header as AEAD associated data; 1 = legacy PBKDF2,
+  read and upgraded on unlock). Anything in the header that must not change goes into `header_aad`.
+- The Secret Key lives in the system keystore (`vault/device_key.rs`, via `keyring-core`) with the 0600 file only as a
+  fallback. Tests never reach the real keystore (`system_store()` is `None` under `cfg(test)`); use the mock store
+  through the `*_with` functions. `cargo test real_keychain -- --ignored` checks the real macOS Keychain by hand.
+  After changing the Linux store's features, run `cargo clippy --target x86_64-unknown-linux-gnu`: it needs a crypto feature.
+- SSH agent: `Conn` (in `server.rs`) is the per-connection state (peer, program SHA-256, session bindings). Approvals match
+  program path **and** SHA-256, never forwarded connections or keys with `confirm_each_use`. Tests in `ssh/agent/tests/`:
+  `behaviour` drives `Agent::handle` with a stand-in `Person`; `sshd` runs the real `ssh` against a throwaway `sshd`
+  (skips itself, with a note, where they are missing).
+- Command line (`src/cli/`): `Broker` (pure rules: what may be asked, standing approvals, cooldown) is separate from `Hub`
+  (socket and queue) and the window (`ui/cli.rs`, `ui/windows/cli_approval.rs`). A reference to anything the command line
+  may not see must answer exactly like a missing one (`resolve.rs`). Tests: in-process end to end in `cli/tests.rs`, and
+  `tests/cli.rs` runs the real `scrigno` binary against a hand-written fake app (`CARGO_BIN_EXE_scrigno`).
+- Recovery shares (`src/recovery/`): pure maths and text, no dependency on `vault` or `ui`. Share arithmetic must not branch on
+  secret values (`gf256.rs`). Never log or persist a share: the vault keeps only `RecoveryInfo` (set id, threshold, date). Rotating
+  the Secret Key (`Session::rotate_secret_key`) is what retires old shares and Emergency Kits.
+- Backups (`vault/backup/`): only files named exactly `scrigno-backup-<time>-r<rev>.scrigno` are listed, pruned or deleted - never
+  widen that, the folder is the user's. A backup is made only from a file `Session::can_open` accepts. Restore keeps the old vault
+  as `vault.scrigno.before-restore` and never touches the revision record (the rollback warning decides). `backup::due` is the one
+  rule for when to back up; `ui/backup.rs` only calls it.
+- Breach check (`src/breach.rs`): offline only, never add a network call here. The list is untrusted input (bounded line reads,
+  step cap, errors not panics); only SHA-1 hex of a password is ever held, in `Zeroizing`. Results are cleared at lock.
+- `Session::save` takes `&mut self` and bumps `VaultData::revision`; `vault/revision.rs` keeps the newest revision seen
+  per device. A lower one on unlock sets `Session::rollback`: no saves, no SSH agent keys, until `accept_rollback`.
+- Idle and clipboard timers use `idle::Activity` (monotonic + wall clock), never a bare `Instant`: `Instant` stops during
+  sleep on macOS and Linux.
+- `Item`, `Field` and `SshData` derive `ZeroizeOnDrop`, so they cannot be destructured by move: clone the field you need.
+- Parsers of untrusted input get property tests (`proptest`, in a `hostile_input` test module next to the code): no
+  panics on arbitrary input, and round-trips where there is one. `proptest-regressions/` holds the cases they once
+  found and is committed. Slice strings by `chars()` or `get(..)`, never `&s[a..b]` with computed byte indices.
+- `unsafe_code` is denied in `main.rs`; a module that needs it says so with `#![allow(unsafe_code, reason = ...)]` and
+  every block has a `// SAFETY:` comment (`clippy::undocumented_unsafe_blocks` is denied, tests included).
+- UI fields holding secrets use `ui::secret::SecretText` (wiped on clear/drop), never a plain `String`, and are added with
+  `ui.secret_edit(...)` (egui keeps every typed text for undo; `secret_edit` clears that history). A test fails if a
+  `.password(true)` field is added any other way.
+- The global allocator wipes every freed block (`zeroizing_alloc.rs`). Do not replace it, and do not assume a secret that is
+  still *alive* is protected: keep it in `Zeroizing`/`SecretText` and avoid copies.
+- Upkeep that must go on while the window is hidden belongs in `eframe::App::logic`, not `ui` (eframe runs no `ui` for a
+  minimised or covered window). Never count input as activity while `viewport().visible() == Some(false)`.
+- A standing SSH approval is scoped to key + login/signature kind + program hash + terminal session; anything without a
+  scope (`Other`, an unbound login) is asked every time. Text from outside shown next to a decision goes through
+  `textsafe::printable`/`short`.
+- `Session::save` refuses when the file on disk is newer (`disk_conflict`); the key-changing flows (`create`, `upgrade`,
+  `change_password`, `rotate_secret_key`) check first and then use `save_inner`. The rollback counter only goes up
+  (`revision::record`); `lower_to` is for `accept_rollback` alone. `change_password` also replaces the vault key.
+- `openssh_tools_talk_to_agent` returns early (reports "ok") when `ssh-add` is missing, so a green run
+  doesn't prove the OpenSSH end-to-end test ran.
+- Never commit `vault.scrigno`, `device-secret-key`, `agent.sock` (kept in `.gitignore`).
+- The toolchain is pinned in `rust-toolchain.toml` (Dependabot bumps it) and rustfmt uses `max_width = 120`.
+  rustfmt silently leaves a whole block unformatted when one line in it cannot fit (a long call chain inside a closure),
+  and `cargo fmt --check` still passes. Split such lines by hand; `rustfmt --check --config error_on_line_overflow=true`
+  on a file lists them (proptest macro headers are the expected exceptions).
+- Shortcut labels are written the macOS way and go through `widgets::shortcut` (Ctrl/Maiusc on Linux and Windows).
+- Navigation away from an item being edited goes through `App::leave_draft`, which keeps an edit with changes open.
+  egui's `Id::new` is deprecated: use `Id::unique`.
+- Workflows (`.github/`): actions are pinned by commit SHA with a version comment (Dependabot updates them);
+  `ci.yml` is reused by `release.yml`; release jobs use no caches on purpose. In-repo actions use `./...`, not the
+  newer `$/...`, because actionlint rejects it (see `.github/zizmor.yml`).
+- Platform split: `ssh/agent/{peer,server}` are `#[cfg(unix)]` (`protocol` and `request` compile everywhere: `types` uses
+  `SignKind`), `Agent::start/stop` have a non-Unix stub, and
+  items only the agent uses (`keys::sign`, `ApprovalDuration::deadline`, ...) carry
+  `#[cfg_attr(not(unix), allow(dead_code, reason = ...))]`. `libc` is a unix-only dependency. CI jobs run with
+  `defaults.run.shell: bash` so steps look the same on Windows. Release archives come from `scripts/package.py`
+  (stdlib only: tar.gz on Unix, zip on Windows, LF checksum lines; CRLF would break `shasum -c` on SHA256SUMS).
+- `deny.toml` ignores RUSTSEC-2023-0071 (rsa timing attack): no fixed release exists and `ssh-key 0.6` pins
+  `rsa ^0.9`. Remove the entry once a fix is available. It also ignores RUSTSEC-2026-0620 (curve25519-dalek AVX-512,
+  nightly builds only): building with nightly would make that entry false.
+- Pre-commit: the cargo hooks use `language: system`, so `cargo` must be on PATH (GUI git clients often miss
+  `~/.cargo/bin`). The commit type must be lower case (`Feat:` is accepted by conventional-pre-commit but never
+  releases, so `commit-type-lowercase` rejects it). `detect-private-key` skips `ssh/keys.rs` and `ssh_editor.rs`
+  (they only mention PEM markers); `.gitleaks.toml` allowlists the fake Stripe key in `src/demo.rs`.
+- CodeQL, dependency review and build attestations only run when the repo is public (private repos need paid
+  GitHub features); the jobs skip themselves via `github.event.repository.private`.

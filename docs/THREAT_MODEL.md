@@ -1,0 +1,185 @@
+# Threat model
+
+What Scrigno protects, from whom, how, and where it stops. It describes the code as it is, including the gaps.
+Scrigno is experimental and has not been independently audited. Read this before trusting it with anything
+you cannot afford to lose.
+
+## What is protected
+
+| Asset | Where it lives |
+| --- | --- |
+| Vault contents (logins, notes, cards, identities, SSH keys, TOTP seeds) | `vault.scrigno`, sealed with AES-256-GCM; in memory only while unlocked |
+| Master password | in your head; typed into a wipe-on-drop buffer; never written to disk |
+| Secret Key | your Emergency Kit; on this device in the system keystore (file fallback) |
+| SSH private keys served by the agent | inside the vault; in memory while unlocked |
+| Secrets handed to scripts and AI agents (`scrigno read` / `run`) | read from the unlocked vault, only for items switched on, each time with the person's approval |
+| Integrity of the vault file | AEAD tag, authenticated header, revision counter |
+
+## How the vault is protected
+
+- **Two secrets are needed.** The unlock key mixes the master password (Argon2id, 64 MiB, 3 passes, 4 lanes) with
+  the Secret Key (128 bits of entropy, through HKDF). Neither alone opens the file.
+- **The file is authenticated.** Every ciphertext carries the header (format, account, KDF parameters) as
+  associated data, so editing the header, swapping the two sealed parts or declaring the legacy format over an
+  Argon2id file is refused. KDF costs outside a fixed range are refused too.
+- **Secrets are wiped.** Keys, items and typed secrets are zeroized on drop, and a global allocator wipes **every** freed
+  block of memory, so copies no wrapper type can reach (a string that grew and moved, serialisation buffers, the intermediate
+  values of a key derivation) do not linger in freed heap. egui keeps a copy of every typed text for undo, so each secret
+  field forgets its undo history as soon as it is drawn: after a lock, Cmd+Z cannot bring a wiped password back. This covers
+  freed memory, not memory still in use: a live secret is readable by anything that can read the process, and nothing is
+  pinned against swap. On Linux and macOS core dumps are disabled, and debuggers cannot attach to a Linux process or a macOS
+  release build; Windows has no such step.
+- **The Secret Key is kept off the data directory.** In the keystore, a copy of the data folder or a backup does
+  not carry both secrets.
+- **Locking.** Idle timeout (counting time asleep), lock on wake from sleep, manual lock (⌘⇧L), lock on quit. The timers,
+  the lock on wake and the clipboard clearing run even while the window is minimised or covered, when the toolkit draws
+  nothing. Locking also closes every window that shows a key or shares, empties half-typed passwords and clears a copied
+  secret from the clipboard at once.
+- **Clipboard.** Copies are marked to stay out of clipboard history and cloud clipboards, and cleared after 90 s.
+- **Rollback and lost updates.** Saves are counted inside the sealed contents. A vault older than the newest one this
+  device has opened is flagged before anything is saved or the SSH agent is fed, and the device's counter only ever goes up
+  (accepting an older vault is the one explicit way down). A second Scrigno on the same data directory is refused, and a
+  save is refused when the file on disk is newer than the session's copy, or has the same revision but other bytes than the
+  session last read or wrote (another device synced it, say), so one writer cannot silently erase another's changes. Changing the master password also replaces the vault key, so an earlier copy
+  of the file cannot open anything saved afterwards.
+- **The SSH agent says what it is asked.** The approval window reads the bytes to be signed: a login (user and,
+  from the verified `session-bind@openssh.com` extension or the host-bound login, the server's host key and its
+  `known_hosts` name), a Git or file signature (SSHSIG), or "not recognised", which is flagged. A connection that
+  came through agent forwarding is asked every time (once a binding says so, the connection stays marked as forwarded, and
+  a connection holding 16 bindings refuses more instead of forgetting old ones), and so is any key set to "confirm each
+  use" (in any item holding that key), and so is anything
+  whose server or purpose cannot be established (unrecognised data, a login with no verified server). A standing approval
+  is tied to the key, to the **login or kind of signature that was shown** (user and server, or the SSHSIG namespace), to
+  the program's SHA-256 (the change time is part of the cache key, so a restored modification time does not reuse an old
+  hash) and to the terminal session, and it is never reused for anything else; a program that cannot be read is asked every
+  time. A program that was just refused is refused again for 30 seconds without asking (a prompt that ran out or was
+  closed by locking is not a refusal), at most four requests wait at once, a refusal nobody was asked about is logged once
+  every ten seconds per program and reason,
+  and the buttons of a prompt ignore clicks for the first moment so a prompt appearing under the pointer cannot be clicked
+  by accident. Timed approvals use a clock that keeps counting while the machine sleeps, and the settings page can revoke all. The legacy SHA-1 `ssh-rsa` signature is refused unless allowed in the settings. The last 500 requests are
+  logged inside the sealed vault.
+- **Backups are checked copies of the sealed file.** A backup is made only from a vault file that still authenticates
+  under the key held in memory, is read back after writing, and is `0600`. It holds nothing readable beyond the header
+  (account name, key-derivation parameters), so it opens only with the master password and the Secret Key and can sit in a
+  cloud-synced folder. Only files named exactly as backups are named are ever listed, pruned or deleted. Restoring keeps
+  the current vault beside the restored one, refuses another account's backup, and leaves the question "is this older
+  than what I have seen" to the rollback warning at unlock.
+- **A lost Secret Key can be recovered, and a leaked one retired.** The Secret Key can be split with Shamir's scheme
+  into up to 9 shares, any chosen number of which bring it back. A share holds no part of the key on its own (fewer
+  than the threshold are consistent with every possible key), carries an integrity check so a mistyped character or a
+  share from another set is reported and never turned into a wrong key, and is useless without the master password.
+  Shares are shown once and never stored in the vault; only the set id, threshold and date are. "Rotate the Secret
+  Key" replaces the key and the vault key, which voids the old Emergency Kit and every share made from it.
+- **The command line is opt-in twice and asks every time.** It is off until switched on in the settings (nothing
+  listens before that), and even then sees only the items that have command-line access switched on, never an SSH
+  key, and never an OTP seed (it gets the current code). An item that is not visible answers like one that does not
+  exist. Each request shows the person the secrets it names, the requesting program and the chain of processes
+  that led to it as the kernel reports them, and the command line the client claims (marked as a claim). An
+  approval is for one item and field, one requesting program (path and SHA-256) and one terminal session, ends at
+  lock, and is never given to a program that is not the real `scrigno` command. A request naming anything unseen
+  is refused whole; after a refusal the same requester is refused for 30 seconds without asking again; at most four
+  requests wait at once. Replies are wiped after sending, and `run` becomes the command (`exec`) so no parent
+  process holds the secrets. Requests are logged, without values, in the sealed vault.
+- **Hostile input is tested.** The parsers that read untrusted text or bytes (CSV, `otpauth://` addresses, pasted
+  keys, `agent.toml`, SSH agent messages, damaged vault files) have property tests that run with the normal test
+  suite: they must never panic, and what is exported must import back unchanged.
+- **`unsafe` is rationed.** It is denied by default; only the process hardening, the agent's peer lookup and the
+  wipe-on-drop text buffer allow it, and every block carries a `SAFETY` comment (enforced by Clippy).
+- **Breach checking stays offline.** The security review can flag passwords found in a leaked-password list, but Scrigno never asks
+  a service: you download Have I Been Pwned's "Pwned Passwords" (the SHA-1 list ordered by hash) yourself, and a lookup is a
+  binary search over the file, which is never loaded. A password's SHA-1 exists only in memory, is wiped after the lookup, and is
+  compared locally; the result names which of your items matched and is forgotten at lock. The list is treated as untrusted
+  input: a damaged or foreign file ends the search with an error.
+- **No network.** No telemetry, no sync, no update check, no breach lookups to any service.
+
+## Adversaries
+
+| # | Adversary | Capability | Outcome |
+| --- | --- | --- | --- |
+| 1 | Obtains `vault.scrigno` (stolen laptop disk, cloud backup, shared folder) | Offline guessing | Needs the Secret Key too (not in the data directory when a keystore exists). Without it, guessing is infeasible. |
+| 2 | Obtains the vault **and** the Secret Key (leaked Emergency Kit, full-disk image including the keystore) | Offline guessing of the master password | Resistance is the master password's strength under Argon2id. Weak password: lost. |
+| 3 | Physical access to a locked or sleeping machine | Opens the lid, reads memory later | Locked on wake and on idle. Memory is wiped on lock, but not locked against swap (see gaps). |
+| 4 | Malware as the same user, vault **locked** | Reads the data directory, queries the keystore | Sees nothing in the vault. But it can usually read the Secret Key: the macOS Keychain may prompt, while on Linux (Secret Service) and Windows (Credential Manager) any process of the user can read it without a prompt. Then this is adversary 2: the master password is all that stands in the way. |
+| 5 | Malware as the same user, vault **unlocked** | Watches the clipboard, talks to the agent socket, screen-scrapes, logs keys | **Largely out of scope.** Core dumps are blocked on Linux and macOS, and debugger attach on Linux and macOS release builds (neither on Windows), and the agent asks the person before each new application or terminal session signs (and says what it is signing). A keylogger or screen reader defeats the whole design. |
+| 6 | Replaces or rewrites the vault file | Swaps in an older copy, edits bytes, truncates | Edits and truncation fail authentication. An older copy is flagged as a rollback (with a keystore; without one the counter sits beside the file and only catches accidents). |
+| 7 | Hostile input | A crafted CSV, `otpauth://` address, pasted key or `agent.toml`; arbitrary bytes on the agent socket; a damaged vault file | Refused or handled without a crash: see "Hostile input is tested". The agent socket is `0600`. Property tests are not a substitute for coverage-guided fuzzing, which Scrigno does not run yet. |
+| 8 | Supply chain | A malicious dependency or CI change, a tampered release | `cargo deny` (advisories, licenses, sources), actions pinned by commit SHA, `--locked` builds, checksums on releases. Linux builds are reproducible from any directory and CI checks it; macOS builds only from the same checkout path; Windows is not covered. Releases are **not yet code-signed**. |
+| 13 | Gets the backup folder (cloud account, shared disk, stolen drive) | Reads every backup, offline guessing | The same as adversary 1: backups are copies of the sealed file. The names and sizes show when you worked and how often. Deleting backups is within reach of whoever can write the folder. |
+| 12 | Holds some recovery shares, or all of them | Combines them | Fewer than the threshold: nothing. Threshold or more: the Secret Key, which is what a leaked Emergency Kit gives, and still not the vault: the master password is needed. Rotating the Secret Key retires the shares. |
+| 11 | A script or AI agent running as you, asking for secrets | Connects to the command-line socket, runs `scrigno read` / `run`, spawns helpers, floods prompts | Sees nothing the person did not switch on, and gets nothing without a click. The prompt names who asks. See the command-line gaps below for what an approved request can still do. |
+| 9 | Network attacker | Anything on the wire | Nothing to attack: the app makes no connections. |
+| 10 | Root, kernel, or a malicious OS | Reads all memory | **Out of scope.** |
+
+## Known gaps
+
+Stated plainly, so you can weigh them:
+
+- **Releases are not code-signed or notarized.** SmartScreen and Gatekeeper warn, and macOS may ask again for
+  keychain access after an update. Biometric unlock (Touch ID, Windows Hello) needs a signed app and is not built.
+- **Secrets can reach swap.** Memory is wiped on drop but not pinned with `mlock`. Copies made by the windowing
+  system, the clipboard daemon and the IME are outside our reach.
+- **Screen lock without sleep is not noticed**, and on Windows sleep is not noticed either (only the idle timer).
+- **No process hardening on Windows.** Core dumps and debugger attach are not blocked there (`src/hardening.rs`
+  is Unix only). On macOS, debug builds still let a debugger attach.
+- **No capture protection** for the window (screen recording, screenshots by other apps).
+- **The SSH agent identifies callers by the contents of their program file and their terminal session, not by a
+  code signature.** Replacing the program at an approved path voids the approval, but a process that is the
+  approved program, or a script run by an approved interpreter, inherits it. The hash is of the file on disk, read
+  when the first signing request arrives: on macOS that is the file at the peer's path, not the running image.
+- **What the prompt shows about the server is only as good as the client.** The fingerprint is verified (the server's key
+  signed the session); the *name* is only what `known_hosts` says about that key, and any program of the user can add a
+  line to that file, so the name is a hint and is labelled as one. Hashed entries show the fingerprint only. Clients that send
+  neither a session binding nor a host-bound login are shown as "server not identified" and are asked every time. Whether a
+  connection is forwarded is known only if the client says so in its session binding. Destination constraints
+  (`ssh-add -h`) are not enforced.
+- **The agent serves Ed25519 and RSA keys only** (no ECDSA, no FIDO security keys), and is unavailable on Windows.
+  The activity log is sealed in the vault, but whoever holds the master password and Secret Key can rewrite it.
+- **A secret handed to a script or an AI agent is out of Scrigno's hands.** The command it feeds can print it, store
+  it, send it to a model provider or put it in a log; the environment of a process started by `run` is readable by
+  the same user (`ps eww`, `/proc/<pid>/environ`) and inherited by its children. Scrigno shows who asked, not what
+  they will do with the answer.
+- **"Who asked" is the program that started `scrigno`, not the tool inside it.** An approval for five minutes covers
+  everything that program runs in the same terminal session in that time, and an AI agent's harness is one program.
+  "Just this once" is the default. A `scrigno` that was orphaned (its parent exited) has no requester that can be named, so
+  nothing is remembered for it. Process ids can in theory be reused between the kernel's answer and the click. That the
+  peer is the genuine `scrigno` command is a hint that only withholds long grants from other programs, not a boundary: on
+  Linux the kernel reports the process that connected, which can hand the connection to another.
+- **The breach list is a snapshot you must fetch and refresh yourself,** from a source you trust: a tampered list could hide a
+  leak (it cannot reveal a secret). Not being in the list does not make a password safe. The path to the file is kept in the
+  vault settings, and a file on a network drive is read by the operating system over the network, not by Scrigno.
+- **The command line is unavailable on Windows.**
+- **Backups made before a password change or a Secret Key rotation still open with the old password and key,** and
+  nothing here can reach them (they keep the contents they had; the vault key changes with the password, so they cannot open
+  anything saved later): delete them (the settings page has the button). A backup folder on the same disk as the
+  vault protects against a damaged file, not a lost disk. Nothing stops someone who can write the folder from deleting
+  the backups, or from filling it; the app only keeps the newest few. A restored backup is older than the vault it replaces
+  and triggers the rollback warning, as it should.
+- **Shares are as safe as the people and places that hold them.** Whoever gathers the threshold number recovers the
+  Secret Key, so choose a threshold people could not reach by colluding. "Save each share to a file in Downloads" writes plain text files
+  (`0600`) into the Downloads folder: move them out at once. Making new shares does not cancel old ones; rotate the
+  Secret Key to do that, which cannot reach copies of the vault file or Emergency Kit made before the rotation.
+  Shares recover the Secret Key only: a forgotten master password remains unrecoverable by design.
+- **RUSTSEC-2023-0071** (timing side channel in the `rsa` crate): affects only RSA SSH keys, signed in-process.
+  No patched release exists yet; the exception is recorded in `deny.toml`.
+- **RUSTSEC-2026-0620** (wrong results from the AVX-512 backend of `curve25519-dalek`, used for Ed25519 keys): the 4.1
+  series is only affected when built with a nightly compiler. Every build, releases included, uses the stable toolchain
+  pinned in `rust-toolchain.toml`, so that backend is never compiled in; the exception is recorded in `deny.toml`.
+- **Files are owner-only on Unix, not on Windows.** `0600` is a Unix mode; on Windows the files (vault, backups, exports,
+  shares, Emergency Kit) get the permissions of the folder they are in, normally your profile. The Emergency Kit is saved
+  in plain text into Downloads when you ask, like the shares: move it somewhere safe and delete it there.
+- **CSV export is plain text by design**, written with `0600` permissions. Delete it after use. Opening it in a
+  spreadsheet can evaluate cells that start with `=`, `+`, `-` or `@`.
+- **`vault.scrigno.v1.bak`**, kept after upgrading from the old format, is protected by the old, weaker
+  derivation. Delete it once you have checked the upgrade.
+- **The rollback counter without a keystore** lives next to the vault, and a vault copied from another device
+  looks older (the warning lets you keep it).
+- **No independent audit, no bug bounty.**
+
+## Out of scope
+
+Defending against a compromised operating system, hardware attacks (cold boot, bus sniffing), coercion, and a
+master password or Emergency Kit that you disclose.
+
+## Reporting a problem
+
+See [SECURITY.md](../SECURITY.md).

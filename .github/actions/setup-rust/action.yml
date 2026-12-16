@@ -1,0 +1,42 @@
+name: Set up Rust
+description: Installs the toolchain pinned in rust-toolchain.toml, the native build dependencies and the cargo cache.
+
+inputs:
+  targets:
+    description: Space-separated extra rustup targets to install.
+    default: ""
+  native-deps:
+    description: Install the system libraries needed to compile on Linux.
+    default: "true"
+  cache:
+    description: Restore and save the cargo cache. Turn it off in jobs that build release artifacts.
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - name: Install pinned toolchain
+      shell: bash
+      env:
+        TARGETS: ${{ inputs.targets }}
+      run: |
+        rustup toolchain install --no-self-update
+        if [ -n "$TARGETS" ]; then
+          read -ra targets <<< "$TARGETS"
+          rustup target add "${targets[@]}"
+        fi
+        rustc --version
+
+    - name: Install Linux build dependencies
+      if: runner.os == 'Linux' && inputs.native-deps == 'true'
+      shell: bash
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y --no-install-recommends libfontconfig1-dev
+
+    - name: Cache cargo
+      if: inputs.cache == 'true'
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        # PRs read the cache built on main but never write it, so a PR cannot poison it.
+        save-if: ${{ github.ref == 'refs/heads/main' }}

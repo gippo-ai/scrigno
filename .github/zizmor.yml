@@ -1,0 +1,6 @@
+# zizmor configuration: https://docs.zizmor.sh/configuration/
+rules:
+  self-repository:
+    # zizmor prefers `uses: $/...` over `uses: ./...` for in-repo actions, but actionlint 1.7.12 rejects the
+    # new syntax ("ref is missing"), which would fail the Workflow lint job. Revisit once actionlint supports it.
+    disable: true

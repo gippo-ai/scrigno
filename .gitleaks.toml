@@ -1,0 +1,11 @@
+# gitleaks configuration (pre-commit hook). Keeps every default rule and allowlists one known fake value.
+title = "Scrigno"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fake Stripe test key used as sample data in the demo vault (src/demo.rs)"
+condition = "AND"
+paths = ['''^src/demo\.rs$''']
+regexes = ['''sk_test_51Hx8demo0000''']

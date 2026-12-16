@@ -1,0 +1,130 @@
+# Architecture
+
+How Scrigno is put together: which module owns what, which way dependencies point, how the vault is opened and
+saved, and which rules the code relies on. For what the design protects and where it stops, read the
+[threat model](THREAT_MODEL.md). For the detail of any single module, read its `//!` header, or build the API docs
+with `cargo doc --no-deps --document-private-items --open`.
+
+## Overview
+
+Scrigno is one Rust binary. A window built on egui/eframe owns an unlocked `Session`; everything that is not
+drawing lives in domain modules that know nothing about the window. The SSH agent and the command line's socket
+run on their own threads (one listener, one per connection) and share state with the window through a mutex.
+
+## Modules
+
+| Module | Responsibility |
+| --- | --- |
+| `src/main.rs` | applies hardening first, loads the interface language, parses `--screenshot` (with `--view`, `--dark`, `--size`, `--lang`), opens the window |
+| `src/hardening.rs` | best-effort process hardening (no core dumps, no debugger attach); Unix only |
+| `src/crypto/` | Secret Key, key derivation (Argon2id; legacy PBKDF2 for format 1), AES-256-GCM sealing with associated data |
+| `src/vault/` | items, settings, the decrypted `VaultData`, the on-disk envelope, `Session`, device key, rollback revision, backups and restore, CSV |
+| `src/generator/` | password generation, strength meter, word lists |
+| `src/ssh/` | key creation, import, export and signing; `agent/` serves keys over a Unix socket |
+| `src/recovery/` | splitting the Secret Key into shares and putting it back: GF(256) arithmetic, Shamir's scheme, the share text format with its integrity check |
+| `src/cli/` | `scrigno read` / `run` / `status`: references, what the command line may see, the socket and queue (`hub`), the rules for asking (`broker`), the commands (`client`) |
+| `src/peer.rs` | who is on the other end of a local socket: pid, program path and SHA-256, terminal session, parent chain; Unix only |
+| `src/watchtower.rs` | security review of the vault (weak, reused, expiring, insecure, leaked) |
+| `src/breach.rs` | offline binary search of a leaked-password SHA-1 list (never loaded into memory) |
+| `src/totp.rs` | one-time codes |
+| `src/idle.rs` | idle time that counts time asleep, and suspend detection |
+| `src/zeroizing_alloc.rs` | the global allocator: every freed block of memory is wiped before it is returned |
+| `src/i18n/` | the interface language (English by default, or Italian) and the `t!` / `tf!` macros that write every text as an English-Italian pair; a leaf every layer may use |
+| `src/textsafe.rs` | control and invisible characters in text from outside (program names, commands, user names) become a visible mark; long text is cut visibly |
+| `src/time.rs` | Unix timestamps and their display form |
+| `src/demo.rs` | sample vault for `--screenshot`; never written to disk |
+| `src/ui/` | the window: screens, detail pane, pages, pop-up windows, clipboard and secret-buffer handling; `theme/` (palettes, fonts, egui style), `icons` (the embedded Phosphor set), `brand` (images from `brand/`), `paint` (gradients, glow, the score and countdown rings), `widgets/` (buttons, cards, fields), `appearance` (the remembered theme and language choices) |
+
+## Dependency rule
+
+Arrows mean "uses". The window depends on the domain; the domain never depends on the window.
+
+```mermaid
+flowchart LR
+  main --> hardening
+  main --> ui
+  ui --> vault
+  ui --> ssh
+  ui --> cli
+  ui --> recovery
+  ui --> watchtower
+  ui --> generator
+  ui --> helpers["totp, idle, time, breach"]
+  ssh --> vault
+  cli --> vault
+  watchtower --> vault
+  watchtower --> generator
+  vault --> crypto
+  vault --> generator
+```
+
+The diagram leaves out the leaf helper `time` (used by `vault`, `ssh` and `watchtower`) and `demo` (used by `ui`
+for `--screenshot`). `crypto`, `vault` and `ssh` do not import `ui`; `vault` and `ssh/agent` say so in their `//!`
+headers, and CLAUDE.md makes it a convention. Only `ui/` and `main.rs` use egui.
+
+## Key flows
+
+**Unlock** (`Session::unlock` in `src/vault/session/mod.rs`)
+
+1. Read the envelope and refuse an unknown `format`, or a format whose KDF does not match (a downgrade attempt).
+2. Check that the Secret Key belongs to this account, then derive the unlock key from the master password and the
+   Secret Key.
+3. Open the sealed key set with it (a wrong password fails here), then the sealed contents with the vault key. Both
+   are authenticated together with the file header (`header_aad` in `src/vault/storage.rs`).
+4. Drop trash older than 30 days; with "remember", keep the Secret Key on this device (`src/vault/device_key.rs`).
+5. Compare the vault's `revision` with the newest this device has seen (`src/vault/revision.rs`). A lower one sets
+   `Session::rollback`; a higher one is recorded.
+6. A format 1 file is rewritten as format 2 and the old file is kept as a backup.
+
+**Save** (`Session::save`)
+
+1. Refuse while a rollback is unresolved, and do nothing for an in-memory demo session. Refuse when the file on disk is
+   newer, or has this revision but not the bytes this session last read or wrote (`disk_conflict`).
+2. Increment `revision`, serialize, seal with the vault key and the header as associated data.
+3. Write through `write_private` (`0600`, atomic rename), then record the new revision and the file's SHA-256.
+
+**Lock** (`App::lock` in `src/ui/actions.rs`): dropping the `Session` wipes keys and items, typed secrets and
+drafts are cleared, and the agent is told the vault is locked, so it offers no keys.
+
+**SSH signing request**: the agent thread (`src/ssh/agent/server.rs`) parses the wire format (`protocol`), reads what is
+being signed and for which server (`request`), identifies the caller and the SHA-256 of its program (`peer`), applies
+standing approvals, and otherwise waits for the window's decision. New activity lines are drained by the window into
+the vault (`App::store_ssh_activity`). The window shares `AgentState` through a mutex and a repaint hook
+(`Agent::with`, `Agent::decide`) and feeds keys only while the vault is unlocked.
+
+**Command-line request** (`src/cli/`): `scrigno read|run` connects to `cli.sock` (`client`), and a hub thread
+(`hub/socket.rs`) reads the request, checks the peer is the same user and reads its process chain (`peer`). The window
+takes the request once per frame (`App::serve_cli`): `Broker::intake` resolves every reference against the unlocked
+vault (`resolve`), answers at once when it can (nothing visible, a standing approval, a recent refusal), or queues it
+for the approval window (`App::cli_approval_window`). `Broker::decide` sends the secrets back and records an
+approval; the hub thread writes the reply. `Broker` knows nothing of the window or the socket, so its rules are tested
+directly.
+
+## Platform split
+
+| Area | macOS | Linux | Windows |
+| --- | --- | --- | --- |
+| SSH agent (`ssh/agent/{peer,server}`) | yes | yes | compiled out; `Agent::start` reports it unavailable (`protocol` and `request` compile everywhere, for the shared types) |
+| Command line (`cli/`) | `hub`'s socket and `client` | same | types only; `scrigno` says it is unavailable |
+| Process hardening (`hardening.rs`) | no core dumps; no debugger attach in release builds | no core dumps, no debugger attach | none |
+| Suspend detection (`idle.rs`) | yes | yes | not needed for idle time; no wake-from-sleep lock |
+| Secret Key store (`device_key.rs`) | Keychain | Secret Service | Credential Manager |
+
+Any file or crate that only one platform needs sits behind `#[cfg]`. After touching `#[cfg]` code, check the other
+targets as described in CLAUDE.md (Commands).
+
+## Rules the code relies on
+
+| Rule | Where it is enforced |
+| --- | --- |
+| Anything secret written to disk goes through `write_private` (`0600`, atomic rename) | `src/vault/storage.rs` |
+| Secret-bearing types are wiped on drop (`ZeroizeOnDrop`, `Zeroizing`) | `src/vault/item.rs`, `src/crypto/` |
+| Secrets typed into the window live in `SecretText`, never a plain `String` | `src/ui/secret.rs` |
+| Text stays readable in both themes: every text and tint colour in the palettes keeps its WCAG contrast (4.5:1 for text, 3:1 for icons and tiles) | tests in `src/ui/theme/mod.rs` |
+| `unsafe` is denied crate-wide; a few modules opt in with a stated reason | `src/main.rs`, `src/hardening.rs`, `src/ui/secret.rs`, `src/peer.rs`, `src/zeroizing_alloc.rs` |
+| Upkeep (idle lock, lock on wake, clipboard timer, prompts) runs from `eframe::App::logic`, which eframe calls even while the window is hidden; `ui` is not called then | `src/ui/mod.rs`, test in `src/ui/lifecycle.rs` |
+| Every secret text field is added with `secret_edit`, which clears egui's undo history for it | `src/ui/secret.rs`, test of every call site |
+| `Session::save` refuses to write over a file that is newer than the session's copy, or another file at the same revision; a second window on the data directory is refused | `src/vault/session/mod.rs`, `src/vault/lock.rs` |
+| Idle and clipboard timers use `idle::Activity`, never a bare `Instant` (which stops during sleep) | `src/idle.rs` |
+| Hand-written source files stay under 500 lines | `scripts/check-loc.sh`, `.claude/hooks/check-loc.sh` |
+| Every module opens with a `//!` comment; docs links and the README layout match the repo | `scripts/check-docs.py` (pre-commit `docs-check`, CI `docs` job) |

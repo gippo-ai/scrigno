@@ -1,0 +1,311 @@
+{
+  "version": "2.4",
+  "source": "reference raster image(6).png",
+  "note": "All editable SVG logo assets are native vectors; gradient appearance is a non-pixel-exact reconstruction",
+  "files": [
+    {
+      "path": "logo/svg/scrigno-app-blue.svg",
+      "bytes": 4055
+    },
+    {
+      "path": "logo/svg/scrigno-app-dark.svg",
+      "bytes": 4055
+    },
+    {
+      "path": "logo/svg/scrigno-app-light.svg",
+      "bytes": 4056
+    },
+    {
+      "path": "logo/svg/scrigno-horizontal-dark.svg",
+      "bytes": 5971
+    },
+    {
+      "path": "logo/svg/scrigno-horizontal-light.svg",
+      "bytes": 5972
+    },
+    {
+      "path": "logo/svg/scrigno-horizontal-monochrome-navy.svg",
+      "bytes": 3210
+    },
+    {
+      "path": "logo/svg/scrigno-horizontal-monochrome-white.svg",
+      "bytes": 3209
+    },
+    {
+      "path": "logo/svg/scrigno-symbol-gradient.svg",
+      "bytes": 3931
+    },
+    {
+      "path": "logo/svg/scrigno-symbol-mono-navy.svg",
+      "bytes": 1169
+    },
+    {
+      "path": "logo/svg/scrigno-symbol-mono-white.svg",
+      "bytes": 1169
+    },
+    {
+      "path": "logo/svg/scrigno-vertical-dark.svg",
+      "bytes": 5973
+    },
+    {
+      "path": "logo/svg/scrigno-vertical-light.svg",
+      "bytes": 5974
+    },
+    {
+      "path": "logo/svg/scrigno-vertical-monochrome-navy.svg",
+      "bytes": 3212
+    },
+    {
+      "path": "logo/svg/scrigno-vertical-monochrome-white.svg",
+      "bytes": 3211
+    },
+    {
+      "path": "logo/svg/scrigno-wordmark-navy.svg",
+      "bytes": 2065
+    },
+    {
+      "path": "logo/svg/scrigno-wordmark-white.svg",
+      "bytes": 2065
+    },
+    {
+      "path": "logo/png/scrigno-horizontal-dark-1920.png",
+      "bytes": 67446
+    },
+    {
+      "path": "logo/png/scrigno-horizontal-light-1920.png",
+      "bytes": 73956
+    },
+    {
+      "path": "logo/png/scrigno-horizontal-monochrome-navy-1600.png",
+      "bytes": 37083
+    },
+    {
+      "path": "logo/png/scrigno-horizontal-monochrome-white-1600.png",
+      "bytes": 28403
+    },
+    {
+      "path": "logo/png/scrigno-symbol-gradient-1024.png",
+      "bytes": 163627
+    },
+    {
+      "path": "logo/png/scrigno-symbol-gradient-2048.png",
+      "bytes": 443415
+    },
+    {
+      "path": "logo/png/scrigno-symbol-mono-navy-1200.png",
+      "bytes": 56600
+    },
+    {
+      "path": "logo/png/scrigno-symbol-mono-white-1200.png",
+      "bytes": 45813
+    },
+    {
+      "path": "logo/png/scrigno-vertical-dark-1600.png",
+      "bytes": 171041
+    },
+    {
+      "path": "logo/png/scrigno-vertical-light-1600.png",
+      "bytes": 177283
+    },
+    {
+      "path": "logo/png/scrigno-vertical-monochrome-navy-1200.png",
+      "bytes": 53661
+    },
+    {
+      "path": "logo/png/scrigno-vertical-monochrome-white-1200.png",
+      "bytes": 41982
+    },
+    {
+      "path": "logo/png/scrigno-wordmark-navy-1400.png",
+      "bytes": 31123
+    },
+    {
+      "path": "logo/png/scrigno-wordmark-white-1400.png",
+      "bytes": 24172
+    },
+    {
+      "path": "app-icon/android-adaptive-background-432.png",
+      "bytes": 1335
+    },
+    {
+      "path": "app-icon/android-adaptive-foreground-432.png",
+      "bytes": 23587
+    },
+    {
+      "path": "app-icon/android-adaptive-foreground.svg",
+      "bytes": 4000
+    },
+    {
+      "path": "app-icon/apple-touch-icon-180.png",
+      "bytes": 12838
+    },
+    {
+      "path": "app-icon/pwa-icon-192.png",
+      "bytes": 14795
+    },
+    {
+      "path": "app-icon/pwa-icon-512.png",
+      "bytes": 50935
+    },
+    {
+      "path": "app-icon/scrigno-app-blue-1024.png",
+      "bytes": 129286
+    },
+    {
+      "path": "app-icon/scrigno-app-blue-256.png",
+      "bytes": 19941
+    },
+    {
+      "path": "app-icon/scrigno-app-blue-512.png",
+      "bytes": 48357
+    },
+    {
+      "path": "app-icon/scrigno-app-dark-1024.png",
+      "bytes": 134430
+    },
+    {
+      "path": "app-icon/scrigno-app-dark-256.png",
+      "bytes": 21351
+    },
+    {
+      "path": "app-icon/scrigno-app-dark-512.png",
+      "bytes": 50935
+    },
+    {
+      "path": "app-icon/scrigno-app-light-1024.png",
+      "bytes": 130239
+    },
+    {
+      "path": "app-icon/scrigno-app-light-256.png",
+      "bytes": 20271
+    },
+    {
+      "path": "app-icon/scrigno-app-light-512.png",
+      "bytes": 48943
+    },
+    {
+      "path": "app-icon/scrigno-app-store-preview-256.png",
+      "bytes": 20271
+    },
+    {
+      "path": "favicon/favicon.ico",
+      "bytes": 41481
+    },
+    {
+      "path": "favicon/scrigno-favicon-128.png",
+      "bytes": 7801
+    },
+    {
+      "path": "favicon/scrigno-favicon-16.png",
+      "bytes": 592
+    },
+    {
+      "path": "favicon/scrigno-favicon-180.png",
+      "bytes": 11842
+    },
+    {
+      "path": "favicon/scrigno-favicon-192.png",
+      "bytes": 12655
+    },
+    {
+      "path": "favicon/scrigno-favicon-24.png",
+      "bytes": 999
+    },
+    {
+      "path": "favicon/scrigno-favicon-256.png",
+      "bytes": 18548
+    },
+    {
+      "path": "favicon/scrigno-favicon-32.png",
+      "bytes": 1413
+    },
+    {
+      "path": "favicon/scrigno-favicon-48.png",
+      "bytes": 2358
+    },
+    {
+      "path": "favicon/scrigno-favicon-512.png",
+      "bytes": 43680
+    },
+    {
+      "path": "favicon/scrigno-favicon-64.png",
+      "bytes": 3323
+    },
+    {
+      "path": "favicon/scrigno-favicon.svg",
+      "bytes": 4034
+    },
+    {
+      "path": "tokens/README_FRONTEND.md",
+      "bytes": 1077
+    },
+    {
+      "path": "tokens/manifest.webmanifest",
+      "bytes": 366
+    },
+    {
+      "path": "tokens/scrigno.css",
+      "bytes": 726
+    },
+    {
+      "path": "tokens/tokens.json",
+      "bytes": 2720
+    },
+    {
+      "path": "guidelines/Scrigno_Brand_Guidelines_v2.4.pdf",
+      "bytes": 1127878
+    },
+    {
+      "path": "previews/Logo_Master_Light_Dark_v2.4.png",
+      "bytes": 89451
+    },
+    {
+      "path": "previews/Riferimento_vs_Master_Vector.png",
+      "bytes": 330792
+    },
+    {
+      "path": "previews/Scrigno_Applicazioni_2.4.png",
+      "bytes": 161604
+    },
+    {
+      "path": "previews/Scrigno_BrandBoard_2.4.png",
+      "bytes": 231520
+    },
+    {
+      "path": "previews/Verifica_Allineamento_Logo.png",
+      "bytes": 152769
+    },
+    {
+      "path": "source/Logo_Simmetrico_Originale_Reference.png",
+      "bytes": 2081538
+    },
+    {
+      "path": "source/MASTER_SVG_NOTE.md",
+      "bytes": 1093
+    },
+    {
+      "path": "mockups/Scrigno_Desktop_Dashboard_Concept.png",
+      "bytes": 53617
+    },
+    {
+      "path": "mockups/Scrigno_Landing_Hero_Concept.png",
+      "bytes": 91883
+    },
+    {
+      "path": "mockups/Scrigno_Mobile_Login_Concept.png",
+      "bytes": 37442
+    },
+    {
+      "path": "CHANGELOG.md",
+      "bytes": 375
+    },
+    {
+      "path": "QA_REPORT.json",
+      "bytes": 2853
+    },
+    {
+      "path": "README.md",
+      "bytes": 2446
+    }
+  ]
+}

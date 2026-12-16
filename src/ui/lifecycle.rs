@@ -1,0 +1,263 @@
+//! Per-frame upkeep: unlock results, auto-lock, clipboard clearing, shortcuts, the check picture.
+
+use crate::ui::App;
+use crate::ui::state::{Nav, Screen, Screenshot, ShotArgs};
+use crate::vault::CLIPBOARD_CLEAR_SECS;
+use crate::vault::{Category, Session};
+use eframe::egui;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
+impl App {
+    /// Sets the window up to show one view of the sample vault in one theme, then close (`--screenshot`).
+    pub(super) fn prepare_screenshot(&mut self, ctx: &egui::Context, args: ShotArgs) {
+        ctx.set_theme(if args.dark {
+            egui::Theme::Dark
+        } else {
+            egui::Theme::Light
+        });
+        let data = crate::demo::sample();
+        self.account_hint = data.account_name.clone();
+        let first = |c: Category| data.items.iter().find(|i| i.category == c).map(|i| i.id.clone());
+        self.screen = Screen::Main;
+        self.nav = Nav::All;
+        let mut open_menu = false;
+        match args.view.as_str() {
+            "home" => self.nav = Nav::Home,
+            "login" => self.selected = first(Category::Login),
+            "security" => self.nav = Nav::Watchtower,
+            "ssh" => self.nav = Nav::SshAgent,
+            "settings" => self.nav = Nav::Settings,
+            "lock" => self.screen = Screen::Lock,
+            "create" => self.screen = Screen::Create,
+            "edit" => {
+                self.selected = first(Category::Login);
+                if let Some(id) = self.selected.clone() {
+                    self.session = Some(Session::ephemeral(data.clone()));
+                    self.edit_item(&id);
+                }
+            }
+            "issue" => {
+                self.selected = data
+                    .items
+                    .iter()
+                    .find(|i| i.password == "ciao1234")
+                    .map(|i| i.id.clone());
+            }
+            "menu" => open_menu = true,
+            "approval" => {
+                use crate::ssh::agent::{Pending, PendingKind, SignKind, SignRequest};
+                self.agent.with(|s| {
+                    s.pending.push(Pending {
+                        id: 1,
+                        kind: PendingKind::Sign(SignRequest {
+                            key_title: t!("GitHub - laptop", "GitHub - portatile").into(),
+                            fingerprint: "SHA256:uNiQuEfInGeRpRiNtOfThEdEmOkEy0123456789abc".into(),
+                            vault: t!("Personal", "Personale").into(),
+                            what: SignKind::Login {
+                                user: "deploy".into(),
+                                host_key: None,
+                            },
+                            host: None,
+                            forwarded: false,
+                            always_ask: false,
+                            ask_reason: "",
+                        }),
+                        process: "ssh".into(),
+                        process_path: "/usr/bin/ssh".into(),
+                        pid: 4242,
+                        exe_sha256: Some("9f2b1c0d4e5a67788899aabbccddeeff00112233445566778899aabbccddeeff".into()),
+                    })
+                });
+                self.selected = first(Category::SshKey);
+            }
+            "generator" => self.gen_open = true,
+            "new" => self.show_new_item = true,
+            // "item", and the default: the list with an SSH key open
+            _ => self.selected = first(Category::SshKey),
+        }
+        self.session = Some(Session::ephemeral(data));
+        self.shot = Some(Screenshot {
+            path: args.path,
+            started: std::time::Instant::now(),
+            open_menu,
+            requested: false,
+            done: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        });
+    }
+
+    pub(super) fn housekeeping(&mut self, ctx: &egui::Context) {
+        self.frame += 1;
+        if let Some(rx) = &self.unlocking
+            && let Ok(res) = rx.try_recv()
+        {
+            self.unlocking = None;
+            match res {
+                Ok(s) => self.after_unlock(s),
+                Err(e) => {
+                    self.lock_error = Some(e);
+                    // a wrong password with a remembered key may be the wrong key (an older backup): let it be typed
+                    if self.device_sk.is_some() {
+                        self.use_other_sk = true;
+                    }
+                }
+            }
+        }
+        // while the window is hidden egui hands us the input of the last frame it showed, which must not count as activity
+        let hidden = ctx.input(|i| i.viewport().visible() == Some(false));
+        if is_activity(hidden, ctx.input(|i| !i.events.is_empty() || i.pointer.any_down())) {
+            self.activity.touch();
+        }
+        // auto-lock after inactivity
+        if self.shot.is_none()
+            && let Some(s) = &self.session
+            && let Some(secs) = s.data.settings.autolock_secs()
+            && self.activity.elapsed() >= Duration::from_secs(secs)
+        {
+            self.lock();
+        }
+        // the machine was suspended: lock on wake. (The copied-secret timer below already counts the sleep.)
+        if self.sleep.observe().is_some()
+            && self.shot.is_none()
+            && let Some(s) = &self.session
+            && s.data.settings.lock_on_sleep
+        {
+            self.lock();
+        }
+        // remove a copied secret from the clipboard, if it is still there
+        self.store_ssh_activity();
+        self.poll_breach();
+        self.serve_cli(ctx);
+        self.backup_if_due(false);
+        let due = self
+            .copied
+            .as_ref()
+            .is_some_and(|(_, at)| at.elapsed() > Duration::from_secs(CLIPBOARD_CLEAR_SECS));
+        let clear = self.session.as_ref().is_none_or(|s| s.data.settings.clear_clipboard);
+        if due && clear {
+            self.clear_clipboard_if_ours();
+        }
+        if let Some((_, at)) = &self.toast
+            && at.elapsed() > Duration::from_secs(4)
+        {
+            self.toast = None;
+        }
+        let (lock, find, new, settings) = if hidden {
+            (false, false, false, false)
+        } else {
+            ctx.input(|i| {
+                (
+                    i.modifiers.command && i.modifiers.shift && i.key_pressed(egui::Key::L),
+                    i.modifiers.command && i.key_pressed(egui::Key::F),
+                    i.modifiers.command && i.key_pressed(egui::Key::N),
+                    i.modifiers.command && i.key_pressed(egui::Key::Comma),
+                )
+            })
+        };
+        if self.session.is_some() && self.screen == Screen::Main {
+            // the lock shortcut works everywhere; the others wait while a window asks for a decision
+            let asking =
+                self.modal_open() || self.agent.with(|s| !s.pending.is_empty()) || self.broker.front().is_some();
+            if lock {
+                self.lock();
+            } else if !asking {
+                if find {
+                    self.focus_search = true;
+                }
+                if new {
+                    self.show_new_item = true;
+                }
+                if settings && self.leave_draft() {
+                    self.nav = Nav::Settings;
+                    self.selected = None;
+                }
+            }
+        }
+        // bring the window forward when SSH asks for something
+        let pending = self.agent.with(|s| s.pending.len());
+        if pending > self.last_pending && self.shot.is_none() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+            ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(
+                egui::UserAttentionType::Critical,
+            ));
+        }
+        self.last_pending = pending;
+        ctx.request_repaint_after(Duration::from_millis(500));
+    }
+
+    pub(super) fn screenshot(&mut self, ctx: &egui::Context) {
+        let Some(shot) = &mut self.shot else { return };
+        ctx.request_repaint();
+        if shot.done.load(Ordering::SeqCst) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            return;
+        }
+        if self.frame >= 120 && shot.started.elapsed() >= std::time::Duration::from_millis(1500) && !shot.requested {
+            shot.requested = true;
+            let path = shot.path.clone();
+            let done = shot.done.clone();
+            ctx.request_screenshot(move |img| {
+                let [w, h] = img.size;
+                let mut buf = Vec::with_capacity(w * h * 4);
+                for p in &img.pixels {
+                    buf.extend_from_slice(&p.to_array());
+                }
+                if let Some(dir) = path.parent() {
+                    let _ = std::fs::create_dir_all(dir);
+                }
+                if let Some(im) = image::RgbaImage::from_raw(w as u32, h as u32, buf)
+                    && let Err(e) = im.save(&path)
+                {
+                    eprintln!("screenshot: {e}");
+                }
+                done.store(true, Ordering::SeqCst);
+            });
+        }
+    }
+}
+
+/// Whether input counts as the person being there. Not while the window is hidden: the input egui reports then is a
+/// stale copy of the last frame shown, and counting it would keep resetting the idle timer of a window nobody sees.
+fn is_activity(hidden: bool, input_happened: bool) -> bool {
+    !hidden && input_happened
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stale_input_from_a_hidden_window_is_not_activity() {
+        assert!(is_activity(false, true));
+        assert!(!is_activity(false, false));
+        assert!(
+            !is_activity(true, true),
+            "a hidden window must still be able to idle-lock"
+        );
+        assert!(!is_activity(true, false));
+    }
+
+    #[test]
+    fn upkeep_runs_in_logic_so_it_goes_on_while_the_window_is_hidden() {
+        // eframe runs no `ui` pass for a hidden window, only `logic`; if housekeeping moved back into `ui`, the idle
+        // lock, the lock on wake and the clipboard timer would stop whenever the window is covered or minimised
+        let source = include_str!("mod.rs");
+        let logic = source.split("fn logic(").nth(1).expect("App::logic exists");
+        let logic_body = logic.split("fn on_exit").next().unwrap();
+        assert!(
+            logic_body.contains("self.housekeeping("),
+            "housekeeping must run from logic"
+        );
+        let ui_body = source
+            .split("fn ui(")
+            .nth(1)
+            .unwrap()
+            .split("fn logic(")
+            .next()
+            .unwrap();
+        assert!(
+            !ui_body.contains("housekeeping"),
+            "housekeeping must not depend on the window being drawn"
+        );
+    }
+}

@@ -1,0 +1,141 @@
+# Git hooks, managed by https://pre-commit.com
+#
+#   uv tool install pre-commit     # or: brew install pre-commit / pipx install pre-commit
+#   pre-commit install             # installs the pre-commit, commit-msg and pre-push hooks
+#
+# Fast checks run on every commit; clippy, rustdoc and the tests run on push. CI re-runs fmt, clippy, the tests and
+# the file-size, dependency, workflow and docs checks, so `git commit --no-verify` cannot merge a broken build. The secret
+# scan, file hygiene and commit-message checks are local only (CI checks PR titles). Hook revisions are pinned
+# by commit SHA and bumped by Dependabot.
+minimum_pre_commit_version: "4.0.0"
+default_install_hook_types: [pre-commit, commit-msg, pre-push]
+# hooks run on commit unless they opt in to another stage (commit-msg, pre-push, manual)
+default_stages: [pre-commit]
+
+# generated files: never reformat them by hand
+exclude: ^(Cargo\.lock|package-lock\.json|CHANGELOG\.md)$
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c # frozen: v6.0.0
+    hooks:
+      - id: check-added-large-files
+        args: [--maxkb=1024]
+        # the brand kit's guidelines PDF and approved source logo are single, final binaries above the limit
+        exclude: ^brand/(guidelines|source)/
+      - id: check-case-conflict
+      - id: check-merge-conflict
+      - id: check-json
+      - id: check-toml
+      - id: check-yaml
+      # Scrigno handles SSH keys: never let a private key into the repository
+      - id: detect-private-key
+        # naive substring match: these two files only mention the PEM markers (format detection, UI hint);
+        # gitleaks below still scans them for actual key bodies
+        exclude: ^src/(ssh/keys|ui/detail/ssh_editor)\.rs$
+      - id: end-of-file-fixer
+      - id: mixed-line-ending
+        args: [--fix=lf]
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+      - id: check-executables-have-shebangs
+      - id: check-shebang-scripts-are-executable
+
+  # Commit messages drive semantic-release: the type decides the next version.
+  - repo: https://github.com/compilerla/conventional-pre-commit
+    rev: 33b50eb042bee26eac0ee96ad84aa9c1b4dccdd8 # frozen: v4.5.0
+    hooks:
+      - id: conventional-pre-commit
+        stages: [commit-msg]
+        args: [feat, fix, perf, refactor, docs, test, build, ci, chore, revert, style]
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e # frozen: v8.30.1
+    hooks:
+      - id: gitleaks
+
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: 745eface02aef23e168a8afb6b5737818efbea95 # frozen: v0.11.0.1
+    hooks:
+      - id: shellcheck
+
+  - repo: https://github.com/rhysd/actionlint
+    rev: 914e7df21a07ef503a81201c76d2b11c789d3fca # frozen: v1.7.12
+    hooks:
+      - id: actionlint
+
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: 06a39750ec31860bb44f2acf67182c40016cd1e7 # frozen: v1.32.0
+    hooks:
+      - id: zizmor
+        # offline: the online audits need a GitHub token and run in CI
+        args: [--offline]
+        files: ^\.github/(workflows|actions)/.+\.ya?ml$|^\.github/dependabot\.ya?ml$
+
+  - repo: local
+    hooks:
+      # conventional-pre-commit accepts "Feat:" but semantic-release compares the type case-sensitively,
+      # so such a commit would pass here and silently never trigger a release
+      - id: commit-type-lowercase
+        name: commit type must be lower case
+        entry: '\A[A-Z]\w*(\([^)]*\))?!?: '
+        language: pygrep
+        args: [--multiline]
+        stages: [commit-msg]
+      - id: cargo-fmt
+        name: cargo fmt
+        entry: cargo fmt --all
+        language: system
+        types: [rust]
+        pass_filenames: false
+      - id: loc-limit
+        name: Rust files stay under 500 lines
+        entry: scripts/check-loc.sh
+        language: system
+        types: [rust]
+        pass_filenames: false
+      # links, inline-code paths, the README layout and `//!` headers; the same script runs in CI.
+      # `language: python` runs it in the hook's own venv, so it works wherever pre-commit does
+      - id: docs-check
+        name: docs match the repository
+        entry: python scripts/check-docs.py
+        language: python
+        types_or: [markdown, rust, python]
+        pass_filenames: false
+      - id: cargo-lock-sync
+        name: Cargo.lock matches Cargo.toml
+        entry: cargo update --workspace --locked
+        language: system
+        files: ^Cargo\.(toml|lock)$
+        pass_filenames: false
+      - id: cargo-clippy
+        name: cargo clippy
+        entry: cargo clippy --all-targets --locked -- -D warnings
+        language: system
+        types: [rust]
+        pass_filenames: false
+        stages: [pre-push]
+      - id: cargo-test
+        name: cargo test
+        entry: cargo test --locked
+        language: system
+        types: [rust]
+        pass_filenames: false
+        stages: [pre-push]
+      # rustdoc warnings (broken intra-doc links, bad `//!` markup) are errors, as in CI
+      - id: cargo-doc
+        name: cargo doc
+        entry: bash -c 'RUSTDOCFLAGS=-Dwarnings cargo doc --no-deps --document-private-items --locked'
+        language: system
+        types: [rust]
+        pass_filenames: false
+        stages: [pre-push]
+      # needs network (advisory database) and `cargo install cargo-deny --locked`;
+      # run on demand: pre-commit run --hook-stage manual cargo-deny
+      - id: cargo-deny
+        name: cargo deny
+        entry: cargo deny check --hide-inclusion-graph -A duplicate
+        language: system
+        types: [rust]
+        pass_filenames: false
+        stages: [manual]

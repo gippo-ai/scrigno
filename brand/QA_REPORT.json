@@ -1,0 +1,140 @@
+{
+  "version": "2.4",
+  "vector_svg_files": 18,
+  "raster_embedded": false,
+  "png_logo_margin_tests": [
+    {
+      "asset": "scrigno-horizontal-dark-1920.png",
+      "margins_percent_ltrb": [
+        3.7,
+        11.44,
+        14.74,
+        10.3
+      ]
+    },
+    {
+      "asset": "scrigno-horizontal-light-1920.png",
+      "margins_percent_ltrb": [
+        3.7,
+        11.44,
+        14.74,
+        10.3
+      ]
+    },
+    {
+      "asset": "scrigno-horizontal-monochrome-navy-1600.png",
+      "margins_percent_ltrb": [
+        3.69,
+        11.26,
+        14.75,
+        10.16
+      ]
+    },
+    {
+      "asset": "scrigno-horizontal-monochrome-white-1600.png",
+      "margins_percent_ltrb": [
+        3.69,
+        11.26,
+        14.75,
+        10.16
+      ]
+    },
+    {
+      "asset": "scrigno-symbol-gradient-1024.png",
+      "margins_percent_ltrb": [
+        5.76,
+        3.91,
+        5.76,
+        1.95
+      ]
+    },
+    {
+      "asset": "scrigno-symbol-gradient-2048.png",
+      "margins_percent_ltrb": [
+        5.81,
+        3.96,
+        5.81,
+        1.95
+      ]
+    },
+    {
+      "asset": "scrigno-symbol-mono-navy-1200.png",
+      "margins_percent_ltrb": [
+        5.83,
+        4.0,
+        5.83,
+        2.0
+      ]
+    },
+    {
+      "asset": "scrigno-symbol-mono-white-1200.png",
+      "margins_percent_ltrb": [
+        5.83,
+        4.0,
+        5.83,
+        2.0
+      ]
+    },
+    {
+      "asset": "scrigno-vertical-dark-1600.png",
+      "margins_percent_ltrb": [
+        22.69,
+        5.81,
+        22.69,
+        11.01
+      ]
+    },
+    {
+      "asset": "scrigno-vertical-light-1600.png",
+      "margins_percent_ltrb": [
+        22.69,
+        5.81,
+        22.69,
+        11.01
+      ]
+    },
+    {
+      "asset": "scrigno-vertical-monochrome-navy-1200.png",
+      "margins_percent_ltrb": [
+        22.67,
+        5.78,
+        22.67,
+        11.03
+      ]
+    },
+    {
+      "asset": "scrigno-vertical-monochrome-white-1200.png",
+      "margins_percent_ltrb": [
+        22.67,
+        5.78,
+        22.67,
+        11.03
+      ]
+    },
+    {
+      "asset": "scrigno-wordmark-navy-1400.png",
+      "margins_percent_ltrb": [
+        12.43,
+        11.54,
+        12.43,
+        11.54
+      ]
+    },
+    {
+      "asset": "scrigno-wordmark-white-1400.png",
+      "margins_percent_ltrb": [
+        12.43,
+        11.54,
+        12.43,
+        11.54
+      ]
+    }
+  ],
+  "notes": [
+    "UI logo is illustrative vector recreation of source raster, not pixel-exact.",
+    "Front lip is layered above the lock in gradient.",
+    "Monochrome lock optically reduced to avoid merging with ring."
+  ],
+  "monochrome_alpha_mirror_mean_0_to_255": 0.03016388888888889,
+  "last_qa": "SVG XML parsed, no embedded raster, alpha boundaries have >1.5% margin, mono alpha nearly symmetric, PDF rendered to all pages, ZIP CRC validated."
+}
