@@ -9,7 +9,7 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
 - `cargo run --release` - launch the app
 - `cargo test` - unit + end-to-end tests (fast once built)
 - `cargo run -- --screenshot docs/screenshot.png --view home` - render the UI from `demo::sample()` and exit; never touches a real vault.
-  `--view home|item|login|issue|security|ssh|settings|edit|generator|new|menu|approval|lock|create`, `--dark`, `--size 960x600`,
+  `--view home|item|login|issue|security|ssh|settings|edit|generator|new|menu|approval|lock|create|updates|update`, `--dark`, `--size 960x600`,
   `--lang it` pick what to draw, `--ppp 1` draws at 1x (a 1080p monitor) whatever screen the window opens on (by default
   the picture has the scale of that screen, so check crispness with `--ppp 1`). `lock` and `create` read the data dir (account hint, "a vault exists"): run them with `SCRIGNO_HOME=<empty dir>`
 - `SCRIGNO_HOME=<dir> cargo run` - use a throwaway data dir instead of the real vault
@@ -121,6 +121,13 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
 - Shortcut labels are written the macOS way and go through `widgets::shortcut` (Ctrl/Maiusc on Linux and Windows).
 - Navigation away from an item being edited goes through `App::leave_draft`, which keeps an edit with changes open.
   egui's `Id::new` is deprecated: use `Id::unique`.
+- Updates (`src/update/`, the only network code): HTTPS goes through the system's `curl` (never add a TLS crate: their
+  crypto compiles C). Trust is the minisign signature of `SHA256SUMS` with the comment `scrigno v<version>`, checked
+  against `TRUSTED_KEYS` in `verify.rs`; `minisign.pub` must hold one of them (a test checks it). To change keys, add the
+  new public key a release before the `sign` job (environment `release-signing`, secret `MINISIGN_SECRET_KEY`) uses
+  it. Never check for updates without the person's click or `auto=on` in the `updates` file. The new program is
+  started with `--after-update` and waits for the old one's data-directory lock. `testdata/` was signed with a
+  throwaway key whose private half is gone: to change those files, make a new key and replace `TEST_KEY`.
 - Workflows (`.github/`): actions are pinned by commit SHA with a version comment (Dependabot updates them);
   `ci.yml` is reused by `release.yml`; release jobs use no caches on purpose. In-repo actions use `./...`, not the
   newer `$/...`, because actionlint rejects it (see `.github/zizmor.yml`).

@@ -28,6 +28,11 @@ impl App {
             "security" => self.nav = Nav::Watchtower,
             "ssh" => self.nav = Nav::SshAgent,
             "settings" => self.nav = Nav::Settings,
+            "updates" => {
+                self.nav = Nav::Settings;
+                self.settings_tab = crate::ui::state::SettingsTab::General;
+            }
+            "update" => self.updates.preview(crate::update::Release::sample()),
             "lock" => self.screen = Screen::Lock,
             "kit" => self.screen = Screen::EmergencyKit,
             "favorites" => {
@@ -95,6 +100,10 @@ impl App {
 
     pub(super) fn housekeeping(&mut self, ctx: &egui::Context) {
         self.frame += 1;
+        // the daily update check, if turned on (never in the check picture, nor in a window turned away as busy)
+        if self.shot.is_none() && self.screen != Screen::Busy {
+            self.updates.tick(ctx);
+        }
         if !ctx.input(|i| i.focused) {
             self.revealed.clear();
             self.lock_reveal = false;

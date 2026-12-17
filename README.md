@@ -72,6 +72,9 @@ The name is Italian for *casket*. The interface is in English, and in Italian to
   *k* of *n*), and Secret Key rotation that retires old kits and shares.
 - **Backups, import and export**: verified copies of the sealed vault in a folder you choose, restorable on a new
   machine; CSV import and export of logins; OpenSSH and PKCS#8 key export.
+- **Updates**: **Settings → General → Check now** asks GitHub for a newer release (a daily check is there too, off by
+  default) and shows its notes. **Install** downloads it, checks the release signature and the archive's SHA-256,
+  replaces the program and offers to restart; nothing changes if a check fails.
 - **Interface**: light and dark themes, English or Italian, keyboard shortcuts (`⌘⇧L` lock, `⌘F` search, `⌘N` new
   item, `⌘,` settings; Ctrl on Linux and Windows), and an item with a problem says so and offers the fix. One native
   binary built on [egui](https://github.com/emilk/egui).
@@ -95,6 +98,7 @@ listing the crates that binary is built from:
 Check the download before you run it:
 
 ```sh
+minisign -Vm SHA256SUMS -p minisign.pub                     # the list was signed with the release key (minisign.pub is in this repo)
 grep <archive> SHA256SUMS | shasum -a 256 -c                  # the archive is the one that was published
 gh attestation verify <archive> --repo gippo-ai/scrigno     # it was built by this repository's release job
 ```
@@ -167,6 +171,7 @@ The data directory holds `vault.scrigno` (the encrypted vault), `agent.toml`, `a
 `vault.scrigno.v1.bak` after an upgrade from an older version (a later upgrade never overwrites it: its copy gets the
 time appended). `appearance` holds the theme choice (`system`, `light` or `dark`) and `language` the interface
 language (`en`, the default, or `it`), both as plain text: they are not secret and are read before unlocking.
+`updates` (created by the first update check) says whether to check once a day (`auto=on`) and when the last check was.
 
 ## Security model
 
@@ -185,7 +190,8 @@ New and changed master passwords need at least 15 characters after trimming. Exi
 - The vault file is `0600` and authenticated end to end; every save checks that the file on disk was not changed by
   someone else.
 - The SSH agent and command-line sockets are `0600`, and every new program must be approved.
-- Nothing is sent over the network. The breach check compares password hashes with a list you download yourself.
+- Nothing is sent over the network, except an update check you ask for (or turn on) to GitHub; an update is installed
+  only with a valid release signature. The breach check compares password hashes with a list you download yourself.
 - Not yet: independent audit, code-signed releases (so no Touch ID or Windows Hello unlock), and the SSH agent and
   command line on Windows.
 

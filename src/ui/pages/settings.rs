@@ -81,6 +81,7 @@ impl App {
         let recovery_info = s.data.recovery.clone();
         let mut recovery_choice = super::recovery_settings::Choice::None;
         let mut backup_choice = super::backup_settings::Choice::None;
+        let mut update_choice = super::update_settings::Choice::None;
         let backup_msg = self.backup_msg.clone();
         let confirm_delete = self.backup_confirm_delete;
         let mut change_pw = false;
@@ -282,6 +283,7 @@ impl App {
                             language_combo(ui, &mut language);
                         });
                     });
+                    update_choice = super::update_settings::update_card(ui, &mut self.updates);
                     // the notice GPL section 5(d) asks an interactive program to show
                     settings_card(ui, t!("About", "Informazioni"), |ui| {
                         ui.label(format!("Scrigno {}", env!("CARGO_PKG_VERSION")));
@@ -298,6 +300,16 @@ impl App {
         });
         if toggle_sk {
             self.show_secret_key = !self.show_secret_key;
+        }
+        match update_choice {
+            super::update_settings::Choice::CheckNow => self.updates.check(ui.ctx(), true),
+            super::update_settings::Choice::Show => self.updates.window = true,
+            super::update_settings::Choice::Restart => match self.updates.relaunch() {
+                Ok(()) => ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close),
+                Err(e) => self.toast(e),
+            },
+            super::update_settings::Choice::Auto => self.updates.save(),
+            super::update_settings::Choice::None => {}
         }
         match backup_choice {
             super::backup_settings::Choice::BackupNow => {

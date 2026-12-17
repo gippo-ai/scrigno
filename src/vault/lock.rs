@@ -35,6 +35,20 @@ pub fn acquire(dir: &Path) -> Result<DataDirLock, LockError> {
     }
 }
 
+/// `acquire`, waiting up to `patience` for a process that is quitting to let go: after an update the new program is
+/// started while the old one is still closing.
+pub fn acquire_waiting(dir: &Path, patience: std::time::Duration) -> Result<DataDirLock, LockError> {
+    let deadline = std::time::Instant::now() + patience;
+    loop {
+        match acquire(dir) {
+            Err(LockError::Held) if std::time::Instant::now() < deadline => {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            other => return other,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -49,6 +63,27 @@ mod tests {
         drop(first);
         let again = acquire(&dir).expect("free once released");
         drop(again);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_waiting_owner_gets_the_lock_once_the_first_quits() {
+        let dir = std::env::temp_dir().join(format!("scrigno-lock-wait-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let first = acquire(&dir).unwrap();
+        let short = std::time::Duration::from_millis(250);
+        assert!(
+            matches!(acquire_waiting(&dir, short), Err(LockError::Held)),
+            "gives up after its patience"
+        );
+        let quitting = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            drop(first);
+        });
+        let got = acquire_waiting(&dir, std::time::Duration::from_secs(10));
+        quitting.join().unwrap();
+        assert!(got.is_ok());
+        drop(got);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

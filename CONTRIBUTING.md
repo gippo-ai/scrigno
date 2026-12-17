@@ -65,6 +65,7 @@ src/
 ├── time.rs        clock helpers
 ├── totp.rs        one-time codes
 ├── breach.rs      offline search of a leaked-password hash list
+├── update/        in-app updates: release check, signature and hash checks, replacing the program
 ├── watchtower.rs  security review
 ├── generator/     password generation, strength meter, word lists
 ├── vault/         items, settings, storage, session, CSV, device key, rollback revision, backups
@@ -93,7 +94,8 @@ in [DESIGN.md](DESIGN.md). Fonts are in `assets/fonts/` (Inter, SIL Open Font Li
 - **Files stay under 500 lines**: split into a submodule before adding more.
 - **Docs change with the behaviour** they describe, in the same pull request: the table in
   `.claude/skills/maintaining-docs/SKILL.md` says which doc owns which fact.
-- **No network code** in the vault or the breach check, and no new dependency without a reason in the pull request.
+- **No network code** outside `src/update/` (and none in the vault or the breach check), and no new dependency
+  without a reason in the pull request.
 
 [CLAUDE.md](CLAUDE.md) lists the conventions and pitfalls in full (it also briefs AI coding assistants).
 

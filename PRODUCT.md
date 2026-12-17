@@ -14,7 +14,7 @@ a day for a few seconds (find an item, copy a field) and rarely for long session
 
 ## Product Purpose
 Scrigno is a local-first password manager with a built-in SSH agent. The vault is one encrypted file on the
-person's disk; nothing is synced or sent anywhere. Success is a person who trusts it enough to put everything in it
+person's disk; nothing is synced or sent anywhere (the only connection is an update check the person asks for, or turns on). Success is a person who trusts it enough to put everything in it
 and finds anything in two keystrokes.
 
 ## Positioning

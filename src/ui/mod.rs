@@ -25,6 +25,7 @@ mod screens;
 mod secret;
 mod state;
 mod theme;
+mod updates;
 mod vector;
 mod widgets;
 mod windows;
@@ -145,6 +146,8 @@ pub struct App {
     sleep: SleepWatch,
     frame: u64,
     shot: Option<Screenshot>,
+    /// New versions: the daily check if turned on, and the window that offers one.
+    updates: updates::Updates,
 }
 
 impl App {
@@ -243,13 +246,21 @@ impl App {
             sleep: SleepWatch::new(),
             frame: 0,
             shot: None,
+            updates: updates::Updates::load(),
         };
         if let Some(args) = screenshot {
             app.prepare_screenshot(&cc.egui_ctx, args);
         } else {
             app.clipboard = arboard::Clipboard::new().ok();
             // a second window on the same vault would silently overwrite what the first one saves
-            match crate::vault::lock::acquire(&crate::vault::data_dir()) {
+            // after an update the old program may still be closing: give it a moment to let go
+            let dir = crate::vault::data_dir();
+            let lock = if std::env::args_os().any(|a| a == crate::update::AFTER_UPDATE) {
+                crate::vault::lock::acquire_waiting(&dir, std::time::Duration::from_secs(20))
+            } else {
+                crate::vault::lock::acquire(&dir)
+            };
+            match lock {
                 Ok(lock) => app.data_dir_lock = Some(lock),
                 Err(crate::vault::lock::LockError::Held) => app.screen = Screen::Busy,
                 Err(crate::vault::lock::LockError::Io(e)) => app.toast(tf!(
@@ -285,6 +296,7 @@ impl eframe::App for App {
         self.recovery_window(&ctx);
         self.restore_window(&ctx);
         self.rollback_window(&ctx);
+        self.update_window(&ctx);
         if let Some((msg, _)) = &self.toast {
             egui::Area::new(egui::Id::unique("toast"))
                 .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -28.0])

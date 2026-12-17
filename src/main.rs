@@ -25,6 +25,7 @@ mod textsafe;
 mod time;
 mod totp;
 mod ui;
+mod update;
 mod vault;
 mod watchtower;
 mod zeroizing_alloc;

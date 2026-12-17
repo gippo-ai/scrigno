@@ -11,6 +11,7 @@ mod restore;
 mod rollback;
 mod ssh_approval;
 mod ssh_export;
+mod update;
 
 use crate::ui::App;
 use crate::ui::state::Screen;
@@ -28,6 +29,7 @@ impl App {
             || self.confirm_delete.is_some()
             || self.restore_ui.is_some()
             || self.recovery_ui.is_some()
+            || self.updates.window
     }
 
     /// Dims the page behind an open pop-up window so the two do not read as one tangle of text. It only paints: the
@@ -37,11 +39,11 @@ impl App {
     /// every one of them stays bright. A veil of its own among the windows would be ordered by which one appeared
     /// first, and could end up over the window it is meant to set off.
     pub(in crate::ui) fn scrim(&self, ctx: &egui::Context, page: egui::LayerId) {
-        // outside the vault only the restore and recovery windows can be open (the others were closed at lock)
+        // outside the vault only the restore, recovery and update windows can be open (the others were closed at lock)
         let open = if self.screen == Screen::Main {
             self.modal_open()
         } else {
-            self.restore_ui.is_some() || self.recovery_ui.is_some()
+            self.restore_ui.is_some() || self.recovery_ui.is_some() || self.updates.window
         };
         if !open {
             return;

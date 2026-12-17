@@ -59,6 +59,13 @@ zxcvbn = "3.1.1"
 argon2 = { version = "0.5", default-features = false, features = ["alloc", "zeroize"] }
 keyring-core = "1.1.0"
 resvg = { version = "0.51", default-features = false }
+# In-app updates (`update/`). The system's curl does the HTTPS transfer, so no TLS code is built in.
+# the release signature (minisign format, Ed25519) over SHA256SUMS
+minisign-verify = "0.3"
+# release archives: tar.gz on macOS and Linux, zip on Windows
+tar = { version = "0.4", default-features = false }
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 
 # Unix socket credentials, session ids and safe file open flags
 [target.'cfg(unix)'.dependencies]
@@ -68,6 +75,8 @@ libc = "0.2"
 apple-native-keyring-store = { version = "1.0.2", features = ["keychain"] }
 
 [target."cfg(windows)".dependencies]
+# the updater swaps the running .exe for the new one (Windows cannot overwrite a running program in place)
+self-replace = "1.5"
 windows-native-keyring-store = "1.1.0"
 
 [target.'cfg(target_os = "linux")'.dependencies]

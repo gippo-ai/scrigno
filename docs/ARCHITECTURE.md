@@ -25,6 +25,7 @@ run on their own threads (one listener, one per connection) and share state with
 | `src/cli/` | `scrigno read` / `run` / `status`: references, what the command line may see, the socket and queue (`hub`), the rules for asking (`broker`), the commands (`client`) |
 | `src/peer.rs` | who is on the other end of a local socket: pid, program path and SHA-256, terminal session, parent chain; Unix only |
 | `src/watchtower.rs` | security review of the vault (weak, reused, expiring, insecure, leaked) |
+| `src/update/` | in-app updates: ask GitHub for the latest release (through the system's `curl`), check the minisign signature of `SHA256SUMS` and the archive's SHA-256, take the program out of the archive, put it in place of the running one; makes no connection unless asked |
 | `src/breach.rs` | offline binary search of a leaked-password SHA-1 list (never loaded into memory) |
 | `src/totp.rs` | one-time codes |
 | `src/idle.rs` | idle time that counts time asleep, and suspend detection |
@@ -47,6 +48,7 @@ flowchart LR
   ui --> ssh
   ui --> cli
   ui --> recovery
+  ui --> update
   ui --> watchtower
   ui --> generator
   ui --> helpers["totp, idle, time, breach"]
@@ -109,6 +111,15 @@ for the approval window (`App::cli_approval_window`). `Broker::decide` sends the
 approval; the hub thread writes the reply. `Broker` knows nothing of the window or the socket, so its rules are tested
 directly.
 
+**Update** (`src/update/`, driven by `src/ui/updates.rs` on a thread): `github::latest` reads the latest release and
+offers it only if it is newer and lists this target's archive, `SHA256SUMS` and `SHA256SUMS.minisig` at the expected
+addresses. On **Install**, the small files are fetched first, then the archive; `verify` checks the signature and its
+version comment, then the archive's hash; `archive` takes out the one program file; `install` writes it beside the
+running one and renames it over (on Windows `self-replace` moves the running `.exe` aside; in `Scrigno.app` the
+bundle's version is updated and it is signed again). **Restart** starts the new program with `--after-update`, which
+waits up to 20 seconds for the old one to release the data directory lock (`vault::lock::acquire_waiting`). Why it is
+built this way: [ADR 0001](adr/0001-in-app-updates.md).
+
 ## Platform split
 
 | Area | macOS | Linux | Windows |
@@ -118,6 +129,7 @@ directly.
 | Process hardening (`hardening.rs`) | no core dumps; no debugger attach in release builds | no core dumps, no debugger attach | none |
 | Suspend detection (`idle.rs`) | yes | yes | not needed for idle time; no wake-from-sleep lock |
 | Secret Key store (`device_key.rs`) | Keychain | Secret Service | Credential Manager |
+| Updates (`update/`) | `.tar.gz`; inside `Scrigno.app` the bundle is signed again | `.tar.gz` | `.zip`; `self-replace` moves the running `.exe` aside |
 
 Any file or crate that only one platform needs sits behind `#[cfg]`. After touching `#[cfg]` code, check the other
 targets as described in CLAUDE.md (Commands).

@@ -95,7 +95,21 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
   binary search over the file, which is never loaded. A password's SHA-1 exists only in memory, is wiped after the lookup, and is
   compared locally; the result names which of your items matched and is forgotten at lock. The list is treated as untrusted
   input: a damaged or foreign file ends the search with an error.
-- **No network.** No telemetry, no sync, no update check, no breach lookups to any service.
+- **No network, except updates you ask for.** No telemetry, no sync, no breach lookups to any service. The only
+  connections are the update check in **Settings → General** and, after you choose **Install**, the download: to GitHub,
+  over HTTPS, through the system's `curl` (run by absolute path, with no configuration file, HTTPS only on every redirect,
+  and a size limit on every answer). Nothing is checked by itself unless you turn on the daily check, which is off by
+  default. A request carries the app's version (`Scrigno/<version>`); GitHub also sees your address and when you check.
+- **An update is verified before anything changes.** The release job signs `SHA256SUMS` with an Ed25519 minisign key
+  whose public half is built into the app (`src/update/verify.rs`) and published as `minisign.pub`. The signed comment
+  names the version (`scrigno v<version>`), so a signature cannot be moved to another release, and only a version newer
+  than the running one is offered (no downgrades). The archive must have the SHA-256 that list gives it, and only one
+  file is taken from it: the regular file `scrigno-v<version>-<target>/scrigno` (`.exe` on Windows), at most 256 MiB.
+  It is written beside the running program and renamed over it, so a failure leaves the old program whole; inside
+  `Scrigno.app` the bundle's version is updated and the bundle signed again, ad hoc. The vault is not touched. The key
+  is a secret of a GitHub environment that only `main` may use, read by a job that builds and runs nothing from the
+  repository or its dependencies and checks its own signature against `minisign.pub`
+  (`.github/workflows/release.yml`).
 
 ## Adversaries
 
@@ -108,17 +122,23 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
 | 5 | Malware as the same user, vault **unlocked** | Watches the clipboard, talks to the agent socket, screen-scrapes, logs keys | **Largely out of scope.** Core dumps are blocked on Linux and macOS, and debugger attach on Linux and macOS release builds (neither on Windows), and the agent asks the person before each new application or terminal session signs (and says what it is signing). A keylogger or screen reader defeats the whole design. |
 | 6 | Replaces or rewrites the vault file | Swaps in an older copy, edits bytes, truncates | Edits and truncation fail authentication. An older copy is flagged as a rollback (with a keystore; without one the counter sits beside the file and only catches accidents). |
 | 7 | Hostile input | A crafted CSV, `otpauth://` address, pasted key or `agent.toml`; arbitrary bytes on the agent socket; a damaged vault file | Refused or handled without a crash: see "Hostile input is tested". The agent socket is `0600`. Property tests are not a substitute for coverage-guided fuzzing, which Scrigno does not run yet. |
-| 8 | Supply chain | A malicious dependency or CI change, a tampered release | `cargo deny` (advisories, licenses, sources), actions pinned by commit SHA, `--locked` builds, checksums on releases, a CycloneDX SBOM per release target. Linux builds are reproducible from any directory and CI checks it; macOS builds only from the same checkout path on an Intel Mac (the release builds both Mac targets there); Windows is not covered. Releases are **not yet code-signed**. |
+| 8 | Supply chain | A malicious dependency or CI change, a tampered release | `cargo deny` (advisories, licenses, sources), actions pinned by commit SHA, `--locked` builds, checksums on releases signed with the release key (what the in-app updater checks), a CycloneDX SBOM per release target. Linux builds are reproducible from any directory and CI checks it; macOS builds only from the same checkout path on an Intel Mac (the release builds both Mac targets there); Windows is not covered. Releases are **not yet code-signed**. |
 | 13 | Gets the backup folder (cloud account, shared disk, stolen drive) | Reads every backup, offline guessing | The same as adversary 1: backups are copies of the sealed file. The names and sizes show when you worked and how often. Deleting backups is within reach of whoever can write the folder. |
 | 12 | Holds some recovery shares, or all of them | Combines them | Fewer than the threshold: nothing. Threshold or more: the Secret Key, which is what a leaked Emergency Kit gives, and still not the vault: the master password is needed. Rotating the Secret Key retires the shares. |
 | 11 | A script or AI agent running as you, asking for secrets | Connects to the command-line socket, runs `scrigno read` / `run`, spawns helpers, floods prompts | Sees nothing the person did not switch on, and gets nothing without a click. The prompt names who asks. See the command-line gaps below for what an approved request can still do. |
-| 9 | Network attacker | Anything on the wire | Nothing to attack: the app makes no connections. |
+| 9 | Network attacker | Anything on the wire | Nothing to attack until you check for updates. Then it can block the check or the download (you see an error), and one that can forge HTTPS can hide a newer release. It cannot make the app install anything the release key did not sign, or an older release. |
 | 10 | Root, kernel, or a malicious OS | Reads all memory | **Out of scope.** |
 
 ## Known gaps
 
 Stated plainly, so you can weigh them:
 
+- **Updates trust one key, and whoever can make the release job use it.** Someone who steals the release signing key,
+  or who can push to `main` (every push there runs the release), can ship an update the app installs. There is no
+  second signature, no transparency log, and the app does not check build attestations. Retiring a stolen key needs a
+  release that drops it from `TRUSTED_KEYS`, which a stolen key can also sign. The updater replaces the program it runs
+  from and stops, changing nothing, when it cannot write there (a read-only `/Applications`, a package manager's
+  directory). On macOS the new bundle's ad hoc signature differs, so the Keychain may ask again for the Secret Key.
 - **Releases are not code-signed or notarized.** SmartScreen and Gatekeeper warn, and macOS may ask again for
   keychain access after an update. Biometric unlock (Touch ID, Windows Hello) needs a signed app and is not built.
 - **Secrets can reach swap.** Memory is wiped on drop but not pinned with `mlock`. Copies made by the windowing

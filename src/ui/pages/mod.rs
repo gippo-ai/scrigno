@@ -10,6 +10,7 @@ mod home_overview;
 mod recovery_settings;
 mod settings;
 mod ssh_agent;
+mod update_settings;
 mod watchtower;
 
 use crate::ui::theme::{ink, muted, semibold};

@@ -2,8 +2,8 @@ name: Release
 
 # Every push to main runs the full CI, then semantic-release decides whether a release is due from the
 # Conventional Commits since the last tag. When it is, binaries are built for each platform and attached
-# to the GitHub release together with SHA256SUMS and a CycloneDX SBOM per target. No caches here: release
-# artifacts must not depend on them.
+# to the GitHub release together with SHA256SUMS, its minisign signature (what the in-app updater checks)
+# and a CycloneDX SBOM per target. No caches here: release artifacts must not depend on them.
 on:
   push:
     branches: [main]
@@ -197,9 +197,61 @@ jobs:
             dist/*.zip
             dist/*.cdx.json
 
+  sign:
+    name: Sign checksums
+    # The only job that sees the release signing key: a secret of the `release-signing` environment, which only main
+    # may deploy to. It builds and runs nothing from the repository or its dependencies: it hashes the uploaded
+    # archives again, signs the list with minisign from Ubuntu's archive, checks the signature against the public key
+    # committed as minisign.pub (the app trusts the same key, see src/update/verify.rs) and uploads two text files.
+    # The trusted comment names the version, so a signature cannot be moved to another release.
+    needs: [version, build]
+    runs-on: ubuntu-24.04 # its minisign (0.11) is the one the app's test signature was made with
+    timeout-minutes: 10
+    environment: release-signing
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: minisign.pub
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist
+      - name: Install minisign
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends minisign
+      - name: Combine and check checksums
+        run: |
+          mkdir signed
+          cat dist/*.sha256 > signed/SHA256SUMS
+          (cd dist && sha256sum --check --strict ../signed/SHA256SUMS)
+      - name: Sign
+        env:
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+        run: |
+          key="$RUNNER_TEMP/minisign.key"
+          trap 'rm -f "$key"' EXIT
+          (umask 077 && printf '%s\n' "$MINISIGN_SECRET_KEY" > "$key")
+          minisign -S -s "$key" -m signed/SHA256SUMS -x signed/SHA256SUMS.minisig -t "scrigno v$VERSION" < /dev/null
+          minisign -V -p minisign.pub -m signed/SHA256SUMS -x signed/SHA256SUMS.minisig
+          cat signed/SHA256SUMS signed/SHA256SUMS.minisig
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed
+          path: signed/*
+          if-no-files-found: error
+          retention-days: 7
+
   release:
     name: Publish release
-    needs: [version, build]
+    needs: [version, build, sign]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -223,10 +275,13 @@ jobs:
           pattern: dist-*
           merge-multiple: true
           path: dist
-      - name: Combine checksums
-        run: |
-          cat dist/*.sha256 > dist/SHA256SUMS
-          cat dist/SHA256SUMS
+      # SHA256SUMS and its signature, made by the sign job; nothing here may rewrite them
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed
+          path: dist
+      - name: Check checksums
+        run: (cd dist && sha256sum --check --strict SHA256SUMS)
       - name: Release
         env:
           GITHUB_TOKEN: ${{ github.token }}

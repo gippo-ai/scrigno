@@ -21,7 +21,7 @@
     [
       "@semantic-release/github",
       {
-        "assets": [{ "path": "dist/*.tar.gz" }, { "path": "dist/*.zip" }, { "path": "dist/*.cdx.json" }, { "path": "dist/SHA256SUMS" }],
+        "assets": [{ "path": "dist/*.tar.gz" }, { "path": "dist/*.zip" }, { "path": "dist/*.cdx.json" }, { "path": "dist/SHA256SUMS" }, { "path": "dist/SHA256SUMS.minisig" }],
         "successComment": false,
         "failComment": false,
         "releasedLabels": false

@@ -31,7 +31,11 @@ gaps listed in the threat model.
 
 ## Verify a download
 
-Releases ship a `SHA256SUMS` file (it covers the archives and the CycloneDX SBOMs). Check an archive with `grep <archive> SHA256SUMS | shasum -a 256 -c`. When the
+Releases ship a `SHA256SUMS` file (it covers the archives and the CycloneDX SBOMs) and its signature,
+`SHA256SUMS.minisig`, made with the release key whose public half is `minisign.pub` in this repository and is built
+into the app, which checks it before installing an update. Check the list with `minisign -Vm SHA256SUMS -p minisign.pub`
+(the trusted comment names the version, `scrigno v<version>`) and an archive with
+`grep <archive> SHA256SUMS | shasum -a 256 -c`. When the
 repository is public, releases also carry build provenance attestations
 (`gh attestation verify <archive> --repo gippo-ai/scrigno`).
 
