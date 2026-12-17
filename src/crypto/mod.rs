@@ -14,4 +14,4 @@ pub use kdf::{KdfParams, derive_unlock_key};
 #[cfg(test)]
 pub use seal::seal;
 pub use seal::{Sealed, aad, open_aad, random_key, seal_aad};
-pub use secret_key::{format_secret_key, new_account_id, new_secret_key, normalize_secret_key};
+pub use secret_key::{SECRET_KEY_ALPHABET, format_secret_key, new_account_id, new_secret_key, normalize_secret_key};

@@ -8,13 +8,12 @@ use crate::ui::state::{Draft, Nav, Sort};
 use crate::vault::{Category, Item, Settings};
 
 impl App {
-    pub(super) fn visible_items(&self) -> Vec<Item> {
-        let Some(d) = self.data() else { return vec![] };
-        let q = self.search.trim().to_lowercase();
-        let mut v: Vec<Item> = d
-            .items
+    /// Borrow the filtered rows so searching never duplicates every password and private key.
+    pub(super) fn visible_items<'a>(items: &'a [Item], nav: &Nav, query: &str, sort: Sort) -> Vec<&'a Item> {
+        let q = query.trim().to_lowercase();
+        let mut v: Vec<&Item> = items
             .iter()
-            .filter(|i| match &self.nav {
+            .filter(|i| match nav {
                 Nav::All => i.is_active(),
                 Nav::Favorites => i.is_active() && i.favorite,
                 Nav::Vault(id) => i.is_active() && &i.vault == id,
@@ -25,12 +24,11 @@ impl App {
                 _ => false,
             })
             .filter(|i| q.is_empty() || i.search_text().contains(&q))
-            .cloned()
             .collect();
-        match self.sort {
+        match sort {
             Sort::Title => v.sort_by_key(|i| i.title.to_lowercase()),
-            Sort::Updated => v.sort_by_key(|i| -i.updated),
-            Sort::Created => v.sort_by_key(|i| -i.created),
+            Sort::Updated => v.sort_by_key(|i| std::cmp::Reverse(i.updated)),
+            Sort::Created => v.sort_by_key(|i| std::cmp::Reverse(i.created)),
         }
         v
     }

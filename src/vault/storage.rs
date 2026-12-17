@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 /// The newest file format this build reads and writes. Format 1 (PBKDF2, no associated data) is
 /// still read, and rewritten as format 2 on the first unlock.
 pub(super) const FORMAT: u32 = 2;
+pub(super) const MAX_BYTES: u64 = 256 * 1024 * 1024;
+pub(super) const MAX_ALIAS_BYTES: usize = 4096;
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct Envelope {
@@ -21,6 +23,39 @@ pub(super) struct Envelope {
 }
 
 impl Envelope {
+    /// Structural checks only. The account is untrusted until both tags verify.
+    pub(super) fn parse(text: &str) -> Result<Self, String> {
+        use base64::{Engine, engine::general_purpose::STANDARD as B64};
+        let invalid = t!("Invalid vault header", "Intestazione dell'archivio non valida");
+        if text.len() as u64 > MAX_BYTES {
+            return Err(invalid.into());
+        }
+        let env: Self = serde_json::from_str(text).map_err(|_| invalid)?;
+        if !(1..=FORMAT).contains(&env.format) {
+            return Err(tf!(
+                "Unsupported vault format (version {})",
+                "Formato non supportato (versione {})",
+                env.format
+            ));
+        }
+        let nonce_ok = |n: &str| n.len() == 16 && B64.decode(n).is_ok_and(|v| v.len() == 12);
+        if (env.format == 1) != env.kdf.is_legacy()
+            || env.account_name.len() > MAX_ALIAS_BYTES
+            || env.account_id.len() != 6
+            || !env.account_id.bytes().all(|b| crypto::SECRET_KEY_ALPHABET.contains(&b))
+            || !nonce_ok(&env.keyset.nonce)
+            || !nonce_ok(&env.data.nonce)
+            || env.keyset.data.len() != 64
+            || !B64.decode(&env.keyset.data).is_ok_and(|v| v.len() == 48)
+            || env.data.data.len() < 24
+            || !env.data.data.len().is_multiple_of(4)
+        {
+            return Err(invalid.into());
+        }
+        env.kdf.validate()?;
+        Ok(env)
+    }
+
     /// Associated data for the part named `purpose` ("keyset" or "data").
     pub(super) fn aad(&self, purpose: &str) -> Vec<u8> {
         header_aad(self.format, purpose, &self.account_name, &self.account_id, &self.kdf)
@@ -60,7 +95,7 @@ pub(super) fn vault_path_in(dir: &Path) -> PathBuf {
 pub(super) fn device_key_path_in(dir: &Path) -> PathBuf {
     dir.join("device-secret-key")
 }
-/// Where this device records the newest vault revision it has seen, when there is no keystore.
+/// Where this device records the newest vault revision it has seen, alongside the keystore.
 pub(super) fn revision_path_in(dir: &Path) -> PathBuf {
     dir.join("vault.scrigno.revision")
 }
@@ -78,8 +113,8 @@ pub fn vault_exists() -> bool {
 }
 
 pub fn stored_account_name() -> Option<String> {
-    let s = std::fs::read_to_string(vault_path()).ok()?;
-    let e: Envelope = serde_json::from_str(&s).ok()?;
+    let s = read_small(&vault_path(), MAX_BYTES).ok()?;
+    let e = Envelope::parse(&s).ok()?;
     Some(e.account_name)
 }
 
@@ -90,9 +125,37 @@ pub fn stored_account_id_here() -> Option<String> {
 
 /// The account id in the vault header (the first block of the Secret Key), readable without unlocking.
 pub(super) fn stored_account_id(dir: &Path) -> Option<String> {
-    let s = std::fs::read_to_string(vault_path_in(dir)).ok()?;
-    let e: Envelope = serde_json::from_str(&s).ok()?;
+    let s = read_small(&vault_path_in(dir), MAX_BYTES).ok()?;
+    let e = Envelope::parse(&s).ok()?;
     Some(e.account_id)
+}
+
+/// Bound the bytes actually consumed, even if the file grows during a read.
+pub(super) fn read_small(path: &Path, max: u64) -> std::io::Result<String> {
+    String::from_utf8(read_bytes_limited(path, max)?)
+        .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidData, "invalid UTF-8"))
+}
+
+pub(super) fn read_bytes_limited(path: &Path, max: u64) -> std::io::Result<Vec<u8>> {
+    use std::io::{Error, ErrorKind, Read};
+    let meta = std::fs::symlink_metadata(path)?;
+    if !meta.is_file() || meta.len() > max {
+        return Err(Error::new(ErrorKind::InvalidData, "invalid local file"));
+    }
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::custom_flags(&mut options, libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    let file = options.open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(Error::new(ErrorKind::InvalidData, "invalid local file"));
+    }
+    let mut buf = Vec::new();
+    file.take(max + 1).read_to_end(&mut buf)?;
+    if buf.len() as u64 > max {
+        return Err(Error::new(ErrorKind::InvalidData, "oversize file"));
+    }
+    Ok(buf)
 }
 
 /// Writes `content` readable by the owner only. The file is created with mode 0600 (never briefly

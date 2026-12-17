@@ -63,22 +63,22 @@ pub(super) struct Palette {
 
 static LIGHT: Palette = Palette {
     dark: false,
-    bg_top: c3(0xf7, 0xf9, 0xff),
-    bg_bottom: c3(0xe6, 0xed, 0xfb),
-    sidebar: c3(0x08, 0x14, 0x37),
+    bg_top: c3(0xf8, 0xfa, 0xfd),
+    bg_bottom: c3(0xf0, 0xf4, 0xfa),
+    sidebar: c3(0x0d, 0x19, 0x31),
     panel: c3(0xff, 0xff, 0xff),
     glass: c4(0xff, 0xff, 0xff, 0xb8),
     glass_edge: c4(0x0b, 0x1f, 0x5b, 0x14),
-    raised: c3(0xf3, 0xf6, 0xfd),
-    raised_hover: c3(0xe8, 0xee, 0xfb),
-    code: c3(0xee, 0xf2, 0xfa),
-    line: c3(0xe2, 0xe8, 0xf5),
-    line_strong: c3(0xc6, 0xd1, 0xe8),
+    raised: c3(0xf4, 0xf7, 0xfb),
+    raised_hover: c3(0xe9, 0xef, 0xf8),
+    code: c3(0xee, 0xf2, 0xf8),
+    line: c3(0xe3, 0xe9, 0xf1),
+    line_strong: c3(0xcf, 0xd9, 0xe7),
     control_edge: c3(0x6f, 0x7f, 0xa3),
-    text: c3(0x0b, 0x1f, 0x5b),
-    muted: c3(0x55, 0x65, 0x85),
-    accent: c3(0x00, 0x66, 0xff),
-    accent_text: c3(0x00, 0x57, 0xd9),
+    text: c3(0x13, 0x23, 0x41),
+    muted: c3(0x52, 0x65, 0x81),
+    accent: c3(0x22, 0x5a, 0xdd),
+    accent_text: c3(0x1b, 0x52, 0xcd),
     accent_soft: c4(0x00, 0x66, 0xff, 0x17),
     ok: c3(0x06, 0x78, 0x52),
     ok_soft: c3(0xe1, 0xf5, 0xec),
@@ -86,27 +86,27 @@ static LIGHT: Palette = Palette {
     warn_soft: c3(0xfe, 0xf0, 0xd8),
     danger: c3(0xc2, 0x25, 0x35),
     danger_soft: c3(0xfd, 0xe9, 0xeb),
-    shadow: c4(0x0b, 0x1f, 0x5b, 0x1a),
+    shadow: c4(0x12, 0x26, 0x47, 0x10),
 };
 
 static DARK: Palette = Palette {
     dark: true,
-    bg_top: c3(0x0b, 0x15, 0x38),
-    bg_bottom: c3(0x06, 0x0c, 0x24),
-    sidebar: c3(0x04, 0x09, 0x1c),
-    panel: c3(0x0f, 0x1b, 0x44),
+    bg_top: c3(0x11, 0x19, 0x26),
+    bg_bottom: c3(0x0d, 0x14, 0x21),
+    sidebar: c3(0x08, 0x0f, 0x1c),
+    panel: c3(0x18, 0x23, 0x34),
     glass: c4(0xff, 0xff, 0xff, 0x0f),
     glass_edge: c4(0xff, 0xff, 0xff, 0x1c),
-    raised: c3(0x16, 0x25, 0x5a),
-    raised_hover: c3(0x1e, 0x30, 0x6c),
-    code: c3(0x0a, 0x13, 0x38),
-    line: c3(0x24, 0x35, 0x6c),
-    line_strong: c3(0x36, 0x4a, 0x88),
+    raised: c3(0x20, 0x2f, 0x44),
+    raised_hover: c3(0x29, 0x3b, 0x55),
+    code: c3(0x12, 0x1b, 0x2c),
+    line: c3(0x2c, 0x3b, 0x50),
+    line_strong: c3(0x40, 0x54, 0x72),
     control_edge: c3(0x74, 0x88, 0xbc),
-    text: c3(0xea, 0xf0, 0xff),
-    muted: c3(0xa4, 0xb2, 0xd6),
-    accent: c3(0x00, 0x66, 0xff),
-    accent_text: c3(0x6b, 0xa6, 0xff),
+    text: c3(0xed, 0xf3, 0xfc),
+    muted: c3(0xa9, 0xbb, 0xd4),
+    accent: c3(0x28, 0x61, 0xdc),
+    accent_text: c3(0x8b, 0xb8, 0xff),
     accent_soft: c4(0x4d, 0x94, 0xff, 0x2a),
     ok: c3(0x34, 0xd3, 0x99),
     ok_soft: c4(0x34, 0xd3, 0x99, 0x24),
@@ -114,7 +114,7 @@ static DARK: Palette = Palette {
     warn_soft: c4(0xfb, 0xbf, 0x24, 0x1a),
     danger: c3(0xff, 0x6b, 0x77),
     danger_soft: c4(0xff, 0x6b, 0x77, 0x26),
-    shadow: c4(0x00, 0x00, 0x08, 0x66),
+    shadow: c4(0x00, 0x00, 0x08, 0x40),
 };
 
 /// A colour stored as three bytes (the colour of a vault, chosen by the person).
@@ -147,7 +147,7 @@ pub(super) const ELECTRIC: Color32 = c3(0x00, 0x66, 0xff);
 pub(super) const VIOLET: Color32 = c3(0x7a, 0x3d, 0xff);
 pub(super) const NAVY: Color32 = c3(0x0b, 0x1f, 0x5b);
 /// The blue-tinted shadow under a hero tile (the deep brand tiles on Home and Security).
-pub(super) const HERO_SHADOW: Color32 = c4(0x00, 0x46, 0xdc, 0x55);
+pub(super) const HERO_SHADOW: Color32 = c4(0x0a, 0x32, 0xa2, 0x1d);
 /// "Something needs a look" on the navy column and as the dot on the top bar's shield: one amber everywhere.
 pub(super) const ATTENTION: Color32 = c3(0xfb, 0xbf, 0x24);
 /// Fill of a destructive button: a red dark enough to carry white text in both themes.
@@ -156,7 +156,7 @@ pub(super) const DANGER_FILL: Color32 = c3(0xc2, 0x25, 0x35);
 pub(super) const RING_WARN: [Color32; 2] = [c3(0xfb, 0xbf, 0x24), c3(0xf5, 0x8a, 0x1f)];
 pub(super) const RING_DANGER: [Color32; 2] = [c3(0xff, 0x8a, 0x6b), c3(0xe5, 0x39, 0x4a)];
 /// Fill of the selected row of a list: the brand blue, a step deeper so white text on it reads at 4.5:1.
-pub(super) const SELECTED: Color32 = c3(0x00, 0x57, 0xd9);
+pub(super) const SELECTED: Color32 = c3(0x1e, 0x4f, 0xc3);
 /// Text and icons on the navigation column.
 pub(super) const SIDE_TEXT: Color32 = c3(0xe6, 0xec, 0xfa);
 pub(super) const SIDE_MUTED: Color32 = c3(0x93, 0xa3, 0xca);
@@ -231,12 +231,12 @@ pub(super) fn strength_color(s: crate::generator::Strength) -> Color32 {
 /// A stable colour for a login's letter avatar, taken from the title so the same site always looks the same.
 pub(super) fn avatar_color(title: &str) -> Color32 {
     const SET: [Color32; 6] = [
-        ELECTRIC,
-        VIOLET,
-        c3(0x00, 0x8f, 0xb3),
-        c3(0x0c, 0x9a, 0x6b),
-        c3(0xd9, 0x6a, 0x00),
-        c3(0xd6, 0x33, 0x84),
+        c3(0x26, 0x55, 0xb8),
+        c3(0x67, 0x42, 0xba),
+        c3(0x06, 0x6a, 0x86),
+        c3(0x00, 0x72, 0x58),
+        c3(0xab, 0x4c, 0x07),
+        c3(0xb2, 0x2d, 0x68),
     ];
     let h = title
         .to_lowercase()
@@ -295,6 +295,21 @@ mod tests {
     }
 
     #[test]
+    fn primary_buttons_and_keyboard_focus_retain_contrast() {
+        for stop in crate::ui::paint::CTA {
+            let hovered = over(Color32::from_white_alpha(12), stop.1);
+            assert!(contrast(Color32::WHITE, hovered) >= 4.5);
+        }
+        for p in [&LIGHT, &DARK] {
+            let ring = if p.dark { CYAN } else { p.accent };
+            for surface in [p.panel, p.raised, p.bg_bottom] {
+                assert!(contrast(ring, surface) >= 3.0);
+            }
+            assert!(contrast(CYAN, p.sidebar) >= 3.0);
+        }
+    }
+
+    #[test]
     fn white_text_reads_on_the_selected_row() {
         assert!(contrast(Color32::WHITE, SELECTED) >= 4.5);
         // the second line of a row is white at 90 %
@@ -313,7 +328,7 @@ mod tests {
     fn an_avatar_colour_is_stable_and_carries_white_text() {
         assert_eq!(avatar_color("Netflix"), avatar_color("netflix"));
         for t in ["Google", "GitHub", "Microsoft", "Netflix", "Banca", "Posta", "x", ""] {
-            assert!(contrast(Color32::WHITE, avatar_color(t)) >= 3.0, "{t}");
+            assert!(contrast(Color32::WHITE, avatar_color(t)) >= 4.5, "{t}");
         }
     }
 }

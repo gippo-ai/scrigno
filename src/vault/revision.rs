@@ -1,7 +1,7 @@
 //! The newest revision of the vault this device has seen, to notice a file that was swapped for an older one.
 //!
 //! The vault counts its saves inside the sealed contents, so the counter cannot be forged. This device keeps
-//! the highest value it has opened (in the system keystore when there is one, else in a small file). A vault
+//! the highest value it has opened (in a small file and in the system keystore when available). A vault
 //! that opens with a lower revision was replaced by an older copy: restored from a backup, rolled back by a
 //! sync service, or deliberately swapped to bring back deleted logins or old passwords.
 //!
@@ -26,10 +26,12 @@ fn seen_with(store: Option<&Store>, dir: &Path, account_id: &str) -> u64 {
         .and_then(|e| e.get_password().ok())
         .and_then(|v| parse(&v));
     // the file is one per data directory but the counter is one per account: it says whose it is
-    let from_file = std::fs::read_to_string(revision_path_in(dir)).ok().and_then(|v| {
-        let (id, revision) = v.trim().split_once(':')?;
-        (id == account_id).then(|| parse(revision)).flatten()
-    });
+    let from_file = super::storage::read_small(&revision_path_in(dir), 128)
+        .ok()
+        .and_then(|v| {
+            let (id, revision) = v.trim().split_once(':')?;
+            (id == account_id).then(|| parse(revision)).flatten()
+        });
     from_store.into_iter().chain(from_file).max().unwrap_or(0)
 }
 

@@ -5,6 +5,8 @@ mod breach_check;
 mod cli_settings;
 mod home;
 mod home_facts;
+mod home_list;
+mod home_overview;
 mod recovery_settings;
 mod settings;
 mod ssh_agent;

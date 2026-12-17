@@ -35,7 +35,7 @@ No cloud, no online account, no telemetry.
 
 - **Yours, on your disk.** The vault is one file. There is no server to breach, no subscription, and the vault code
   never touches the network. The "account" is local: a name, a master password and a Secret Key.
-- **Two secrets, not one.** Opening the vault takes the master password *and* a 128-bit Secret Key kept in the
+- **Two secrets, not one.** Opening the vault takes the master password *and* a 128-bit Secret Key optionally kept in the
   system keystore, so a weak or reused password alone does not open a stolen vault file.
 - **SSH keys where your passwords are.** A built-in SSH agent serves keys to `ssh` and `git`, and asks which program
   may use which key, for which server, before signing anything.
@@ -121,13 +121,13 @@ Dock. The app is signed ad hoc: the Keychain asks again for access to the Secret
 
 ## Quick start
 
-1. **Create your account.** On first launch Scrigno asks for an account name (or email) and a master password, then shows your
+1. **Create a local vault.** Choose an alias and a master password. Scrigno then shows your
    **Emergency Kit** with the Secret Key. Save or print it and keep it somewhere safe: without the master password
    *and* the Secret Key the vault cannot be opened, and nobody can reset them for you.
-2. **Add items** with **New item** (`⌘N`), or import logins from a CSV file in **Settings**.
-3. **Set up recovery** in **Settings**: a backup folder under **Backup**, and optionally Secret Key shares for people
+2. **Add items** with **New item** (`⌘N`), or import logins from a CSV file in **Settings → Data**.
+3. **Set up recovery** in **Settings → Recovery**: a backup folder under **Backup**, and optionally Secret Key shares for people
    you trust under **Account recovery**.
-4. **Choose your language** in **Settings → Appearance** or on the lock screen.
+4. **Choose your language** in **Settings → General** or on the lock screen.
 
 ### Use the SSH agent
 
@@ -143,7 +143,7 @@ Check it with `SSH_AUTH_SOCK="<path>" ssh-add -l`. The page also gives copy-read
 
 ### Use the command line
 
-Turn it on in **Settings → Command line**, then switch on **Allow command-line access** on each item a script may
+Turn it on in **Settings → SSH / CLI**, then switch on **Allow command-line access** on each item a script may
 read. Scrigno must be open and unlocked, and you approve each request in its window.
 
 ```sh
@@ -163,17 +163,25 @@ then on; the [threat model](docs/THREAT_MODEL.md) says what that means.
 | `SCRIGNO_HOME` | Override the data directory (default: the platform data dir + `Scrigno`) |
 
 The data directory holds `vault.scrigno` (the encrypted vault), `agent.toml`, `agent.sock` and `cli.sock`, plus
-`device-secret-key` and `vault.scrigno.revision` only when no system keystore is available, and
+`vault.scrigno.revision` (the newest revision seen, also recorded in the keystore when available), and
 `vault.scrigno.v1.bak` after an upgrade from an older version (a later upgrade never overwrites it: its copy gets the
 time appended). `appearance` holds the theme choice (`system`, `light` or `dark`) and `language` the interface
 language (`en`, the default, or `it`), both as plain text: they are not secret and are read before unlocking.
 
 ## Security model
 
-- Opening the vault takes the master password **and** the Secret Key. The Secret Key is remembered in the system
-  keystore (macOS Keychain, Windows Credential Manager, Secret Service on Linux), with an owner-only file only as a
-  fallback. If it is lost, it can be rebuilt from shares (the master password is still needed); rotating it retires
-  a leaked Emergency Kit or old shares. **Settings → Account → Forget** makes this device forget it.
+See the [internal cryptographic review and macOS Keychain tests](docs/CRYPTO_AUDIT.md) for scope and results.
+The app reads regular vault files up to 256 MiB with account aliases up to 4096 UTF-8 bytes.
+New and changed master passwords need at least 15 characters after trimming. Existing passwords still unlock.
+
+- Opening the vault takes the master password **and** the Secret Key. During setup, save the Emergency Kit separately
+  before confirming creation. Its text file is **unencrypted**. The account alias is visible in the vault header.
+  Choose **Save in the system keychain** to remember the key in macOS Keychain, Windows Credential Manager or Linux
+  Secret Service. If unavailable, enter the key manually. Scrigno never creates a plaintext key cache.
+- **Upgrading** from a version that wrote `device-secret-key`? A normal unlock with that key attempts to migrate it.
+  Scrigno removes the matching legacy file only after verifying the keystore copy. If it remains, save your key
+  separately and use **Settings → Security → Account → Forget**. Older copies may still contain the plaintext key.
+  Rotate the key in **Settings → Recovery** if exposed. Save the new key before activating it.
 - The vault file is `0600` and authenticated end to end; every save checks that the file on disk was not changed by
   someone else.
 - The SSH agent and command-line sockets are `0600`, and every new program must be approved.

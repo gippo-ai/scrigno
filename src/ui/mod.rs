@@ -57,12 +57,11 @@ pub struct App {
     // lock screen
     pw_input: SecretText,
     sk_input: SecretText,
-    /// The Secret Key this device remembers, read once per lock (the keystore is a system call).
-    device_sk: Option<Zeroizing<String>>,
     remember_device: bool,
     device_loc: Option<Location>,
     account_hint: String,
     lock_error: Option<String>,
+    focus_unlock: bool,
     unlocking: Option<Receiver<Result<Session, String>>>,
     // create account
     create_name: String,
@@ -75,6 +74,7 @@ pub struct App {
     nav: Nav,
     search: String,
     focus_search: bool,
+    home_favorites: bool,
     sort: Sort,
     selected: Option<String>,
     draft: Option<Draft>,
@@ -133,6 +133,8 @@ pub struct App {
     cp_new2: SecretText,
     cp_msg: Option<(bool, String)>,
     show_secret_key: bool,
+    confirm_forget: bool,
+    settings_tab: state::SettingsTab,
     csv_path: String,
     csv_msg: Option<(bool, String)>,
     // housekeeping
@@ -166,11 +168,11 @@ impl App {
             session: None,
             pw_input: SecretText::new(),
             sk_input: SecretText::new(),
-            device_sk: None,
-            remember_device: true,
+            remember_device: false,
             device_loc: None,
             account_hint: stored_account_name().unwrap_or_default(),
             lock_error: None,
+            focus_unlock: false,
             unlocking: None,
             create_name: String::new(),
             create_pw: SecretText::new(),
@@ -181,6 +183,7 @@ impl App {
             nav: Nav::Home,
             search: String::new(),
             focus_search: false,
+            home_favorites: false,
             sort: Sort::Title,
             selected: None,
             draft: None,
@@ -229,6 +232,8 @@ impl App {
             cp_new2: SecretText::new(),
             cp_msg: None,
             show_secret_key: false,
+            confirm_forget: false,
+            settings_tab: state::SettingsTab::default(),
             csv_path: String::new(),
             csv_msg: None,
             clipboard: None,
@@ -263,6 +268,10 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         theme::sync(&ctx);
+        if self.screen != Screen::EmergencyKit && (self.screen != Screen::Main || self.nav != Nav::Settings) {
+            self.settings_tab = state::SettingsTab::default();
+            self.clear_account_form();
+        }
         match self.screen {
             Screen::Lock => self.lock_screen(ui),
             Screen::Create => self.create_screen(ui),

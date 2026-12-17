@@ -13,7 +13,7 @@ use eframe::egui::{self, Margin};
 
 /// Width of the item list column: the search box above it takes the same width.
 pub(super) fn list_width(available: f32) -> f32 {
-    if available < 820.0 { 330.0 } else { 400.0 }
+    (available * 0.385).round().clamp(300.0, 400.0)
 }
 
 /// Widest a full page grows: lines of cards stay readable on a large window.

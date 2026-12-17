@@ -238,22 +238,17 @@ fn change_password_rewraps_under_a_fresh_salt() {
 }
 
 #[test]
-fn the_device_remembers_the_secret_key_only_when_asked() {
+fn no_plaintext_cache_even_when_asked_without_a_keystore() {
     use crate::vault::storage::device_key_path_in;
     let dir = test_dir("remember");
     let s = Session::create_in(&dir, "a@example.com", "una password lunga").unwrap();
     let sk = s.secret_key.clone();
-    // creating an account remembers the key (as a file here: tests never reach the real keystore)
-    assert!(device_key_path_in(&dir).exists());
-
-    // forgotten, and unlocked without asking to remember: nothing is written back
-    std::fs::remove_file(device_key_path_in(&dir)).unwrap();
+    assert!(!device_key_path_in(&dir).exists());
     Session::unlock_in(&dir, "una password lunga", &sk, false).unwrap();
     assert!(!device_key_path_in(&dir).exists());
 
-    // asking to remember writes it again
     Session::unlock_in(&dir, "una password lunga", &sk, true).unwrap();
-    assert!(device_key_path_in(&dir).exists());
+    assert!(!device_key_path_in(&dir).exists());
 }
 
 #[test]
@@ -303,7 +298,7 @@ fn an_older_vault_file_is_flagged_as_a_rollback() {
     );
 
     // accepting makes the old vault the current one
-    s.accept_rollback();
+    s.accept_rollback(false).unwrap();
     assert!(s.rollback.is_none());
     s.save().unwrap();
     drop(s);
@@ -381,11 +376,11 @@ fn rotating_the_secret_key_voids_the_old_key_and_old_shares() {
     let old_shares = create(&old_key, 2, 3).unwrap();
 
     // the master password is required, and a wrong one changes nothing
-    assert!(s.rotate_secret_key("sbagliata").is_err());
+    assert!(s.rotate_secret_key("sbagliata", s.prepare_rotation()).is_err());
     assert_eq!(*s.secret_key, *old_key);
     assert!(Session::unlock_in(&dir, "una password lunga", &old_key, false).is_ok());
 
-    let new_key = s.rotate_secret_key("una password lunga").unwrap();
+    let new_key = s.rotate_secret_key("una password lunga", s.prepare_rotation()).unwrap();
     assert_ne!(*new_key, *old_key);
     // same account (the first block of the key stays), different secret part
     assert_eq!(
@@ -402,12 +397,7 @@ fn rotating_the_secret_key_voids_the_old_key_and_old_shares() {
     let reopened = Session::unlock_in(&dir, "una password lunga", &new_key, false).unwrap();
     assert_eq!(reopened.data.items.len(), 1);
     assert_eq!(reopened.data.items[0].password, "segreto");
-    // the device remembers the new key (here as a file: tests never reach the keystore)
-    let remembered = std::fs::read_to_string(dir.join("device-secret-key")).unwrap();
-    assert_eq!(
-        crypto::normalize_secret_key(&remembered),
-        crypto::normalize_secret_key(&new_key)
-    );
+    assert!(!dir.join("device-secret-key").exists());
 }
 
 #[test]
@@ -443,7 +433,7 @@ fn a_failed_rotation_leaves_the_vault_as_it_was() {
     // make the file impossible to replace: a directory where the vault file goes
     std::fs::remove_file(vault_path_in(&dir)).unwrap();
     std::fs::create_dir(vault_path_in(&dir)).unwrap();
-    assert!(s.rotate_secret_key("una password lunga").is_err());
+    assert!(s.rotate_secret_key("una password lunga", s.prepare_rotation()).is_err());
     assert_eq!(*s.secret_key, *key, "the key in memory is still the old one");
     assert!(s.data.recovery.is_some(), "and so are the recorded shares");
     assert!(s.verify_password("una password lunga"));
@@ -465,6 +455,12 @@ fn a_backup_is_made_only_from_a_file_that_still_authenticates() {
     // a file damaged on disk (a flipped byte in the sealed part) is not copied as if it were good
     let good = std::fs::read_to_string(vault_path_in(&dir)).unwrap();
     let mut v: serde_json::Value = serde_json::from_str(&good).unwrap();
+    let mut broken = v.clone();
+    broken["keyset"]["nonce"] = "AAAAAAAAAAAAAAAA".into();
+    let changed = broken.to_string();
+    assert!(!s.can_open(&changed));
+    std::fs::write(vault_path_in(&dir), changed).unwrap();
+    assert!(s.backup_to(&folder).is_err());
     let data = v["data"]["data"].as_str().unwrap().to_string();
     // change the first character of the sealed contents (base64, so always ASCII)
     let flipped = match data.strip_prefix('A') {
@@ -480,4 +476,5 @@ fn a_backup_is_made_only_from_a_file_that_still_authenticates() {
     assert!(!s.can_open("not json"));
 }
 
+mod reference;
 mod writers;

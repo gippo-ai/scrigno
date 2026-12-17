@@ -9,8 +9,8 @@ use crate::vault::Category;
 use eframe::egui::{self, Color32, CornerRadius, Frame, Margin, Sense, Shadow, Stroke, Vec2};
 
 /// Radius of a card inside a page; panels and the hero tiles are rounder.
-pub(in crate::ui) const CARD_RADIUS: u8 = 16;
-pub(in crate::ui) const PANEL_RADIUS: u8 = 20;
+pub(in crate::ui) const CARD_RADIUS: u8 = 14;
+pub(in crate::ui) const PANEL_RADIUS: u8 = 17;
 
 fn soft_shadow(blur: u8, dy: i8, strength: f32) -> Shadow {
     Shadow {
@@ -37,7 +37,7 @@ pub(in crate::ui) fn glass_frame() -> Frame {
         .fill(pal().glass)
         .stroke(Stroke::new(1.0, pal().glass_edge))
         .corner_radius(CornerRadius::same(PANEL_RADIUS))
-        .shadow(soft_shadow(40, 14, 1.0))
+        .shadow(soft_shadow(24, 6, 0.85))
         .inner_margin(Margin::same(20))
 }
 
@@ -55,7 +55,7 @@ pub(in crate::ui) fn panel_frame() -> Frame {
         .fill(pal().panel)
         .stroke(Stroke::new(1.0, pal().line))
         .corner_radius(CornerRadius::same(PANEL_RADIUS))
-        .shadow(soft_shadow(40, 14, 1.0))
+        .shadow(soft_shadow(24, 6, 0.85))
 }
 
 /// Rounded square for an item: a lettered tile for logins and passwords (its colour comes from the title), a tinted
@@ -70,7 +70,7 @@ pub(in crate::ui) fn paint_icon(p: &egui::Painter, rect: egui::Rect, cat: Catego
             rect,
             radius,
             135.0,
-            &[Stop(0.0, base.lerp_to_gamma(Color32::WHITE, 0.22)), Stop(1.0, base)],
+            &[Stop(0.0, base.lerp_to_gamma(Color32::WHITE, 0.045)), Stop(1.0, base)],
         );
         let letter = title
             .chars()
@@ -120,8 +120,8 @@ pub(in crate::ui) fn paint_hero_tile(
 ) {
     p.add(
         Shadow {
-            offset: [0, 18],
-            blur: 36,
+            offset: [0, 6],
+            blur: 22,
             spread: 0,
             color: HERO_SHADOW,
         }
@@ -131,9 +131,9 @@ pub(in crate::ui) fn paint_hero_tile(
     let clipped = p.with_clip_rect(rect);
     paint::glow(
         &clipped,
-        rect.left_top() + Vec2::new(0.35 * rect.width(), 6.0),
+        rect.left_top() + Vec2::new(0.68 * rect.width(), 6.0),
         (0.3 * rect.width()).min(170.0),
-        CYAN.gamma_multiply(0.28),
+        CYAN.gamma_multiply(0.17),
     );
     if let Some((mark, at, alpha)) = watermark {
         mark.paint(&clipped, at, Color32::from_white_alpha(alpha));

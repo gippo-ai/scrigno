@@ -15,7 +15,7 @@ mod settings;
 mod storage;
 
 pub use data::{ACTIVITY_KEEP, ActivityEntry, RecoveryInfo, VaultData, VaultInfo, outcome};
-pub use device_key::{Location, device_key_location, device_secret_key, forget_device_key};
+pub use device_key::{Location, device_key_hint};
 pub use item::{Category, Field, FieldKind, Item, Known, SshData, known, short_fp};
 pub use session::Session;
 pub use settings::{ApprovalDuration, AuthModel, CLIPBOARD_CLEAR_SECS, KeyGenType, Settings};

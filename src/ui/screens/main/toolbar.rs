@@ -3,10 +3,10 @@
 
 use crate::ui::App;
 use crate::ui::icons::Icon;
-use crate::ui::paint::{self, BRAND};
+use crate::ui::paint::{self, CTA};
 use crate::ui::state::{GenTarget, Nav};
 use crate::ui::theme::{ink, muted, pal, semibold};
-use crate::ui::widgets::{focus_color, icon_button, icon_button_badged, search_field, shortcut};
+use crate::ui::widgets::{focus_color, icon_button, icon_button_badged, search_field, shortcut, tonal_button};
 use eframe::egui::{self, Align, Color32, CursorIcon, FontId, Layout, Margin, Sense, Stroke, StrokeKind, Vec2};
 
 /// The round button with the account's initial: it opens the account menu.
@@ -14,7 +14,7 @@ fn account_button(ui: &mut egui::Ui, name: &str) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(Vec2::splat(40.0), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, account_tip()));
     let p = ui.painter();
-    paint::gradient_rrect(p, rect, 20.0, 135.0, &BRAND);
+    paint::gradient_rrect(p, rect, 20.0, 135.0, &CTA);
     p.text(
         rect.center(),
         egui::Align2::CENTER_CENTER,
@@ -91,8 +91,17 @@ impl App {
                 )
             })
             .unwrap_or_default();
+        let autolock = self.data().and_then(|d| d.settings.autolock_secs());
         let flagged = self.flagged_ids().len();
         let list_w = super::list_width(ui.available_width());
+        let page = matches!(self.nav, Nav::Home | Nav::Watchtower | Nav::Settings | Nav::SshAgent);
+        let margin = if page { 28 } else { 24 };
+        let available = ui.available_width();
+        let search_width = if page {
+            (available * 0.43).clamp(270.0, 460.0)
+        } else {
+            list_w - 30.0
+        };
         let mut go: Option<Nav> = None;
         let mut lock = false;
         egui::Panel::top("toolbar")
@@ -100,7 +109,7 @@ impl App {
             .resizable(false)
             .show_separator_line(false)
             .frame(egui::Frame::new().inner_margin(Margin {
-                left: 24,
+                left: margin,
                 right: 28,
                 top: 22,
                 bottom: 8,
@@ -110,9 +119,12 @@ impl App {
                     let r = search_field(
                         ui,
                         &mut self.search,
-                        &shortcut(t!("Search Scrigno (⌘F)", "Cerca in Scrigno (⌘F)")),
-                        (list_w - 30.0).max(220.0),
+                        t!("Search Scrigno", "Cerca in Scrigno"),
+                        search_width,
                     );
+                    if r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::ArrowDown)) && self.draft.is_none() {
+                        r.surrender_focus();
+                    }
                     if self.focus_search {
                         r.request_focus();
                         self.focus_search = false;
@@ -170,15 +182,13 @@ impl App {
                                 lock = true;
                             }
                         });
-                        if icon_button(
-                            ui,
-                            Icon::Lock,
-                            &shortcut(t!("Lock Scrigno (⌘⇧L)", "Blocca Scrigno (⌘⇧L)")),
-                        )
-                        .clicked()
-                        {
-                            lock = true;
-                        }
+                        let lock_tip = shortcut(t!("Lock Scrigno (⌘⇧L)", "Blocca Scrigno (⌘⇧L)"));
+                        let lock_button = if ui.available_width() >= 320.0 {
+                            tonal_button(ui, Some(Icon::Lock), t!("Lock", "Blocca")).on_hover_text(lock_tip)
+                        } else {
+                            icon_button(ui, Icon::Lock, &lock_tip)
+                        };
+                        lock = lock || lock_button.clicked();
                         let (icon, tip) = if flagged > 0 {
                             let tip = tf!("Security: {flagged} to review", "Sicurezza: {flagged} da controllare");
                             (Icon::ShieldAlert, tip)
@@ -193,6 +203,21 @@ impl App {
                             self.gen_open = true;
                             self.gen_target = GenTarget::None;
                             self.regenerate();
+                        }
+                        if ui.available_width() >= 196.0 {
+                            let text = match autolock {
+                                Some(0) => t!("Immediate lock", "Blocco immediato").into(),
+                                Some(secs) if secs < 60 => tf!("Auto-lock · {secs} s", "Blocco · {secs} s"),
+                                Some(secs) => tf!("Auto-lock · {} min", "Blocco · {} min", secs / 60),
+                                None => t!("Auto-lock off", "Blocco disattivato").into(),
+                            };
+                            if tonal_button(ui, Some(Icon::Timer), &text)
+                                .on_hover_text(t!("Auto-lock settings", "Impostazioni blocco automatico"))
+                                .clicked()
+                            {
+                                self.settings_tab = crate::ui::state::SettingsTab::Protection;
+                                go = Some(Nav::Settings);
+                            }
                         }
                     });
                 });

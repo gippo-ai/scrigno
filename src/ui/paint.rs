@@ -16,10 +16,17 @@ pub(super) struct Stop(pub f32, pub Color32);
 
 /// Brand gradient (cyan → electric → violet).
 pub(super) const BRAND: [Stop; 3] = [Stop(0.0, CYAN), Stop(0.48, ELECTRIC), Stop(1.0, VIOLET)];
-/// Deep hero surface: navy into electric into violet.
-pub(super) const HERO: [Stop; 3] = [Stop(0.0, NAVY), Stop(0.6, ELECTRIC), Stop(1.0, VIOLET)];
-/// Brand call-to-action gradient (electric → violet).
-pub(super) const CTA: [Stop; 2] = [Stop(0.0, ELECTRIC), Stop(1.0, VIOLET)];
+/// Deep blue under the vault dial. The left stays dark for text.
+pub(super) const HERO: [Stop; 3] = [
+    Stop(0.0, NAVY),
+    Stop(0.6, Color32::from_rgb(28, 66, 163)),
+    Stop(1.0, Color32::from_rgb(32, 103, 230)),
+];
+/// Blue action surface with white labels, including on hover.
+pub(super) const CTA: [Stop; 2] = [
+    Stop(0.0, Color32::from_rgb(23, 88, 217)),
+    Stop(1.0, Color32::from_rgb(55, 75, 208)),
+];
 
 /// The outline of a rounded rectangle, clockwise from the top-left corner's start.
 fn rrect_outline(rect: Rect, radius: f32, seg: usize) -> Vec<Pos2> {
@@ -226,7 +233,7 @@ pub(super) fn text_clipped(
 pub(super) fn backdrop(p: &Painter, rect: Rect) {
     let pal = pal();
     gradient_rrect(p, rect, 0.0, 160.0, &[Stop(0.0, pal.bg_top), Stop(1.0, pal.bg_bottom)]);
-    let (a, b) = if pal.dark { (0x40, 0x34) } else { (0x30, 0x22) };
+    let (a, b) = if pal.dark { (0x0a, 0x06) } else { (0x06, 0x04) };
     let r = rect.width().max(rect.height());
     let clip = p.with_clip_rect(rect);
     glow(

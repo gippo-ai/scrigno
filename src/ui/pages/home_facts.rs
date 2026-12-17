@@ -40,6 +40,10 @@ pub(super) struct Recent {
     pub(super) title: String,
     pub(super) category: Category,
     pub(super) subtitle: String,
+    pub(super) vault: String,
+    pub(super) vault_color: Option<[u8; 3]>,
+    pub(super) updated: i64,
+    pub(super) favorite: bool,
     /// The label of the quick action, and what the copy is called in the confirmation.
     pub(super) action: Option<(&'static str, &'static str)>,
 }
@@ -88,8 +92,12 @@ impl App {
             .unwrap_or(0);
         let d = self.data()?;
         let active: Vec<&Item> = d.items.iter().filter(|i| i.is_active()).collect();
-        let mut newest = active.clone();
-        newest.sort_by_key(|i| -i.updated);
+        let mut newest: Vec<_> = active
+            .iter()
+            .copied()
+            .filter(|i| !self.home_favorites || i.favorite)
+            .collect();
+        newest.sort_by_key(|i| std::cmp::Reverse(i.updated));
         let recent = newest
             .iter()
             .take(6)
@@ -98,6 +106,10 @@ impl App {
                 title: i.title.clone(),
                 category: i.category,
                 subtitle: i.subtitle(),
+                vault: d.vault_name(&i.vault),
+                vault_color: d.vaults.iter().find(|v| v.id == i.vault).map(|v| v.color),
+                updated: i.updated,
+                favorite: i.favorite,
                 action: quick_copy(i).map(|(label, what, _)| (label, what)),
             })
             .collect();

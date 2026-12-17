@@ -51,9 +51,15 @@ impl App {
             self.lock();
         } else if keep {
             if let Some(s) = self.session.as_mut() {
-                s.accept_rollback();
+                if let Err(message) = s.accept_rollback(self.remember_device) {
+                    self.lock();
+                    self.lock_error = Some(message);
+                    return;
+                }
+                self.refresh_device_key();
             }
             self.sync_agent();
+            self.sync_cli();
         }
     }
 }

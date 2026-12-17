@@ -22,6 +22,16 @@ pub(super) enum Nav {
     Settings,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Default, Debug)]
+pub(super) enum SettingsTab {
+    #[default]
+    Protection,
+    Recovery,
+    Data,
+    Developer,
+    General,
+}
+
 #[derive(PartialEq)]
 pub(super) enum Screen {
     Lock,

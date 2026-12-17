@@ -4,13 +4,15 @@ What Scrigno protects, from whom, how, and where it stops. It describes the code
 Scrigno is experimental and has not been independently audited. Read this before trusting it with anything
 you cannot afford to lose.
 
+See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and remaining release risks.
+
 ## What is protected
 
 | Asset | Where it lives |
 | --- | --- |
 | Vault contents (logins, notes, cards, identities, SSH keys, TOTP seeds) | `vault.scrigno`, sealed with AES-256-GCM; in memory only while unlocked |
 | Master password | in your head; typed into a wipe-on-drop buffer; never written to disk |
-| Secret Key | your Emergency Kit; on this device in the system keystore (file fallback) |
+| Secret Key | your Emergency Kit; optionally in the system keystore or a legacy plaintext cache |
 | SSH private keys served by the agent | inside the vault; in memory while unlocked |
 | Secrets handed to scripts and AI agents (`scrigno read` / `run`) | read from the unlocked vault, only for items switched on, each time with the person's approval |
 | Integrity of the vault file | AEAD tag, authenticated header, revision counter |
@@ -19,7 +21,7 @@ you cannot afford to lose.
 
 - **Two secrets are needed.** The unlock key mixes the master password (Argon2id, 64 MiB, 3 passes, 4 lanes) with
   the Secret Key (128 bits of entropy, through HKDF). Neither alone opens the file.
-- **The file is authenticated.** Every ciphertext carries the header (format, account, KDF parameters) as
+- **Format 2 is authenticated.** Every ciphertext carries the header (format, account, KDF parameters) as
   associated data, so editing the header, swapping the two sealed parts or declaring the legacy format over an
   Argon2id file is refused. KDF costs outside a fixed range are refused too.
 - **Secrets are wiped.** Keys, items and typed secrets are zeroized on drop, and a global allocator wipes **every** freed
@@ -29,18 +31,21 @@ you cannot afford to lose.
   freed memory, not memory still in use: a live secret is readable by anything that can read the process, and nothing is
   pinned against swap. On Linux and macOS core dumps are disabled, and debuggers cannot attach to a Linux process or a macOS
   release build; Windows has no such step.
-- **The Secret Key is kept off the data directory.** In the keystore, a copy of the data folder or a backup does
-  not carry both secrets.
+- **New device caches use only the system keystore.** If the keystore is unavailable, the user must enter the
+  key manually. Older installations may still have a plaintext `device-secret-key` beside the vault. A successful
+  unlock with that cache attempts migration, with read-back verification before removing the matching file.
+  A rollback warning defers caching. Deletion is not secure erasure and does not reach snapshots or old backups.
 - **Locking.** Idle timeout (counting time asleep), lock on wake from sleep, manual lock (⌘⇧L), lock on quit. The timers,
   the lock on wake and the clipboard clearing run even while the window is minimised or covered, when the toolkit draws
   nothing. Locking also closes every window that shows a key or shares, empties half-typed passwords and clears a copied
   secret from the clipboard at once.
-- **Clipboard.** Copies are marked to stay out of clipboard history and cloud clipboards, and cleared after 90 s.
+- **Clipboard.** Copies are marked to stay out of clipboard history and cloud clipboards, and cleared after 90 s by default. If the protected write fails, copying is refused.
 - **Rollback and lost updates.** Saves are counted inside the sealed contents. A vault older than the newest one this
-  device has opened is flagged before anything is saved or the SSH agent is fed, and the device's counter only ever goes up
-  (accepting an older vault is the one explicit way down). A second Scrigno on the same data directory is refused, and a
-  save is refused when the file on disk is newer than the session's copy, or has the same revision but other bytes than the
-  session last read or wrote (another device synced it, say), so one writer cannot silently erase another's changes. Changing the master password also replaces the vault key, so an earlier copy
+  device has opened is flagged before ordinary saves, CLI access or SSH signing. A format 1 migration keeps the
+  old file and preserves the revision during a pending rollback. The device records the counter in a local file and
+  attempts a second copy in the keystore. The higher value wins until explicit approval of an older vault.
+  A second Scrigno on the same data directory is refused. Saves check for a missing or changed file, including an
+  older copy. External writers can still race the interval between a check and the final rename. Changing the master password also replaces the vault key, so an earlier copy
   of the file cannot open anything saved afterwards.
 - **The SSH agent says what it is asked.** The approval window reads the bytes to be signed: a login (user and,
   from the verified `session-bind@openssh.com` extension or the host-bound login, the server's host key and its
@@ -96,7 +101,7 @@ you cannot afford to lose.
 
 | # | Adversary | Capability | Outcome |
 | --- | --- | --- | --- |
-| 1 | Obtains `vault.scrigno` (stolen laptop disk, cloud backup, shared folder) | Offline guessing | Needs the Secret Key too (not in the data directory when a keystore exists). Without it, guessing is infeasible. |
+| 1 | Obtains `vault.scrigno` (stolen laptop disk, cloud backup, shared folder) | Offline guessing | Needs the Secret Key too (check for legacy plaintext caches). Without it, guessing is infeasible. |
 | 2 | Obtains the vault **and** the Secret Key (leaked Emergency Kit, full-disk image including the keystore) | Offline guessing of the master password | Resistance is the master password's strength under Argon2id. Weak password: lost. |
 | 3 | Physical access to a locked or sleeping machine | Opens the lid, reads memory later | Locked on wake and on idle. Memory is wiped on lock, but not locked against swap (see gaps). |
 | 4 | Malware as the same user, vault **locked** | Reads the data directory, queries the keystore | Sees nothing in the vault. But it can usually read the Secret Key: the macOS Keychain may prompt, while on Linux (Secret Service) and Windows (Credential Manager) any process of the user can read it without a prompt. Then this is adversary 2: the master password is all that stands in the way. |
@@ -152,8 +157,8 @@ Stated plainly, so you can weigh them:
   nothing here can reach them (they keep the contents they had; the vault key changes with the password, so they cannot open
   anything saved later): delete them (the settings page has the button). A backup folder on the same disk as the
   vault protects against a damaged file, not a lost disk. Nothing stops someone who can write the folder from deleting
-  the backups, or from filling it; the app only keeps the newest few. A restored backup is older than the vault it replaces
-  and triggers the rollback warning, as it should.
+  the backups, or from filling it; the app only keeps the newest few. Restoring checks that the previewed file has not changed. Its header and content remain
+  untrusted until unlock. A lower revision triggers the rollback warning if the newer counter is still available.
 - **Shares are as safe as the people and places that hold them.** Whoever gathers the threshold number recovers the
   Secret Key, so choose a threshold people could not reach by colluding. "Save each share to a file in Downloads" writes plain text files
   (`0600`) into the Downloads folder: move them out at once. Making new shares does not cancel old ones; rotate the
@@ -166,8 +171,8 @@ Stated plainly, so you can weigh them:
   spreadsheet can evaluate cells that start with `=`, `+`, `-` or `@`.
 - **`vault.scrigno.v1.bak`**, kept after upgrading from the old format, is protected by the old, weaker
   derivation. Delete it once you have checked the upgrade.
-- **The rollback counter without a keystore** lives next to the vault, and a vault copied from another device
-  looks older (the warning lets you keep it).
+- **The local rollback counter** can be reset with the vault if the keystore is unavailable or compromised.
+  The counter cannot detect two different snapshots at the same revision across a restart.
 - **No independent audit, no bug bounty.**
 
 ## Out of scope

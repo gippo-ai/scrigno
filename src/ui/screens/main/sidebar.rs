@@ -12,11 +12,11 @@ use crate::ui::widgets::{focus_color, primary_icon_button_full, shortcut};
 use crate::vault::{Category, Item};
 use eframe::egui::{self, Color32, CursorIcon, FontId, Margin, Sense, Stroke, StrokeKind, Vec2};
 
-const WIDTH: f32 = 248.0;
+const WIDTH: f32 = 240.0;
 const RAIL_WIDTH: f32 = 76.0;
 /// Window width under which the sidebar is a rail of icons.
 const RAIL_BELOW: f32 = 1000.0;
-const ROW: f32 = 34.0;
+const ROW: f32 = 36.0;
 const RAIL_ROW: f32 = 42.0;
 
 /// What a navigation row shows before its label.
@@ -51,9 +51,17 @@ impl App {
         resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, &full));
         let p = ui.painter();
         if selected {
-            p.rect_filled(rect, 11.0, Color32::from_white_alpha(28));
+            p.rect_filled(rect, 9.0, rgb([33, 57, 99]));
+            p.rect_filled(
+                egui::Rect::from_center_size(rect.left_center() + Vec2::new(2.0, 0.0), Vec2::new(3.0, 18.0)),
+                2.0,
+                CYAN,
+            );
         } else if resp.hovered() {
             p.rect_filled(rect, 11.0, Color32::from_white_alpha(14));
+        }
+        if resp.is_pointer_button_down_on() {
+            p.rect_filled(rect, 9.0, Color32::from_white_alpha(24));
         }
         if resp.has_focus() {
             p.rect_stroke(rect, 11.0, Stroke::new(2.0, CYAN), StrokeKind::Inside);
@@ -64,8 +72,12 @@ impl App {
             egui::pos2(rect.left() + 22.0, rect.center().y)
         };
         match &lead {
-            // the places carry the brand gradient; a warning keeps its own colour
-            Lead::Icon(i) => i.art(p, at, if rail { 22.0 } else { 19.0 }, true),
+            Lead::Icon(i) => i.paint(
+                p,
+                at,
+                if rail { 22.0 } else { 18.0 },
+                if selected { CYAN } else { rgb([173, 197, 231]) },
+            ),
             Lead::Tinted(i, c) => i.paint(p, at, if rail { 22.0 } else { 19.0 }, *c),
             Lead::Dot(c) if rail => {
                 // a dot cannot be told from another in a rail: the vault's first letter goes in it
@@ -99,12 +111,20 @@ impl App {
             } else {
                 FontId::proportional(14.0)
             };
-            p.text(
+            let limit = rect.width()
+                - 54.0
+                - match tail {
+                    Tail::None => 0.0,
+                    Tail::Count(n) | Tail::Alert(n) => 16.0 + n.to_string().len() as f32 * 8.0,
+                };
+            paint::text_clipped(
+                p,
                 egui::pos2(rect.left() + 42.0, rect.center().y),
                 egui::Align2::LEFT_CENTER,
                 label,
                 font,
                 if selected { Color32::WHITE } else { SIDE_TEXT },
+                limit,
             );
             match tail {
                 Tail::None => {}
@@ -128,8 +148,13 @@ impl App {
                 }
             }
         }
-        let resp = if rail { resp.on_hover_text(&full) } else { resp };
+        let resp = if rail || label.chars().count() > 17 {
+            resp.on_hover_text(&full)
+        } else {
+            resp
+        };
         if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() && self.leave_draft() {
+            self.search.clear();
             self.nav = nav;
             self.selected = None;
         }
@@ -160,6 +185,10 @@ impl App {
                     20.0,
                     if resp.hovered() { Color32::WHITE } else { SIDE_MUTED },
                 );
+                if resp.has_focus() {
+                    ui.painter()
+                        .rect_stroke(rect, 9.0, Stroke::new(2.0, CYAN), StrokeKind::Inside);
+                }
                 plus = resp
                     .on_hover_text(tip)
                     .on_hover_cursor(CursorIcon::PointingHand)
@@ -175,6 +204,9 @@ impl App {
         if resp.hovered() {
             p.rect_filled(rect, 11.0, Color32::from_white_alpha(10));
         }
+        if resp.is_pointer_button_down_on() {
+            p.rect_filled(rect, 9.0, Color32::from_white_alpha(24));
+        }
         if resp.has_focus() {
             p.rect_stroke(rect, 11.0, Stroke::new(2.0, CYAN), StrokeKind::Inside);
         }
@@ -187,9 +219,9 @@ impl App {
         p.text(
             egui::pos2(rect.left() + 42.0, rect.center().y),
             egui::Align2::LEFT_CENTER,
-            label,
-            FontId::new(14.0, semibold()),
-            Color32::WHITE,
+            label.to_uppercase(),
+            FontId::new(11.5, semibold()),
+            SIDE_MUTED,
         );
         let mut plus = false;
         if let Some(tip) = plus_tip {
@@ -205,6 +237,9 @@ impl App {
                 16.0,
                 if pr.hovered() { Color32::WHITE } else { SIDE_MUTED },
             );
+            if pr.has_focus() {
+                p.rect_stroke(btn, 7.0, Stroke::new(2.0, CYAN), StrokeKind::Inside);
+            }
             plus = pr
                 .on_hover_text(tip)
                 .on_hover_cursor(CursorIcon::PointingHand)
@@ -225,7 +260,7 @@ impl App {
         let p = ui.painter();
         paint::gradient_rrect(p, rect, 14.0, 100.0, &CTA);
         if resp.hovered() {
-            p.rect_filled(rect, 14.0, Color32::from_white_alpha(30));
+            p.rect_filled(rect, 14.0, Color32::from_white_alpha(12));
         }
         if resp.has_focus() {
             p.rect_stroke(
@@ -294,6 +329,7 @@ impl App {
                     .frame(egui::Frame::new())
                     .show(ui, |ui| {
                         ui.add_space(10.0);
+                        ui.spacing_mut().interact_size.y = 42.0;
                         let clicked = if rail {
                             Self::rail_new_item(ui)
                         } else {
@@ -307,6 +343,7 @@ impl App {
                     .id_salt("side")
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.y = 3.0;
                         self.nav_row(ui, Nav::Home, Lead::Icon(Icon::Home), "Home", Tail::None);
                         self.nav_row(
                             ui,
@@ -329,17 +366,19 @@ impl App {
                         };
                         self.nav_row(ui, Nav::Watchtower, lead, t!("Security", "Sicurezza"), tail);
 
-                        ui.add_space(14.0);
-                        for (c, n) in &cats {
-                            self.nav_row(
-                                ui,
-                                Nav::Category(*c),
-                                Lead::Icon(Icon::of(*c)),
-                                c.plural(),
-                                Tail::Count(*n),
-                            );
+                        if !cats.is_empty()
+                            && Self::section(ui, rail, "categories", t!("Categories", "Categorie"), None).0
+                        {
+                            for (c, n) in &cats {
+                                self.nav_row(
+                                    ui,
+                                    Nav::Category(*c),
+                                    Lead::Icon(Icon::of(*c)),
+                                    c.plural(),
+                                    Tail::Count(*n),
+                                );
+                            }
                         }
-
                         let (open, plus) = Self::section(
                             ui,
                             rail,
@@ -376,9 +415,9 @@ impl App {
                     });
                 // the list scrolls above the button: fade its lower edge so a cut row reads as "more below"
                 let edge = scroll.inner_rect;
-                if scroll.content_size.y > edge.height() + 1.0 {
+                if scroll.content_size.y > edge.height() + scroll.state.clamped_offset().y + 1.0 {
                     let fade =
-                        egui::Rect::from_min_max(egui::pos2(edge.left(), edge.bottom() - 30.0), edge.right_bottom());
+                        egui::Rect::from_min_max(egui::pos2(edge.left(), edge.bottom() - 16.0), edge.right_bottom());
                     paint::gradient_rrect(
                         ui.painter(),
                         fade,

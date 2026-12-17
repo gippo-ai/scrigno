@@ -68,10 +68,9 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
   `Session::create_in` / `unlock_in` take a directory, so each test uses its own under `target/session-tests/`.
 - Vault file format: `FORMAT` in `vault/storage.rs` (2 = Argon2id + header as AEAD associated data; 1 = legacy PBKDF2,
   read and upgraded on unlock). Anything in the header that must not change goes into `header_aad`.
-- The Secret Key lives in the system keystore (`vault/device_key.rs`, via `keyring-core`) with the 0600 file only as a
-  fallback. Tests never reach the real keystore (`system_store()` is `None` under `cfg(test)`); use the mock store
-  through the `*_with` functions. `cargo test real_keychain -- --ignored` checks the real macOS Keychain by hand.
-  After changing the Linux store's features, run `cargo clippy --target x86_64-unknown-linux-gnu`: it needs a crypto feature.
+- The Secret Key lives in the system keystore (`vault/device_key.rs`, via `keyring-core`) when requested. The old 0600 file is
+  read for migration only. Normal tests use mock stores or no store. The ignored macOS test enables the native
+  backend on one thread with a random test service. Run it with `cargo test --locked real_keychain -- --ignored`.
 - SSH agent: `Conn` (in `server.rs`) is the per-connection state (peer, program SHA-256, session bindings). Approvals match
   program path **and** SHA-256, never forwarded connections or keys with `confirm_each_use`. Tests in `ssh/agent/tests/`:
   `behaviour` drives `Agent::handle` with a stand-in `Person`; `sshd` runs the real `ssh` against a throwaway `sshd`
@@ -109,7 +108,7 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
 - A standing SSH approval is scoped to key + login/signature kind + program hash + terminal session; anything without a
   scope (`Other`, an unbound login) is asked every time. Text from outside shown next to a decision goes through
   `textsafe::printable`/`short`.
-- `Session::save` refuses when the file on disk is newer (`disk_conflict`); the key-changing flows (`create`, `upgrade`,
+- `Session::save` refuses if the file disappears or differs from the last authenticated snapshot (`disk_conflict`); the key-changing flows (`create`, `upgrade`,
   `change_password`, `rotate_secret_key`) check first and then use `save_inner`. The rollback counter only goes up
   (`revision::record`); `lower_to` is for `accept_rollback` alone. `change_password` also replaces the vault key.
 - `openssh_tools_talk_to_agent` returns early (reports "ok") when `ssh-add` is missing, so a green run

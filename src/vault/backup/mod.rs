@@ -15,13 +15,12 @@
 #[cfg(test)]
 mod tests;
 
-use super::storage::{Envelope, FORMAT, vault_path_in, write_private, write_private_bytes};
+use super::storage::{self, Envelope, MAX_BYTES, vault_path_in, write_private, write_private_bytes};
+use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
 const PREFIX: &str = "scrigno-backup-";
 const SUFFIX: &str = ".scrigno";
-/// The biggest vault file read for a backup or restore. A larger one is not a vault.
-const MAX_BYTES: u64 = 256 * 1024 * 1024;
 /// Where the current vault is kept while a restore replaces it.
 const BEFORE_RESTORE: &str = "vault.scrigno.before-restore";
 
@@ -42,6 +41,7 @@ pub struct Header {
     pub account_name: String,
     pub account_id: String,
     pub format: u32,
+    digest: [u8; 32],
 }
 
 /// The file name of a backup: `scrigno-backup-<unix time>-r<revision>.scrigno`.
@@ -62,29 +62,15 @@ fn not_a_vault() -> String {
     t!("not a Scrigno vault file", "non è un file archivio di Scrigno").into()
 }
 
-fn read_limited(path: &Path) -> Result<String, String> {
-    let meta = std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    if !meta.is_file() || meta.len() > MAX_BYTES {
-        return Err(not_a_vault());
-    }
-    std::fs::read_to_string(path).map_err(|_| not_a_vault())
+pub(super) fn read_limited(path: &Path) -> Result<String, String> {
+    storage::read_small(path, MAX_BYTES).map_err(|_| not_a_vault())
 }
 
 /// Read what the text of a vault file says about itself, and refuse anything that is not one.
 pub fn inspect_text(text: &str) -> Result<Header, String> {
-    let env: Envelope = serde_json::from_str(text).map_err(|_| not_a_vault())?;
-    if env.format == 0 || env.format > FORMAT {
-        return Err(tf!(
-            "unsupported vault format (version {})",
-            "formato dell'archivio non supportato (versione {})",
-            env.format
-        ));
-    }
-    if (env.format == 1) != env.kdf.is_legacy() {
-        return Err(t!("inconsistent vault header", "intestazione dell'archivio incoerente").into());
-    }
-    env.kdf.validate()?;
+    let env = Envelope::parse(text)?;
     Ok(Header {
+        digest: Sha256::digest(text.as_bytes()).into(),
         account_name: env.account_name,
         account_id: env.account_id,
         format: env.format,
@@ -97,14 +83,20 @@ pub fn inspect(path: &Path) -> Result<Header, String> {
 }
 
 /// Copy the vault file in `data_dir` into `folder` as a new backup, and check what was written. Returns its path.
-pub fn write(data_dir: &Path, folder: &Path, time: i64, revision: u64) -> Result<PathBuf, String> {
+#[cfg(test)]
+fn write(data_dir: &Path, folder: &Path, time: i64, revision: u64) -> Result<PathBuf, String> {
     let text = read_limited(&vault_path_in(data_dir))?;
-    inspect_text(&text)?;
+    write_snapshot(&text, folder, time, revision)
+}
+
+/// Copy the exact bytes authenticated by the session, without reopening the source path.
+pub(super) fn write_snapshot(text: &str, folder: &Path, time: i64, revision: u64) -> Result<PathBuf, String> {
+    inspect_text(text)?;
     std::fs::create_dir_all(folder).map_err(|e| tf!("backup folder: {e}", "cartella dei backup: {e}"))?;
     let path = folder.join(file_name(time, revision));
-    write_private(&path, &text).map_err(|e| format!("{}: {e}", path.display()))?;
+    write_private(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
     // what is on disk must be what was meant to be: read it back
-    if std::fs::read_to_string(&path).ok().as_deref() != Some(text.as_str()) {
+    if read_limited(&path).ok().as_deref() != Some(text) {
         let _ = std::fs::remove_file(&path);
         return Err(t!(
             "the written copy does not match the original",
@@ -186,13 +178,21 @@ pub struct Restored {
 ///
 /// The backup's header is not authenticated here (that needs the password), so this cannot tell a genuine backup from a
 /// planted one with the right account id; unlocking decides, and the kept vault is the way back.
-pub fn restore(data_dir: &Path, backup: &Path) -> Result<Restored, String> {
+pub fn restore_checked(data_dir: &Path, backup: &Path, preview: &Header) -> Result<Restored, String> {
     let text = read_limited(backup)?;
     let header = inspect_text(&text)?;
+    if &header != preview {
+        return Err(t!(
+            "Backup changed. Check the file again.",
+            "Backup modificato. Controlla di nuovo il file."
+        )
+        .into());
+    }
     let live = vault_path_in(data_dir);
     let mut kept_previous = None;
     if live.exists() {
-        let current = std::fs::read(&live).map_err(|e| tf!("current vault: {e}", "archivio attuale: {e}"))?;
+        let current = storage::read_bytes_limited(&live, MAX_BYTES)
+            .map_err(|e| tf!("current vault: {e}", "archivio attuale: {e}"))?;
         if let Ok(current_text) = std::str::from_utf8(&current)
             && let Ok(current_header) = inspect_text(current_text)
             && current_header.account_id != header.account_id

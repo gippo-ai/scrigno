@@ -64,22 +64,31 @@ headers, and CLAUDE.md makes it a convention. Only `ui/` and `main.rs` use egui.
 
 ## Key flows
 
+**Creation** (`src/vault/session/create.rs`)
+
+Scrigno stages the new session in memory. Confirming the Emergency Kit checks that the original file has not
+changed, keeps a copy if replacing it, commits the vault and optionally stores the Secret Key in the OS keystore.
+
 **Unlock** (`Session::unlock` in `src/vault/session/mod.rs`)
 
-1. Read the envelope and refuse an unknown `format`, or a format whose KDF does not match (a downgrade attempt).
+1. Bound reads to 256 MiB and check the header before selecting an account. On macOS, the lock screen
+   checks Keychain attributes. The unlock worker fetches the key when requested. A legacy cache may still be read
+   to determine its location. The window retains only the location.
 2. Check that the Secret Key belongs to this account, then derive the unlock key from the master password and the
    Secret Key.
 3. Open the sealed key set with it (a wrong password fails here), then the sealed contents with the vault key. Both
    are authenticated together with the file header (`header_aad` in `src/vault/storage.rs`).
-4. Drop trash older than 30 days; with "remember", keep the Secret Key on this device (`src/vault/device_key.rs`).
+4. Drop trash older than 30 days.
 5. Compare the vault's `revision` with the newest this device has seen (`src/vault/revision.rs`). A lower one sets
    `Session::rollback`; a higher one is recorded.
 6. A format 1 file is rewritten as format 2 and the old file is kept as a backup.
+7. With "remember", cache only in the system keystore after any rollback warning is accepted.
+   A matching legacy file is removed after checking that the key can be read back.
 
 **Save** (`Session::save`)
 
-1. Refuse while a rollback is unresolved, and do nothing for an in-memory demo session. Refuse when the file on disk is
-   newer, or has this revision but not the bytes this session last read or wrote (`disk_conflict`).
+1. Refuse while a rollback is unresolved, and do nothing for an in-memory demo session. Refuse if the file disappears
+   or differs from the last authenticated snapshot (`disk_conflict`).
 2. Increment `revision`, serialize, seal with the vault key and the header as associated data.
 3. Write through `write_private` (`0600`, atomic rename), then record the new revision and the file's SHA-256.
 
@@ -124,7 +133,7 @@ targets as described in CLAUDE.md (Commands).
 | `unsafe` is denied crate-wide; a few modules opt in with a stated reason | `src/main.rs`, `src/hardening.rs`, `src/ui/secret.rs`, `src/peer.rs`, `src/zeroizing_alloc.rs` |
 | Upkeep (idle lock, lock on wake, clipboard timer, prompts) runs from `eframe::App::logic`, which eframe calls even while the window is hidden; `ui` is not called then | `src/ui/mod.rs`, test in `src/ui/lifecycle.rs` |
 | Every secret text field is added with `secret_edit`, which clears egui's undo history for it | `src/ui/secret.rs`, test of every call site |
-| `Session::save` refuses to write over a file that is newer than the session's copy, or another file at the same revision; a second window on the data directory is refused | `src/vault/session/mod.rs`, `src/vault/lock.rs` |
+| `Session::save` checks for a missing or changed file. Only one window can own the data directory | `src/vault/session/mod.rs`, `src/vault/lock.rs` |
 | Idle and clipboard timers use `idle::Activity`, never a bare `Instant` (which stops during sleep) | `src/idle.rs` |
 | Hand-written source files stay under 500 lines | `scripts/check-loc.sh`, `.claude/hooks/check-loc.sh` |
 | Every module opens with a `//!` comment; docs links and the CONTRIBUTING layout match the repo | `scripts/check-docs.py` (pre-commit `docs-check`, CI `docs` job) |

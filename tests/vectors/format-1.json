@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "account_name": "Caff\u00e8",
+  "account_id": "ABCDEF",
+  "kdf": {
+    "salt": "AAECAwQFBgcICQoLDA0ODw==",
+    "alg": "PBES2g-HS256",
+    "iterations": 650000
+  },
+  "keyset": {
+    "nonce": "AQEBAQEBAQEBAQEB",
+    "data": "ZAKkY9bchXO/6F3AEig4XJCwmzs8aVAEFK1mKD5w1XsMr9PQKGAszeofmzYUzhF4"
+  },
+  "data": {
+    "nonce": "AgICAgICAgICAgIC",
+    "data": "6gVq7WyzSAQwqIGYDQdbqjyzbg1zHyp4moQNa/uUHT/BuFPX6oZKP66UrJzIRgHzRAuw0tI/b7qXFxtB1xDYR6ssRp8iKqqdS/XpFuVbQNePW0VveVHICYmByMuevnqf+/Krr9EyXd5SceQVN9Gmn21E/tU1+eaem3xUksZtSRFegF+tXKr7hKUStgQ="
+  }
+}

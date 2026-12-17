@@ -5,7 +5,7 @@
 //! what the key derivation will actually use.
 
 /// The fewest characters a new master password may have, after trimming.
-pub const MIN_CHARS: usize = 10;
+pub const MIN_CHARS: usize = 15;
 
 /// Whether `password` may be used as a new master password.
 pub fn check(password: &str) -> Result<(), String> {
@@ -27,7 +27,8 @@ mod tests {
     #[test]
     fn padding_does_not_count() {
         assert!(check("una password lunga").is_ok());
-        assert!(check("0123456789").is_ok());
+        assert!(check("012345678901234").is_ok());
+        assert!(check(" 01234567890123 ").is_err());
         for short in [
             "",
             "abc",
@@ -43,7 +44,7 @@ mod tests {
 
     #[test]
     fn counts_characters_not_bytes() {
-        assert!(check("àèìòùàèìòù").is_ok());
-        assert!(check("àèìòùàèìò").is_err());
+        assert!(check("àèìòùàèìòùàèìòù").is_ok());
+        assert!(check("àèìòùàèìòùàèìò").is_err());
     }
 }

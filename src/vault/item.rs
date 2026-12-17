@@ -250,7 +250,7 @@ impl Item {
                 let b = self.field(known::LAST_NAME).unwrap_or_default();
                 format!("{a} {b}").trim().to_string()
             }
-            Category::SecureNote => self.notes.lines().next().unwrap_or("").chars().take(40).collect(),
+            Category::SecureNote => Category::SecureNote.label().to_string(),
             _ => self.urls.first().cloned().unwrap_or_default(),
         }
     }
@@ -302,6 +302,14 @@ pub fn short_fp(fp: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn note_body_is_never_an_item_preview() {
+        let mut note = Item::new(Category::SecureNote, "v");
+        note.notes = "private recovery phrase".into();
+        assert!(!note.subtitle().contains("private"));
+        assert!(!note.search_text().contains("private"));
+    }
 
     #[test]
     fn zeroize_reaches_every_secret_field() {

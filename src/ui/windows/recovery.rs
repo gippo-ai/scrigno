@@ -2,13 +2,13 @@
 
 use crate::recovery::share::{self, MAX_SHARES, RecoveryError};
 use crate::ui::App;
-use crate::ui::screens::{kit_file_name, kit_text};
+use crate::ui::screens::{export_dir, save_kit};
 use crate::ui::secret::{SecretText, SecretUi};
 use crate::ui::state::{Made, RecoveryUi};
 use crate::ui::theme::{danger, good, ink, muted};
 use crate::ui::widgets::primary_button;
 use crate::ui::widgets::tonal_button;
-use crate::vault::{RecoveryInfo, data_dir, stored_account_id_here, write_private};
+use crate::vault::{RecoveryInfo, stored_account_id_here, write_private};
 use eframe::egui::{self, RichText};
 use zeroize::Zeroizing;
 
@@ -177,8 +177,14 @@ impl App {
                             }
                             ui.add_space(6.0);
                             ui.horizontal(|ui| {
-                                if primary_button(ui, t!("Rotate the Secret Key", "Ruota la Secret Key")).clicked() {
-                                    act = Act::Rotate;
+                                if primary_button(ui, t!("Prepare new key", "Prepara nuova chiave")).clicked()
+                                    && let Some(s) = &self.session {
+                                    if s.verify_password(password) {
+                                        *new_key = Some(s.prepare_rotation());
+                                        *error = None;
+                                    } else {
+                                        *error = Some(t!("Wrong master password", "Password principale errata").into());
+                                    }
                                 }
                                 if ui.button(t!("Cancel", "Annulla")).clicked() {
                                     act = Act::Close;
@@ -189,13 +195,13 @@ impl App {
                             let head = t!("New Secret Key", "Nuova Secret Key");
                             ui.label(RichText::new(head).family(crate::ui::theme::semibold()).color(ink()));
                             ui.label(RichText::new(key.as_str()).monospace().size(16.0).color(ink()));
-                            let save_now = t!(
-                                "Save it now (Emergency Kit): from now on it is the only one that opens the vault. You \
-                                 can see it again in Settings → Account.",
-                                "Salvala subito (Kit di emergenza): da ora è l'unica che apre l'archivio. Puoi \
-                                 rivederla in Impostazioni → Account."
-                            );
-                            tick(ui, save_now, good());
+                            tick(ui, t!(
+                                "Save this key separately. Downloads are unencrypted. The current key stays active until you confirm.",
+                                "Conserva la chiave separatamente. Il file nei Download è in chiaro. La chiave attuale resta valida fino alla conferma."
+                            ), muted());
+                            if let Some(e) = error {
+                                ui.label(RichText::new(e.as_str()).color(danger()));
+                            }
                             ui.add_space(6.0);
                             ui.horizontal(|ui| {
                                 if ui.button(t!("Copy", "Copia")).clicked() {
@@ -207,10 +213,11 @@ impl App {
                                 {
                                     act = Act::SaveKit;
                                 }
-                                if primary_button(ui, t!("Done", "Fatto")).clicked() {
-                                    act = Act::Close;
-                                }
                             });
+                            ui.add_space(8.0);
+                            if primary_button(ui, t!("I saved the key, activate it", "Ho salvato la chiave, attivala")).clicked() {
+                                act = Act::Rotate;
+                            }
                         }
                     },
                     RecoveryUi::Recover {
@@ -327,15 +334,22 @@ impl App {
                 },
             ) => {
                 let name = self.data().map(|d| d.account_name.clone()).unwrap_or_default();
-                let dir = dirs::download_dir().unwrap_or_else(data_dir);
+                let dir = match export_dir() {
+                    Ok(d) => d,
+                    Err(e) => {
+                        m.saved = Some(e);
+                        return true;
+                    }
+                };
                 let total = m.shares.len();
                 let mut saved = 0;
                 let mut failure = None;
                 for (i, s) in m.shares.iter().enumerate() {
                     let n = i + 1;
                     let path = dir.join(tf!(
-                        "Scrigno - recovery share {n} of {total}.txt",
-                        "Scrigno - quota di recupero {n} di {total}.txt"
+                        "Scrigno - recovery share {n} of {total} - {}.txt",
+                        "Scrigno - quota di recupero {n} di {total} - {}.txt",
+                        m.set
                     ));
                     let (set, share) = (&m.set, s.as_str());
                     let text = tf!(
@@ -372,8 +386,9 @@ impl App {
                     *error = Some(t!("The vault is not available", "L'archivio non è disponibile").into());
                     return true;
                 };
-                match s.rotate_secret_key(password) {
-                    Ok(key) => {
+                let Some(key) = new_key.clone() else { return true };
+                match s.rotate_secret_key(password, key) {
+                    Ok(_) => {
                         if !s.data.settings.backup_dir.trim().is_empty() {
                             self.toast(t!(
                                 "Backups already made still open with the old Secret Key: delete them if you no \
@@ -381,24 +396,20 @@ impl App {
                                 "I backup già fatti restano apribili con la vecchia Secret Key: eliminali se non li \
                                  vuoi più"
                             ));
+                        } else {
+                            self.toast(t!("New Secret Key activated", "Nuova Secret Key attivata"));
                         }
-                        *new_key = Some(key);
                         password.clear();
                         self.refresh_device_key();
                         self.sync_agent();
+                        return false;
                     }
                     Err(e) => *error = Some(e),
                 }
             }
             (Act::SaveKit, RecoveryUi::Rotate { new_key: Some(key), .. }) => {
                 let name = self.data().map(|d| d.account_name.clone()).unwrap_or_default();
-                let path = dirs::download_dir().unwrap_or_else(data_dir).join(kit_file_name());
-                let text = kit_text(&name, key);
-                let msg = match write_private(&path, &text) {
-                    Ok(()) => tf!("Saved to {}", "Salvato in {}", path.display()),
-                    Err(e) => tf!("Could not save: {e}", "Impossibile salvare: {e}"),
-                };
-                self.toast(msg);
+                self.toast(save_kit(&name, key));
             }
             (Act::Recover, RecoveryUi::Recover { text, error, key, .. }) => {
                 *error = None;
@@ -429,7 +440,8 @@ impl App {
             }
             (Act::UseKey, RecoveryUi::Recover { key: Some(k), .. }) => {
                 self.sk_input.set(k);
-                self.remember_device = true;
+                self.focus_unlock = true;
+                self.remember_device = false;
                 self.toast(t!(
                     "Secret Key entered: now type the master password",
                     "Secret Key inserita: ora scrivi la password principale"

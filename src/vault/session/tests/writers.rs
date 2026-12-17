@@ -33,8 +33,13 @@ fn changing_the_password_also_replaces_the_vault_key() {
 }
 
 #[test]
-fn a_new_master_password_must_have_ten_characters_that_count() {
+fn new_password_minimum_does_not_lock_out_old_vaults() {
+    let old = test_dir("pre-policy");
+    let sk = write_legacy_vault(&old, "test", "0123456789");
+    Session::unlock_in(&old, "0123456789", &sk, false).unwrap();
+    Session::unlock_in(&old, "0123456789", &sk, false).unwrap();
     let dir = test_dir("password-rule");
+    assert!(Session::create_in(&dir, "test", "0123456789").is_err());
     assert!(
         Session::create_in(&dir, "a@example.com", "          ").is_err(),
         "ten spaces are the empty password"
@@ -79,11 +84,12 @@ fn a_synced_copy_with_the_same_revision_is_not_overwritten() {
     let mut a = Session::create_in(&dir, "a@example.com", "una password lunga").unwrap();
     let key = a.secret_key.clone();
     let mut b = Session::unlock_in(&dir, "una password lunga", &key, false).unwrap();
+    let initial = std::fs::read(vault_path_in(&dir)).unwrap();
     // both devices save once from the same starting point: the same revision, different contents
     with_login(&mut a, "scritto da A", "uno");
     a.save().unwrap();
     let from_a = std::fs::read_to_string(vault_path_in(&dir)).unwrap();
-    std::fs::remove_file(vault_path_in(&dir)).unwrap();
+    std::fs::write(vault_path_in(&dir), initial).unwrap();
     with_login(&mut b, "scritto da B", "due");
     b.save().unwrap();
     // the sync service now puts B's file where A's was
@@ -105,7 +111,7 @@ fn changing_the_password_or_key_from_a_stale_session_is_refused_too() {
     with_login(&mut a, "A", "x");
     a.save().unwrap();
     assert!(b.change_password("una password nuova").is_err());
-    assert!(b.rotate_secret_key("una password lunga").is_err());
+    assert!(b.rotate_secret_key("una password lunga", b.prepare_rotation()).is_err());
     assert!(b.verify_password("una password lunga"), "B is untouched");
 }
 
@@ -127,4 +133,36 @@ fn creating_an_account_over_a_vault_keeps_the_vault_that_was_there() {
         .collect();
     assert_eq!(kept.len(), 1);
     assert_eq!(std::fs::read_to_string(kept[0].path()).unwrap(), before);
+}
+
+#[test]
+fn an_older_authentic_file_or_a_missing_one_stops_writes_and_stale_approval() {
+    let dir = test_dir("older-while-open");
+    let file = vault_path_in(&dir);
+    let mut a = Session::create_in(&dir, "test", "una password lunga").unwrap();
+    let older = std::fs::read(&file).unwrap();
+    a.save().unwrap();
+    let newer = std::fs::read(&file).unwrap();
+    std::fs::write(&file, &older).unwrap();
+    assert!(a.save().is_err());
+    assert_eq!(std::fs::read(&file).unwrap(), older);
+    let mut b = Session::unlock_in(&dir, "una password lunga", &a.secret_key, false).unwrap();
+    assert!(b.rollback.is_some());
+    std::fs::write(&file, &newer).unwrap();
+    assert!(b.accept_rollback(true).is_err());
+    assert!(b.rollback.is_some());
+    std::fs::remove_file(&file).unwrap();
+    assert!(a.save().is_err());
+    assert!(!file.exists());
+}
+
+#[test]
+fn revision_overflow_does_not_wrap_or_write() {
+    let dir = test_dir("revision-overflow");
+    let mut a = Session::create_in(&dir, "test", "una password lunga").unwrap();
+    let before = std::fs::read(vault_path_in(&dir)).unwrap();
+    a.data.revision = u64::MAX;
+    assert!(a.save().is_err());
+    assert_eq!(a.data.revision, u64::MAX);
+    assert_eq!(std::fs::read(vault_path_in(&dir)).unwrap(), before);
 }

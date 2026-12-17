@@ -13,6 +13,8 @@ use eframe::egui::{self, RichText};
 impl App {
     pub(in crate::ui) fn create_screen(&mut self, ui: &mut egui::Ui) {
         let brand = self.brand;
+        let blocked = self.modal_open();
+        let min = crate::vault::password::MIN_CHARS;
         let mut create = false;
         let mut restore = false;
         let mut back = false;
@@ -20,23 +22,16 @@ impl App {
         let error = self.create_error.clone();
         let (name, pw1, pw2) = (&mut self.create_name, &mut self.create_pw, &mut self.create_pw2);
         Self::centered_card(ui, &brand, 420.0, |ui| {
-            ui.vertical_centered(|ui| {
-                Self::logo(ui, &brand);
-                ui.add_space(10.0);
-                ui.label(
-                    RichText::new(t!("Create your account", "Crea il tuo account"))
-                        .size(26.0)
-                        .family(semibold())
-                        .color(ink()),
-                );
-                ui.label(
-                    RichText::new(t!(
-                        "Your data stays on this computer, encrypted with the master password and the Secret Key.",
-                        "I dati restano su questo computer, cifrati con la password principale e la Secret Key.",
-                    ))
-                    .color(muted()),
-                );
-            });
+            if blocked {
+                ui.disable();
+            }
+            ui.label(
+                RichText::new(t!("Create a local vault", "Crea un archivio locale"))
+                    .size(26.0)
+                    .family(semibold())
+                    .color(ink()),
+            );
+            ui.label(RichText::new(t!("Choose a password, then save your Emergency Kit. You need both to open the vault on another device.", "Scegli una password e salva il Kit di emergenza. Servono entrambi per aprire l’archivio su un altro dispositivo.")).color(muted()));
             if has_vault {
                 ui.add_space(6.0);
                 ui.label(
@@ -57,29 +52,41 @@ impl App {
                 );
             }
             ui.add_space(14.0);
-            ui.label(
-                RichText::new(t!("Email or account name", "Email o nome dell'account"))
+            let name_label = ui.label(
+                RichText::new(t!("Account alias", "Nome locale"))
                     .size(13.0)
                     .family(semibold())
                     .color(muted()),
             );
-            ui.add(
-                egui::TextEdit::singleline(name)
-                    .desired_width(f32::INFINITY)
-                    .hint_text(t!("name@example.com", "nome@esempio.it")),
+            let alias = ui
+                .add(
+                    egui::TextEdit::singleline(name)
+                        .desired_width(f32::INFINITY)
+                        .hint_text(t!("Personal", "Personale")),
+                )
+                .labelled_by(name_label.id);
+            ui.label(
+                RichText::new(t!(
+                    "Visible even when locked. Avoid personal details.",
+                    "Visibile anche con l’archivio bloccato. Evita dati personali."
+                ))
+                .size(12.5)
+                .color(muted()),
             );
             ui.add_space(6.0);
-            ui.label(
+            let pw_label = ui.label(
                 RichText::new(t!("Master password", "Password principale"))
                     .size(13.0)
                     .family(semibold())
                     .color(muted()),
             );
-            ui.secret_edit(
-                egui::TextEdit::singleline(pw1)
-                    .password(true)
-                    .desired_width(f32::INFINITY),
-            );
+            let first = ui
+                .secret_edit(
+                    egui::TextEdit::singleline(pw1)
+                        .password(true)
+                        .desired_width(f32::INFINITY),
+                )
+                .labelled_by(pw_label.id);
             if !pw1.is_empty() {
                 let (st, pct) = generator::strength_of(pw1);
                 ui.horizontal(|ui| {
@@ -87,32 +94,48 @@ impl App {
                     ui.label(RichText::new(st.label()).color(strength_color(st)));
                 });
             }
-            ui.label(
+            let repeat_label = ui.label(
                 RichText::new(t!("Confirm password", "Conferma password"))
                     .size(13.0)
                     .family(semibold())
                     .color(muted()),
             );
-            ui.secret_edit(
-                egui::TextEdit::singleline(pw2)
-                    .password(true)
-                    .desired_width(f32::INFINITY),
-            );
+            let second = ui
+                .secret_edit(
+                    egui::TextEdit::singleline(pw2)
+                        .password(true)
+                        .desired_width(f32::INFINITY),
+                )
+                .labelled_by(repeat_label.id);
+            if alias.changed() || first.changed() || second.changed() {
+                self.create_error = None;
+            }
             ui.label(
-                RichText::new(t!(
-                    "At least 10 characters. Nobody can recover it if you forget it.",
-                    "Almeno 10 caratteri. Nessuno può recuperarla se la dimentichi."
+                RichText::new(tf!(
+                    "Use a unique passphrase of at least {min} characters. It cannot be recovered.",
+                    "Usa una frase unica di almeno {min} caratteri. Se la dimentichi, non puoi recuperarla."
                 ))
                 .size(12.0)
                 .color(muted()),
             );
+            if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                if alias.lost_focus() {
+                    first.request_focus();
+                } else if first.lost_focus() {
+                    second.request_focus();
+                } else if second.lost_focus() {
+                    create = true;
+                }
+            }
             if let Some(e) = &error {
                 ui.label(RichText::new(e).color(danger()));
             }
             ui.add_space(12.0);
-            if primary_button_full(ui, t!("Create account", "Crea account")).clicked() {
+            ui.spacing_mut().interact_size.y = 42.0;
+            if primary_button_full(ui, t!("Continue to Emergency Kit", "Continua al Kit di emergenza")).clicked() {
                 create = true;
             }
+            ui.spacing_mut().interact_size.y = 36.0;
             ui.add_space(6.0);
             ui.horizontal_wrapped(|ui| {
                 if has_vault && text_button(ui, t!("Cancel", "Annulla")).clicked() {
@@ -124,6 +147,15 @@ impl App {
             });
             Self::language_footer(ui);
         });
+        if blocked {
+            return;
+        }
+        if restore || back {
+            self.create_pw.clear();
+            self.create_pw2.clear();
+            self.create_confirm_replace = false;
+            self.create_error = None;
+        }
         if restore {
             self.open_restore();
         }
@@ -147,7 +179,7 @@ impl App {
             } else if self.create_pw != self.create_pw2 {
                 self.create_error = Some(t!("The passwords do not match", "Le password non coincidono").into());
             } else {
-                match Session::create(&name, &self.create_pw) {
+                match Session::prepare_create(&name, &self.create_pw, has_vault && self.create_confirm_replace) {
                     Ok(s) => {
                         self.create_pw.clear();
                         self.create_pw2.clear();
@@ -155,6 +187,10 @@ impl App {
                         self.create_confirm_replace = false;
                         self.session = Some(s);
                         self.kit_saved = false;
+                        self.kit_message = None;
+                        self.remember_device = false;
+                        self.show_secret_key = false;
+                        self.activity.touch();
                         self.screen = Screen::EmergencyKit;
                     }
                     Err(e) => {

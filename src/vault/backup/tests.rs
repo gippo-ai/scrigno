@@ -290,3 +290,20 @@ fn a_damaged_current_vault_is_replaced_and_kept_as_it_was() {
     );
     assert!(Session::unlock_in(&data, "una password lunga", &key, false).is_ok());
 }
+
+fn restore(data_dir: &Path, backup: &Path) -> Result<Restored, String> {
+    restore_checked(data_dir, backup, &inspect(backup)?)
+}
+
+#[test]
+fn replacing_a_previewed_backup_is_refused_before_any_write() {
+    let (data, folder) = (dir("swap-data"), dir("swap-folder"));
+    let (mut s, _) = vault(&data, "original");
+    let file = write(&data, &folder, 1, s.data.revision).unwrap();
+    let preview = inspect(&file).unwrap();
+    s.save().unwrap();
+    std::fs::copy(vault_path_in(&data), &file).unwrap();
+    let target = dir("swap-target");
+    assert!(restore_checked(&target, &file, &preview).is_err());
+    assert_eq!(std::fs::read_dir(target).unwrap().count(), 0);
+}

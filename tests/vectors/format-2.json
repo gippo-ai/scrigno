@@ -1,0 +1,20 @@
+{
+  "format": 2,
+  "account_name": "Caff\u00e8",
+  "account_id": "ABCDEF",
+  "kdf": {
+    "salt": "AAECAwQFBgcICQoLDA0ODw==",
+    "alg": "argon2id",
+    "iterations": 3,
+    "memory_kib": 65536,
+    "lanes": 4
+  },
+  "keyset": {
+    "nonce": "AQEBAQEBAQEBAQEB",
+    "data": "Lgr0csDGe9HQOgPuaW+x5f/DvfZpIXRAG7ahMl4N1/3D6aWGB2RQ8yPNeM4xrB+S"
+  },
+  "data": {
+    "nonce": "AgICAgICAgICAgIC",
+    "data": "Sui/FF+rvJ4guspnqriE2mdvAmHvuH0vK91DzJzn3y8oKjDztParuvFGtB8jDEWQ+D4FGc3YkKNGX8IYuSFmLPkUctbM2QqyewkKR8MLuBPjEbHLrsW0+VNiI2PA5+F7qCVOJRqPl7RtDDlrcGU9FxPTmBwNMMbZc82LA1+X9zwBo7g+InI91bGfgZM="
+  }
+}

@@ -6,8 +6,7 @@ use crate::ssh::agent;
 use crate::ui::state::{Nav, Screen};
 use crate::ui::{App, clipboard};
 use crate::vault::{
-    ACTIVITY_KEEP, CLIPBOARD_CLEAR_SECS, Item, Session, VaultData, device_key_location, device_secret_key,
-    forget_device_key, stored_account_name,
+    ACTIVITY_KEEP, CLIPBOARD_CLEAR_SECS, Item, Session, VaultData, device_key_hint, stored_account_name,
 };
 use eframe::egui;
 use std::time::Instant;
@@ -54,6 +53,7 @@ impl App {
         if self.session.as_ref().is_none_or(|s| s.data.settings.clear_clipboard) {
             self.clear_clipboard_if_ours();
         }
+        self.copied = None;
         self.session = None;
         self.review_cache = None;
         // everything on screen or typed that belongs to the open vault: windows with keys and shares, half-typed passwords
@@ -82,7 +82,14 @@ impl App {
         self.confirm_delete = None;
         self.show_secret_key = false;
         self.lock_reveal = false;
-        self.screen = Screen::Lock;
+        self.focus_unlock = true;
+        zeroize::Zeroize::zeroize(&mut self.search);
+        self.remember_device = false;
+        self.screen = if self.screen == Screen::EmergencyKit && !crate::vault::vault_exists() {
+            Screen::Create
+        } else {
+            Screen::Lock
+        };
         self.account_hint = stored_account_name().unwrap_or_default();
         self.agent.set_unlocked(false, vec![]);
         self.broker.lock();
@@ -92,15 +99,25 @@ impl App {
 
     /// Re-read what this device remembers about the Secret Key.
     pub(super) fn refresh_device_key(&mut self) {
-        self.device_sk = device_secret_key();
-        self.device_loc = device_key_location();
+        self.device_loc = match &self.session {
+            Some(s) => s.device_key_location(),
+            None => device_key_hint(),
+        };
     }
 
     /// Make this device forget the Secret Key: the next unlock asks for it.
     pub(super) fn forget_device(&mut self) {
-        forget_device_key();
+        let removed = self.session.as_ref().is_some_and(Session::forget_device_key);
         self.refresh_device_key();
         self.remember_device = false;
+        self.show_secret_key = false;
+        if !removed || self.device_loc.is_some() {
+            self.toast(t!(
+                "Could not confirm removal of the Secret Key.",
+                "Impossibile confermare la rimozione della Secret Key."
+            ));
+            return;
+        }
         self.toast(t!(
             "Secret Key forgotten on this device",
             "Secret Key dimenticata su questo dispositivo"
@@ -117,12 +134,20 @@ impl App {
         self.session = Some(s);
         self.screen = Screen::Main;
         self.nav = Nav::Home;
+        self.home_favorites = false;
+        self.show_secret_key = false;
         self.pw_input.clear();
         self.sk_input.clear();
         self.lock_reveal = false;
         self.lock_error = None;
         self.activity.touch();
         self.refresh_device_key();
+        if self.remember_device && self.device_loc.is_none() {
+            self.toast(t!(
+                "Keychain unavailable. Enter your Secret Key at the next unlock.",
+                "Portachiavi non disponibile. Al prossimo sblocco inserisci la Secret Key."
+            ));
+        }
         self.regenerate();
         self.sync_agent();
         self.sync_cli();
@@ -150,29 +175,28 @@ impl App {
         self.toast = Some((msg.into(), Instant::now()));
     }
 
-    pub(super) fn copy(&mut self, ctx: &egui::Context, text: &str, what: &str) {
-        // whether the secret really went to a clipboard that is marked sensitive, and that Scrigno can clear later
-        let protected = match self.clipboard.as_mut() {
-            Some(c) => clipboard::set_secret(c, text).is_ok(),
-            None => {
-                ctx.copy_text(text.to_string());
-                false
-            }
-        };
+    pub(super) fn copy(&mut self, _ctx: &egui::Context, text: &str, what: &str) {
+        // Retry transient initialization failures, but never downgrade to an unmarked copy.
+        if self.clipboard.is_none() {
+            self.clipboard = arboard::Clipboard::new().ok();
+        }
+        if !self
+            .clipboard
+            .as_mut()
+            .is_some_and(|c| clipboard::set_secret(c, text).is_ok())
+        {
+            self.toast(t!(
+                "Copy failed. Protected clipboard unavailable.",
+                "Copia non riuscita. Appunti protetti non disponibili."
+            ));
+            return;
+        }
         let clear = self
             .session
             .as_ref()
             .map(|s| s.data.settings.clear_clipboard)
             .unwrap_or(true);
-        if !protected {
-            // nothing to clear later, and nothing told the system to keep it out of clipboard history
-            self.toast(tf!(
-                "Copied: {what}. Scrigno cannot protect or clear the clipboard on this system: paste it, then clear it yourself",
-                "Copiato: {what}. Scrigno non può proteggere né ripulire gli appunti su questo sistema: incollalo e svuotali tu"
-            ));
-            return;
-        }
-        self.copied = Some((Zeroizing::new(text.to_string()), Activity::now()));
+        self.copied = clear.then(|| (Zeroizing::new(text.to_string()), Activity::now()));
         if clear {
             self.toast(tf!(
                 "Copied: {what} · cleared from the clipboard in {CLIPBOARD_CLEAR_SECS} s",

@@ -29,6 +29,11 @@ impl App {
             "ssh" => self.nav = Nav::SshAgent,
             "settings" => self.nav = Nav::Settings,
             "lock" => self.screen = Screen::Lock,
+            "kit" => self.screen = Screen::EmergencyKit,
+            "favorites" => {
+                self.nav = Nav::Home;
+                self.home_favorites = true;
+            }
             "create" => self.screen = Screen::Create,
             "edit" => {
                 self.selected = first(Category::Login);
@@ -90,6 +95,11 @@ impl App {
 
     pub(super) fn housekeeping(&mut self, ctx: &egui::Context) {
         self.frame += 1;
+        if !ctx.input(|i| i.focused) {
+            self.revealed.clear();
+            self.lock_reveal = false;
+            self.show_secret_key = false;
+        }
         if let Some(rx) = &self.unlocking
             && let Ok(res) = rx.try_recv()
         {
@@ -97,11 +107,9 @@ impl App {
             match res {
                 Ok(s) => self.after_unlock(s),
                 Err(e) => {
+                    self.remember_device = false;
+                    self.focus_unlock = true;
                     self.lock_error = Some(e);
-                    // a wrong password with a remembered key may be the wrong key (an older backup): let it be typed
-                    if self.device_sk.is_some() {
-                        self.use_other_sk = true;
-                    }
                 }
             }
         }

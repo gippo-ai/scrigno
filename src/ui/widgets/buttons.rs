@@ -6,7 +6,7 @@ use crate::ui::paint::{self, CTA};
 use crate::ui::theme::{ATTENTION, CYAN, DANGER_FILL, accent_text, danger, good, ink, muted, pal, semibold, warn};
 use eframe::egui::{self, Color32, CursorIcon, FontId, Response, Sense, Stroke, StrokeKind, Vec2};
 
-const RADIUS: f32 = 11.0;
+const RADIUS: f32 = 9.0;
 const ICON: f32 = 16.0;
 const GAP: f32 = 8.0;
 
@@ -64,7 +64,13 @@ fn draw(ui: &mut egui::Ui, kind: Kind, icon: Option<Icon>, label: &str, full: bo
             p.rect_filled(rect, RADIUS, DANGER_FILL);
         }
         (Kind::Tonal, true) => {
-            let fill = if hovered { pal().raised_hover } else { pal().raised };
+            let fill = if down {
+                pal().accent_soft
+            } else if hovered {
+                pal().raised_hover
+            } else {
+                pal().panel
+            };
             p.rect(
                 rect,
                 RADIUS,
@@ -87,7 +93,7 @@ fn draw(ui: &mut egui::Ui, kind: Kind, icon: Option<Icon>, label: &str, full: bo
         if down {
             p.rect_filled(rect, RADIUS, Color32::from_black_alpha(46));
         } else if hovered {
-            p.rect_filled(rect, RADIUS, Color32::from_white_alpha(30));
+            p.rect_filled(rect, RADIUS, Color32::from_white_alpha(12));
         }
     }
     if resp.has_focus() {
@@ -167,7 +173,9 @@ fn icon_button_full(ui: &mut egui::Ui, icon: Icon, tip: &str, tint: Option<Color
     if ui.is_rect_visible(rect) {
         let p = ui.painter();
         let hovered = resp.hovered() && ui.is_enabled();
-        if hovered {
+        if resp.is_pointer_button_down_on() {
+            p.rect_filled(rect, RADIUS, pal().accent_soft);
+        } else if hovered {
             p.rect_filled(rect, RADIUS, pal().raised_hover);
         }
         if resp.has_focus() {
@@ -201,7 +209,7 @@ pub(in crate::ui) fn segmented<T: Copy + PartialEq>(
     options: &[(T, Icon, &str)],
 ) -> bool {
     let mut changed = false;
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
         for (v, icon, label) in options {
             let selected = *value == *v;

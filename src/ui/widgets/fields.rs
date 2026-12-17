@@ -17,24 +17,58 @@ pub(in crate::ui) fn search_field(ui: &mut egui::Ui, text: &mut String, hint: &s
             .layout(Layout::left_to_right(Align::Center)),
     );
     Icon::Search.show(&mut inner, 18.0, muted());
-    let resp = inner.add(
-        TextEdit::singleline(text)
-            .frame(egui::Frame::NONE)
-            .hint_text(hint)
-            .margin(Margin::symmetric(4, 0))
-            .align(egui::Align2::LEFT_CENTER)
-            .min_size(Vec2::new(0.0, 46.0))
-            .desired_width(f32::INFINITY),
-    );
+    let keys = super::shortcut("⌘F");
+    let show_keys = text.is_empty() && width >= 265.0;
+    let width = inner.available_width() - if show_keys { 64.0 } else { 42.0 };
+    let mut resp = inner
+        .add(
+            TextEdit::singleline(text)
+                .frame(egui::Frame::NONE)
+                .hint_text(hint)
+                .margin(Margin::symmetric(4, 0))
+                .align(egui::Align2::LEFT_CENTER)
+                .min_size(Vec2::new(0.0, 46.0))
+                .desired_width(width),
+        )
+        .accessible_name(hint);
+    // egui removes focus on Escape before rendering the input.
+    if (resp.has_focus() || inner.memory(|m| m.had_focus_last_frame(resp.id)))
+        && inner.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+    {
+        if text.is_empty() {
+            resp.surrender_focus();
+        } else {
+            zeroize::Zeroize::zeroize(text);
+            resp.mark_changed();
+            resp.request_focus();
+        }
+    }
+    if show_keys && text.is_empty() {
+        let p = ui.painter();
+        let g = p.layout_no_wrap(keys, FontId::new(12.0, crate::ui::theme::medium()), muted());
+        let key = egui::Rect::from_center_size(
+            rect.right_center() - Vec2::new(20.0 + g.size().x / 2.0, 0.0),
+            Vec2::new(g.size().x + 14.0, 24.0),
+        );
+        p.rect(key, 5.0, pal().raised, Stroke::new(1.0, pal().line), StrokeKind::Inside);
+        p.galley(key.center() - g.size() / 2.0, g, muted());
+    } else if !text.is_empty() {
+        inner.spacing_mut().interact_size.y = 28.0;
+        if super::icon_button(&mut inner, Icon::Close, t!("Clear search", "Cancella ricerca")).clicked() {
+            zeroize::Zeroize::zeroize(text);
+            resp.mark_changed();
+            resp.request_focus();
+        }
+    }
     let focused = resp.has_focus();
     let stroke = if focused {
-        Stroke::new(2.0, pal().accent)
+        Stroke::new(2.0, super::focus_color())
     } else {
         Stroke::new(1.0, pal().line_strong)
     };
     ui.painter().set(
         bg,
-        egui::epaint::RectShape::new(rect, 14.0, pal().panel, stroke, StrokeKind::Inside),
+        egui::epaint::RectShape::new(rect, 11.0, pal().panel, stroke, StrokeKind::Inside),
     );
     resp
 }
@@ -111,4 +145,38 @@ pub(in crate::ui) fn combo_box(id: impl std::hash::Hash + std::fmt::Debug) -> eg
     egui::ComboBox::from_id_salt(id).icon(|ui, rect, visuals, _open| {
         crate::ui::icons::Icon::ChevronDown.paint(ui.painter(), rect.center(), 16.0, visuals.fg_stroke.color);
     })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn escape_clears_search_then_leaves_the_empty_field() {
+        use eframe::egui;
+        let ctx = egui::Context::default();
+        crate::ui::theme::setup_style(&ctx);
+        let mut query = String::from("sample");
+        let mut id = None;
+        for step in 0..3 {
+            let mut input = egui::RawInput::default();
+            if step > 0 {
+                input.events.push(egui::Event::Key {
+                    key: egui::Key::Escape,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                });
+            }
+            let mut output = ctx.run_ui(input, |ui| {
+                let r = super::search_field(ui, &mut query, "Search", 300.0);
+                if step == 0 {
+                    r.request_focus();
+                }
+                id = Some(r.id);
+            });
+            output.textures_delta.clear();
+            assert_eq!(ctx.memory(|m| m.focused()), if step == 2 { None } else { id });
+            assert_eq!(query.is_empty(), step != 0);
+        }
+    }
 }

@@ -2,7 +2,7 @@
 
 use crate::ui::App;
 use crate::ui::state::{RestoreUi, Screen};
-use crate::ui::theme::{danger, good, ink, muted};
+use crate::ui::theme::{danger, ink, muted};
 use crate::ui::widgets::{primary_button, tonal_button};
 use crate::vault::backup;
 use crate::vault::{data_dir, stored_account_name, vault_exists};
@@ -55,10 +55,14 @@ impl App {
                     let found = tf!(
                         "Account: {} · format {}",
                         "Account: {} · formato {}",
-                        h.account_name,
+                        crate::textsafe::short(&h.account_name,64),
                         h.format
                     );
-                    ui.label(RichText::new(found).color(good()));
+                    ui.label(RichText::new(found).color(ink()));
+                    ui.label(RichText::new(t!(
+                        "Format recognized. Authenticity is checked at unlock.",
+                        "Formato riconosciuto. L’autenticità sarà verificata allo sblocco."
+                    )).size(12.0).color(muted()));
                     if replaces {
                         ui.label(
                             RichText::new(t!(
@@ -97,17 +101,20 @@ impl App {
                 Err(e) => state.error = Some(e),
             }
         }
-        if restore {
-            match backup::restore(&data_dir(), &path) {
+        if restore && let Some(preview) = state.found.take() {
+            match backup::restore_checked(&data_dir(), &path, &preview) {
                 Ok(done) => {
                     self.account_hint = stored_account_name().unwrap_or_default();
                     self.screen = Screen::Lock;
+                    self.focus_unlock = true;
+                    self.use_other_sk = false;
+                    self.remember_device = false;
                     self.lock_error = None;
                     self.refresh_device_key();
                     self.toast(tf!(
                         "Vault of {} restored: unlock it with the master password and the Secret Key",
                         "Archivio di {} ripristinato: sbloccalo con la password principale e la Secret Key",
-                        done.header.account_name
+                        crate::textsafe::short(&done.header.account_name, 64)
                     ));
                     return;
                 }

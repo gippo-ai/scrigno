@@ -55,8 +55,8 @@ impl App {
                 if !globally_on {
                     ui.label(
                         RichText::new(t!(
-                            "The command line is off: turn it on in Settings → Command line.",
-                            "La riga di comando è disattivata: attivala in Impostazioni → Riga di comando."
+                            "The command line is off: turn it on in Settings → SSH / CLI.",
+                            "La riga di comando è disattivata: attivala in Impostazioni → SSH / CLI."
                         ))
                             .size(12.0)
                             .color(warn()),

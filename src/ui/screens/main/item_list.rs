@@ -13,8 +13,9 @@ const ROW: f32 = 70.0;
 
 impl App {
     pub(super) fn item_list(&mut self, ui: &mut egui::Ui) {
-        let items = self.visible_items();
         let flagged = self.flagged_ids();
+        let Some(s) = &self.session else { return };
+        let items = Self::visible_items(&s.data.items, &self.nav, &self.search, self.sort);
         let title = match &self.nav {
             Nav::All => t!("All items", "Tutti gli elementi").to_string(),
             Nav::Favorites => t!("Favorites", "Preferiti").into(),
@@ -51,6 +52,15 @@ impl App {
         } else {
             self.selected.clone()
         };
+        // Reveal a selection made from another screen just once. Ordinary scrolling
+        // must never snap the user back to an older selection.
+        let selection = selected_id.as_ref().map(|id| ui.scope_id().with(id));
+        let key = ui.scope_id().with("last-list-selection");
+        let reveal = ui.data_mut(|d| {
+            let previous = d.get_temp::<Option<egui::Id>>(key).flatten();
+            d.insert_temp(key, selection);
+            selection != previous
+        });
         let searching = !self.search.trim().is_empty();
         let query = self.search.trim().to_string();
         let trash = self.nav == Nav::Trash;
@@ -88,9 +98,36 @@ impl App {
             }))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.add_space(8.0);
-                    ui.label(RichText::new(&title).size(18.0).family(semibold()).color(ink()));
-                    ui.label(RichText::new(items.len().to_string()).size(14.0).color(muted()));
+                    let narrow = ui.available_width() < 335.0;
+                    let width = (ui.available_width() - if narrow { 104.0 } else { 124.0 }).max(60.0);
+                    let count = items.len().to_string();
+                    let font = FontId::new(if narrow { 15.0 } else { 17.0 }, semibold());
+                    let count_width = ui
+                        .painter()
+                        .layout_no_wrap(count.clone(), FontId::proportional(13.0), muted())
+                        .size()
+                        .x;
+                    let (rect, label) = ui.allocate_exact_size(Vec2::new(width, 36.0), Sense::hover());
+                    let heading = format!("{title} ({count})");
+                    label.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Heading, true, &heading));
+                    label.on_hover_text(heading);
+                    let start = rect.left_center() + Vec2::new(4.0, 0.0);
+                    let used = text_clipped(
+                        ui.painter(),
+                        start,
+                        Align2::LEFT_CENTER,
+                        &title,
+                        font,
+                        ink(),
+                        width - count_width - 15.0,
+                    );
+                    ui.painter().text(
+                        start + Vec2::new(used + 7.0, 0.0),
+                        Align2::LEFT_CENTER,
+                        count,
+                        FontId::proportional(13.0),
+                        muted(),
+                    );
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         combo_box("sort")
                             .selected_text(match *sort {
@@ -98,7 +135,7 @@ impl App {
                                 Sort::Updated => t!("Modified", "Modificati"),
                                 Sort::Created => t!("Created", "Creati"),
                             })
-                            .width(104.0)
+                            .width(if narrow { 92.0 } else { 104.0 })
                             .show_ui(ui, |ui| {
                                 ui.selectable_value(sort, Sort::Title, t!("Title", "Titolo"));
                                 ui.selectable_value(sort, Sort::Updated, t!("Modified", "Modificati"));
@@ -174,8 +211,11 @@ impl App {
                             resp.widget_info(|| {
                                 egui::WidgetInfo::selected(egui::Role::Button, true, selected, &item.title)
                             });
-                            if selected && moved {
+                            if (selected && (moved || reveal)) || resp.gained_focus() {
                                 resp.scroll_to_me(None);
+                            }
+                            if !ui.is_rect_visible(rect) {
+                                continue;
                             }
                             let p = ui.painter();
                             if selected {
@@ -187,7 +227,7 @@ impl App {
                                 p.rect_stroke(
                                     rect,
                                     14.0,
-                                    egui::Stroke::new(2.0, focus_color()),
+                                    egui::Stroke::new(2.0, if selected { Color32::WHITE } else { focus_color() }),
                                     egui::StrokeKind::Inside,
                                 );
                             }

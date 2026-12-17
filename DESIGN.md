@@ -23,19 +23,19 @@ as literals. Tests in that file hold every text colour to its contrast (4.5:1 fo
 
 | Role | Light | Dark |
 | --- | --- | --- |
-| Backdrop (top → bottom) | `#F7F9FF` → `#E6EDFB`, with violet and electric glows | `#0B1538` → `#060C24` |
-| Sidebar | `#081437` | `#04091C` |
-| Panel (list, detail, pages, windows) | `#FFFFFF` | `#0F1B44` |
-| Raised (fields, chips, secondary buttons) | `#F3F6FD` | `#16255A` |
-| Text | `#0B1F5B` | `#EAF0FF` |
-| Muted text | `#556585` | `#A4B2D6` |
-| Accent (fill) / accent text | `#0066FF` / `#0057D9` | `#0066FF` / `#6BA6FF` |
+| Backdrop (top → bottom) | `#F8FAFD` → `#F0F4FA`, with two faint violet and electric glows | `#111926` → `#0D1421` |
+| Sidebar | `#0D1931` | `#080F1C` |
+| Panel (list, detail, pages, windows) | `#FFFFFF` | `#182334` |
+| Raised (fields, chips, secondary buttons) | `#F4F7FB` | `#202F44` |
+| Text | `#132341` | `#EDF3FC` |
+| Muted text | `#526581` | `#A9BBD4` |
+| Accent (fill) / accent text | `#225ADD` / `#1B52CD` | `#2861DC` / `#8BB8FF` |
 | Good / warning / danger (text) | `#067852` / `#9A5204` / `#C22535` | `#34D399` / `#FBBF24` / `#FF6B77` |
 
-The selected-row blue is `#0057D9`. Brand colours that do not change with the theme: cyan `#00E5FF` (focus on navy, highlights), electric `#0066FF`,
-violet `#7A3DFF`, navy `#0B1F5B`. Gradients (`src/ui/paint.rs`): `BRAND` cyan → electric → violet, `CTA` electric →
-violet (the main button), `HERO` navy → electric → violet (the two big tiles and the lock screen panel). The icons
-carry their own gradient (see Components).
+The selected-row blue is `#1E4FC3`. Brand colours that do not change with the theme: cyan `#00E5FF` (focus on navy, highlights), electric `#0066FF`,
+violet `#7A3DFF`, navy `#0B1F5B`. Gradients (`src/ui/paint.rs`): `BRAND` cyan → electric → violet, `CTA` a blue
+gradient (`#1758D9` → `#374BD0`, the main button), `HERO` navy → blue (the two big tiles and the lock screen panel). The
+icons carry their own gradient (see Components).
 
 Saturated colour is for decoration and the main action, never for small body text. Each item category has one colour
 (`category_color`), used as the tint of its tile; logins and passwords show a letter tile whose colour is derived from
@@ -63,17 +63,17 @@ Inter, four weights, embedded (`assets/fonts/`). egui has no weights, so each is
 
 | Element | Radius |
 | --- | --- |
-| Controls (fields, buttons) | 10–11 |
-| Cards, quick-access chips | 16 |
-| Floating panels, hero tiles, glass cards | 20 |
+| Controls (fields, buttons) | 9–11 |
+| Cards, quick-access chips | 14 |
+| Floating panels, hero tiles, glass cards | 17 |
 | Windows | 18 |
 
 The two hero tiles (the item count on Home, the score on Security) are one widget, `paint_hero_tile`. "Something needs a
 look" is one amber (`ATTENTION`) wherever it appears: the sidebar's icon, count and rail dot, and the dot on the top
 bar's shield.
 
-Shadows carry an offset and blur: a card `0 6 24`, a panel or glass card `0 14 40`, the hero tile a blue-tinted
-`0 18 36`, a window `0 22 60`. A card never sits inside a card: groups of rows inside a panel are a tinted
+Shadows carry an offset and blur and stay faint: a card `0 6 24` at half strength, a panel or glass card `0 6 24`, the
+hero tile a blue-tinted `0 6 22`, a window `0 22 60`. A card never sits inside a card: groups of rows inside a panel are a tinted
 `group_frame`, with hairline dividers between rows and none under the last.
 
 ## Components
@@ -81,14 +81,14 @@ Shadows carry an offset and blur: a card `0 6 24`, a panel or glass card `0 14 4
 All in `src/ui/widgets/`, each drawing its own rest, hover, pressed, focus (cyan on navy, accent elsewhere), disabled
 and accessible-name states.
 
-- **Buttons**: primary (brand gradient, one per view), tonal (raised, hairline), danger (red), icon-only (needs a
+- **Buttons**: primary (the blue `CTA` gradient, one per view), tonal (raised, hairline), danger (red), icon-only (needs a
   tooltip), text action (accent, underline on hover), segmented choice. Height 36.
 - **Drop-down**: egui's combo box with a stroked chevron like the other icons, not egui's solid triangle.
 - **Checkbox**: a 20 px box whose edge holds 3:1 against the panel before it is ticked, brand blue with a white check
   when it is, in a row at least 32 px high. Egui's own checkbox is not used.
 - **Pop-up windows**: centred in the window, with a dim scrim painted behind them so the page does not read as one
   tangle of text with the dialog. The scrim only paints; the page stays usable.
-- **Search field**: a 46 high rounded pill with the search icon, focus shown as a 2 px accent edge.
+- **Search field**: a 46 high field (radius 11) with the search icon, focus shown as a 2 px accent edge.
 - **Pill**: a small rounded label for a state; the words carry the meaning.
 - **Score ring**: an arc over a track, brand colours when healthy, amber or red when not, with the score inside.
 - **Icons**: Phosphor Duotone (MIT), SVGs in `assets/icons/src`, embedded and rasterised for the exact device pixels
@@ -105,19 +105,22 @@ and accessible-name states.
 
 ## Layout
 
-- Sidebar 248, always navy: the lockup; places (Home, all items, favourites, Security with the number of items to
+- Sidebar 240, always navy: the lockup; places (Home, all items, favourites, Security with the number of items to
   check); the item categories; a foldable "Vaults" section whose rows are the vaults, each with the colour its owner
   chose and a "+" to add one; a foldable "Tags" section; the SSH agent. The main action, "New item", is pinned at
   the foot. Under 1000
   points of window width the sidebar is a 76 wide rail of icons: names and counts move into tooltips, a vault's dot
   becomes its initial, the security row shows a dot, and the main action is an icon.
-- Main area on the backdrop: a top bar with the search box above the list column, and on the right the generator, the
-  security status (a shield, with a dot when something needs a look), the lock button and the account button, which
+- Main area on the backdrop: a top bar with the search box above the list column, and on the right the auto-lock pill (the
+  current delay, a way into its settings), the generator, the security status (a shield, with a dot when something
+  needs a look), the lock button and the account button, which
   opens a menu (settings, archived, recently deleted, lock). Below it either the item list (400) beside the detail
   panel, or one page (Home, Security, SSH agent, Settings) at most 1040 wide.
-- Home: a greeting, then two tiles (the blue item count that opens the list, and the security card with the ring, the
-  first two problems and a way to the overview), the items changed last with a one-click copy, and a grid of the
-  categories.
+- Home: a greeting with a button that says how the Secret Key is kept (system keychain, a legacy file, or entered by
+  hand) and opens the protection settings, then two tiles (the blue item count that opens the list, and the security
+  card with the ring, the main problems and a way to review them), a list with two tabs, the items changed last and the
+  favourites (a row opens the item; a star toggles the favourite and a copy button copies what suits the kind: the password, the card number, the
+  credential or the public key; each is its own target), and a grid of the categories.
 - Security: the score on the blue tile with its ring, three figures on glass tiles (breach check, weak passwords,
   two-step coverage), the problems as a list that opens in place, and the offline breach check in a glass card.
 - List rows sit on the backdrop with no card. The selected row is filled with the brand blue (`SELECTED`, white text);
