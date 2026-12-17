@@ -24,7 +24,8 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
   CycloneDX SBOMs, as the release `notices` job writes them; needs `cargo install --locked cargo-about --features cli`
   and `cargo install --locked cargo-cyclonedx`. A licence added to `deny.toml` must be added to `about.toml` too
 - `bash scripts/repro-build.sh [target]` - release build with normalised paths, the same one the release job runs;
-  Linux output is identical from any checkout path (CI checks it in `security.yml`), macOS only from the same path.
+  Linux output is identical from any checkout path (CI checks it in `security.yml`), macOS only from the same path
+  on an Intel Mac (the release builds both Mac targets on `macos-15-intel`).
 - `python3 scripts/check-docs.py` and `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --document-private-items --locked` -
   docs checks: links, paths, the CONTRIBUTING layout, `//!` headers, rustdoc warnings. They run as the `docs-check` pre-commit
   hook (commit), `cargo-doc` (push) and the `docs` CI job, which `CI OK` requires
