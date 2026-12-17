@@ -9,7 +9,7 @@
 
 use super::protocol::Reader;
 use signature::Verifier;
-use ssh_encoding::{Decode, Encode};
+use ssh_encoding::Encode;
 use ssh_key::{HashAlg, PublicKey, Signature};
 use std::path::Path;
 
@@ -135,7 +135,7 @@ pub(super) fn parse_session_bind(r: &mut Reader) -> Option<Binding> {
         return None;
     }
     let key = PublicKey::from_bytes(&host_key).ok()?;
-    let sig = Signature::decode(&mut signature.as_slice()).ok()?;
+    let sig = Signature::try_from(signature.as_slice()).ok()?;
     key.key_data().verify(&session_id, &sig).ok()?;
     Some(Binding {
         fingerprint: key.fingerprint(HashAlg::Sha256).to_string(),
@@ -199,7 +199,11 @@ pub(in crate::ssh::agent) mod tests {
     use ssh_key::{Algorithm, PrivateKey};
 
     pub(in crate::ssh::agent) fn key() -> (PrivateKey, Vec<u8>) {
-        let k = PrivateKey::random(&mut rand::rngs::OsRng, Algorithm::Ed25519).unwrap();
+        let k = PrivateKey::random(
+            &mut ssh_key::rand_core::UnwrapErr(getrandom::SysRng),
+            Algorithm::Ed25519,
+        )
+        .unwrap();
         let mut blob = Vec::new();
         k.public_key().key_data().encode(&mut blob).unwrap();
         (k, blob)

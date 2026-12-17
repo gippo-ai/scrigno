@@ -1,10 +1,13 @@
 //! SSH key creation, import, export and signing.
 
 use crate::vault::{KeyGenType, SshData};
-use rand::rngs::OsRng;
+use getrandom::SysRng;
+use rsa::rand_core::UnwrapErr;
+use rsa::sha2;
 use ssh_encoding::Encode;
 use ssh_key::private::{KeypairData, RsaKeypair};
 use ssh_key::{Algorithm, HashAlg, LineEnding, PrivateKey};
+use ssh_sha1 as sha1;
 
 /// RSA sizes offered and accepted (strings "RSA <2048-bit" / "RSA >4096-bit" mark the rest unsupported).
 pub const RSA_SIZES: [u32; 3] = [2048, 3072, 4096];
@@ -22,9 +25,7 @@ pub fn type_label(k: &PrivateKey) -> String {
 /// The exact size of the modulus in bits (a standard 2048-bit key has its top bit set, so it reads 2048). Never
 /// rounded: the minimum-size checks rely on it, and a 2040-bit key is not a 2048-bit one.
 fn rsa_bits(r: &RsaKeypair) -> usize {
-    let Some(bytes) = r.public.n.as_positive_bytes() else {
-        return 0;
-    };
+    let bytes = r.public().n().as_bytes();
     let Some(first) = bytes.first() else { return 0 };
     bytes.len() * 8 - first.leading_zeros() as usize
 }
@@ -44,10 +45,12 @@ pub fn ssh_data(k: &PrivateKey) -> Result<SshData, String> {
 
 pub fn generate(kind: KeyGenType, rsa_bits: u32, comment: &str) -> Result<SshData, String> {
     let mut key = match kind {
-        KeyGenType::Ed25519 => PrivateKey::random(&mut OsRng, Algorithm::Ed25519).map_err(|e| e.to_string())?,
+        KeyGenType::Ed25519 => {
+            PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).map_err(|e| e.to_string())?
+        }
         KeyGenType::Rsa => {
             let bits = rsa_bits.clamp(RSA_MIN as u32, RSA_MAX as u32) as usize;
-            let kp = RsaKeypair::random(&mut OsRng, bits).map_err(|e| e.to_string())?;
+            let kp = RsaKeypair::random(&mut UnwrapErr(SysRng), bits).map_err(|e| e.to_string())?;
             PrivateKey::from(kp)
         }
     };
@@ -77,8 +80,8 @@ pub fn import(text: &str, passphrase: &str, comment: &str) -> Result<SshData, St
     } else if text.contains("BEGIN RSA PRIVATE KEY") || text.contains("BEGIN PRIVATE KEY") {
         use rsa::pkcs1::DecodeRsaPrivateKey;
         use rsa::pkcs8::DecodePrivateKey;
-        let r = rsa::RsaPrivateKey::from_pkcs1_pem(text)
-            .or_else(|_| rsa::RsaPrivateKey::from_pkcs8_pem(text))
+        let r = rsa::PrivateKey::from_pkcs1_pem(text)
+            .or_else(|_| rsa::PrivateKey::from_pkcs8_pem(text))
             .map_err(|_| {
                 t!(
                     "Unsupported format: only RSA in PKCS#1/PKCS#8, or OpenSSH",
@@ -132,22 +135,9 @@ pub fn import(text: &str, passphrase: &str, comment: &str) -> Result<SshData, St
     ssh_data(&key)
 }
 
-/// Our own RSA conversion: ssh-key 0.6.7's TryFrom passes p twice instead of p and q.
-fn to_rsa(r: &RsaKeypair) -> Result<rsa::RsaPrivateKey, String> {
-    let big = |m: &ssh_key::Mpint| {
-        m.as_positive_bytes()
-            .map(rsa::BigUint::from_bytes_be)
-            .ok_or_else(|| t!("invalid RSA key", "chiave RSA non valida").to_string())
-    };
-    let mut k = rsa::RsaPrivateKey::from_components(
-        big(&r.public.n)?,
-        big(&r.public.e)?,
-        big(&r.private.d)?,
-        vec![big(&r.private.p)?, big(&r.private.q)?],
-    )
-    .map_err(|e| e.to_string())?;
-    k.precompute().map_err(|e| e.to_string())?;
-    Ok(k)
+/// ssh-key 0.7 validates both primes through rsa's component conversion.
+fn to_rsa(r: &RsaKeypair) -> Result<rsa::PrivateKey, String> {
+    rsa::PrivateKey::try_from(r).map_err(|e| e.to_string())
 }
 
 /// Export the private key, encrypted with a passphrase when one is given.
@@ -156,7 +146,7 @@ pub fn export_private(data: &SshData, passphrase: &str) -> Result<String, String
     if passphrase.is_empty() {
         return Ok(data.private_key.clone());
     }
-    let enc = k.encrypt(&mut OsRng, passphrase).map_err(|e| e.to_string())?;
+    let enc = k.encrypt(&mut SysRng, passphrase).map_err(|e| e.to_string())?;
     Ok(enc.to_openssh(LineEnding::LF).map_err(|e| e.to_string())?.to_string())
 }
 
@@ -195,18 +185,16 @@ pub const FLAG_RSA_SHA2_512: u32 = 4;
 /// Sign data for the agent; returns the encoded signature blob.
 #[cfg_attr(not(unix), allow(dead_code, reason = "used by the Unix-only SSH agent"))]
 pub fn sign(k: &PrivateKey, data: &[u8], flags: u32) -> Result<Vec<u8>, String> {
-    sign_with_rng(k, data, flags, &mut OsRng)
+    sign_with_rng(k, data, flags, &mut SysRng)
 }
 
-/// `sign` with the source of randomness given. RSA signatures are blinded with it: the private exponentiation then works on
-/// a random value instead of one the requester controls, so timing many signatures of chosen data (a program with a standing
-/// approval may ask for as many as it likes) reveals nothing about the key. The plain `Signer::try_sign` of the `rsa` crate
-/// passes no randomness and so does not blind.
+/// Pass OS randomness to RSA signing for blinding. The randomized signer reduces exposure
+/// to timing side channels. The test checks that each supported hash consumes randomness.
 pub(crate) fn sign_with_rng(
     k: &PrivateKey,
     data: &[u8],
     flags: u32,
-    rng: &mut impl rsa::rand_core::CryptoRngCore,
+    rng: &mut impl rsa::rand_core::TryCryptoRng,
 ) -> Result<Vec<u8>, String> {
     use signature::{RandomizedSigner, Signer};
     let sig: ssh_key::Signature = match k.key_data() {
@@ -258,40 +246,44 @@ mod tests {
     }
     #[test]
     fn an_rsa_key_reports_its_exact_size_so_a_short_one_fails_the_minimum() {
-        let short = rsa::RsaPrivateKey::new(&mut OsRng, 2040).unwrap();
-        let short = RsaKeypair::try_from(short).unwrap();
-        assert_eq!(rsa_bits(&short), 2040, "not rounded up to 2048");
+        // rsa 0.10 also rejects short keys on generation. Test our own import boundary on a
+        // synthetic short public modulus in an otherwise well-formed OpenSSH container.
+        let pair = RsaKeypair::random(&mut UnwrapErr(SysRng), 2048).unwrap();
+        let mut bytes = pair.public().n().as_bytes().to_vec();
+        bytes[0] = 0x7f;
+        let public =
+            ssh_key::public::RsaPublicKey::new(pair.public().e().clone(), ssh_key::Mpint::from_bytes(&bytes).unwrap())
+                .unwrap();
+        let short = RsaKeypair::new(public, pair.private().clone()).unwrap();
+        assert_eq!(rsa_bits(&short), 2047, "not rounded up to 2048");
         let pem = PrivateKey::from(short).to_openssh(LineEnding::LF).unwrap();
         assert!(import(&pem, "", "x").is_err(), "below the 2048-bit minimum");
-        let normal = RsaKeypair::try_from(rsa::RsaPrivateKey::new(&mut OsRng, 2048).unwrap()).unwrap();
+        let normal = RsaKeypair::try_from(rsa::PrivateKey::new(&mut SysRng, 2048).unwrap()).unwrap();
         assert_eq!(rsa_bits(&normal), 2048);
     }
 
     /// An RNG that counts the bytes asked of it, to see whether a signature drew any randomness at all.
     struct Counting {
-        inner: OsRng,
+        inner: SysRng,
         bytes: usize,
     }
 
-    impl rand::RngCore for Counting {
-        fn next_u32(&mut self) -> u32 {
+    impl rsa::rand_core::TryRng for Counting {
+        type Error = <SysRng as rsa::rand_core::TryRng>::Error;
+        fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
             self.bytes += 4;
-            self.inner.next_u32()
+            self.inner.try_next_u32()
         }
-        fn next_u64(&mut self) -> u64 {
+        fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
             self.bytes += 8;
-            self.inner.next_u64()
+            self.inner.try_next_u64()
         }
-        fn fill_bytes(&mut self, dest: &mut [u8]) {
-            self.bytes += dest.len();
-            self.inner.fill_bytes(dest)
-        }
-        fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), rand::Error> {
+        fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), Self::Error> {
             self.bytes += dest.len();
             self.inner.try_fill_bytes(dest)
         }
     }
-    impl rand::CryptoRng for Counting {}
+    impl rsa::rand_core::TryCryptoRng for Counting {}
 
     #[test]
     fn rsa_signatures_are_blinded_for_every_hash_and_still_verify() {
@@ -303,7 +295,10 @@ mod tests {
             (FLAG_RSA_SHA2_512, "rsa-sha2-512"),
             (0, "ssh-rsa"),
         ] {
-            let mut rng = Counting { inner: OsRng, bytes: 0 };
+            let mut rng = Counting {
+                inner: SysRng,
+                bytes: 0,
+            };
             let blob = sign_with_rng(&k, b"dati scelti da chi chiede", flags, &mut rng).unwrap();
             assert!(
                 rng.bytes > 0,
@@ -312,7 +307,7 @@ mod tests {
             assert_eq!(&blob[4..4 + name.len()], name.as_bytes());
         }
         // blinding changes how the signature is computed, not what it is: it verifies as before
-        let blob = sign_with_rng(&k, b"hello", FLAG_RSA_SHA2_256, &mut OsRng).unwrap();
+        let blob = sign_with_rng(&k, b"hello", FLAG_RSA_SHA2_256, &mut SysRng).unwrap();
         let sig = rsa::pkcs1v15::Signature::try_from(&blob[4 + 12 + 4..]).unwrap();
         let vk = rsa::pkcs1v15::VerifyingKey::<sha2::Sha256>::new(
             to_rsa(k.key_data().rsa().unwrap()).unwrap().to_public_key(),

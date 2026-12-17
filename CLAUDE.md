@@ -131,9 +131,8 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
   `#[cfg_attr(not(unix), allow(dead_code, reason = ...))]`. `libc` is a unix-only dependency. CI jobs run with
   `defaults.run.shell: bash` so steps look the same on Windows. Release archives come from `scripts/package.py`
   (stdlib only: tar.gz on Unix, zip on Windows, LF checksum lines; CRLF would break `shasum -c` on SHA256SUMS).
-- `deny.toml` ignores RUSTSEC-2023-0071 (rsa timing attack): no fixed release exists and `ssh-key 0.6` pins
-  `rsa ^0.9`. Remove the entry once a fix is available. It also ignores RUSTSEC-2026-0620 (curve25519-dalek AVX-512,
-  nightly builds only): building with nightly would make that entry false.
+- Keep the advisory ignore list empty. Check SSH dependency updates with `cargo deny check`, the RSA blinding
+  tests and OpenSSH interoperability tests.
 - Pre-commit: the cargo hooks use `language: system`, so `cargo` must be on PATH (GUI git clients often miss
   `~/.cargo/bin`). The commit type must be lower case (`Feat:` is accepted by conventional-pre-commit but never
   releases, so `commit-type-lowercase` rejects it). `detect-private-key` skips `ssh/keys.rs` and `ssh_editor.rs`

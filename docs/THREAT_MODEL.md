@@ -159,11 +159,6 @@ Stated plainly, so you can weigh them:
   (`0600`) into the Downloads folder: move them out at once. Making new shares does not cancel old ones; rotate the
   Secret Key to do that, which cannot reach copies of the vault file or Emergency Kit made before the rotation.
   Shares recover the Secret Key only: a forgotten master password remains unrecoverable by design.
-- **RUSTSEC-2023-0071** (timing side channel in the `rsa` crate): affects only RSA SSH keys, signed in-process.
-  No patched release exists yet; the exception is recorded in `deny.toml`.
-- **RUSTSEC-2026-0620** (wrong results from the AVX-512 backend of `curve25519-dalek`, used for Ed25519 keys): the 4.1
-  series is only affected when built with a nightly compiler. Every build, releases included, uses the stable toolchain
-  pinned in `rust-toolchain.toml`, so that backend is never compiled in; the exception is recorded in `deny.toml`.
 - **Files are owner-only on Unix, not on Windows.** `0600` is a Unix mode; on Windows the files (vault, backups, exports,
   shares, Emergency Kit) get the permissions of the folder they are in, normally your profile. The Emergency Kit is saved
   in plain text into Downloads when you ask, like the shares: move it somewhere safe and delete it there.
