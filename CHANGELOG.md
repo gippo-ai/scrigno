@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.6.0](https://github.com/gippo-ai/scrigno/compare/v0.5.0...v0.6.0) (2026-12-17)
+
+### Features
+
+* update Scrigno from the app, from signed GitHub releases ([bdf104b](https://github.com/gippo-ai/scrigno/commit/bdf104b30b8f026d799ed4a52c4119084b3cbb91))
+
+### Bug Fixes
+
+* **update:** replace the program on Windows by renaming, keep test fixtures byte-exact ([7d1882f](https://github.com/gippo-ai/scrigno/commit/7d1882fe7d884aeb0d445fdc7edfe543de629480))
+
 ## [0.5.0](https://github.com/gippo-ai/scrigno/compare/v0.4.0...v0.5.0) (2026-12-17)
 
 ### Features
