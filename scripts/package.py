@@ -4,7 +4,9 @@
 Standard library only, so it behaves the same on every CI runner. The checksum line has LF endings and the
 `<hash>  <file>` layout that `shasum -a 256 -c` expects.
 
-usage: package.py <target-triple> <version> <release-dir> <out-dir>
+usage: package.py <target-triple> <version> <release-dir> <out-dir> <third-party-notices>
+
+The notices file comes from scripts/third-party.sh (licences of every crate in the binary).
 """
 
 import hashlib
@@ -22,11 +24,11 @@ def _root_owned(info: tarfile.TarInfo) -> tarfile.TarInfo:
 
 
 def main() -> int:
-    if len(sys.argv) != 5:
+    if len(sys.argv) != 6:
         print(__doc__, file=sys.stderr)
         return 2
     target, version = sys.argv[1], sys.argv[2]
-    release_dir, out_dir = Path(sys.argv[3]), Path(sys.argv[4])
+    release_dir, out_dir, notices = Path(sys.argv[3]), Path(sys.argv[4]), Path(sys.argv[5])
 
     windows = "windows" in target
     exe = "scrigno.exe" if windows else "scrigno"
@@ -39,6 +41,8 @@ def main() -> int:
         # the binary embeds these: their licences require the notice to travel with every copy
         f"{name}/licenses/Inter-OFL.txt": Path("assets/fonts/Inter-OFL.txt"),
         f"{name}/licenses/Phosphor-MIT.txt": Path("assets/icons/Phosphor-MIT.txt"),
+        # and the crates compiled into it: most of their licences (MIT, Apache, BSD) ask the same
+        f"{name}/licenses/THIRD-PARTY-LICENSES.txt": notices,
     }
 
     missing = [str(src) for src in files.values() if not src.is_file()]

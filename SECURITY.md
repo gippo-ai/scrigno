@@ -31,7 +31,7 @@ gaps listed in the threat model.
 
 ## Verify a download
 
-Releases ship a `SHA256SUMS` file. Check an archive with `grep <archive> SHA256SUMS | shasum -a 256 -c`. When the
+Releases ship a `SHA256SUMS` file (it covers the archives and the CycloneDX SBOMs). Check an archive with `grep <archive> SHA256SUMS | shasum -a 256 -c`. When the
 repository is public, releases also carry build provenance attestations
 (`gh attestation verify <archive> --repo gippo-ai/scrigno`).
 

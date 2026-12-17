@@ -41,7 +41,7 @@ allow = [
     "Ubuntu-font-1.0",
 ]
 confidence-threshold = 0.9
-# Scrigno itself has no license yet (see README); skip the check for unpublished workspace crates.
+# Scrigno itself is GPL-3.0-or-later (LICENSE), outside this permissive list: check only the dependencies.
 private = { ignore = true }
 
 [bans]

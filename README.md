@@ -81,7 +81,9 @@ The name is Italian for *casket*. The interface is in English, and in Italian to
 ### Download a release
 
 Each [release](https://github.com/gippo-ai/scrigno/releases/latest) has an archive per platform with the `scrigno`
-binary, this README and the licences:
+binary, this README and the licences (Scrigno's, the bundled font and icons', and every Rust crate compiled in, in
+`licenses/THIRD-PARTY-LICENSES.txt`). Next to each archive is a CycloneDX SBOM, `scrigno-v<version>-<target>.cdx.json`,
+listing the crates that binary is built from:
 
 | Platform              | Archive                                          |
 | --------------------- | ------------------------------------------------ |

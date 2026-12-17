@@ -20,6 +20,9 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
   `x86_64-unknown-linux-gnu` after touching `#[cfg]` code.
 - `scripts/make-macos-app.sh [--install]` - builds `target/Scrigno.app` (release binary, brand icon, ad-hoc signature) and with
   `--install` copies it to `/Applications` (or `~/Applications`); macOS only
+- `bash scripts/third-party.sh <version> <out-dir> <target>...` - licence notices (cargo-about, `about.toml` + `about.hbs`) and
+  CycloneDX SBOMs, as the release `notices` job writes them; needs `cargo install --locked cargo-about --features cli`
+  and `cargo install --locked cargo-cyclonedx`. A licence added to `deny.toml` must be added to `about.toml` too
 - `bash scripts/repro-build.sh [target]` - release build with normalised paths, the same one the release job runs;
   Linux output is identical from any checkout path (CI checks it in `security.yml`), macOS only from the same path.
 - `python3 scripts/check-docs.py` and `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --document-private-items --locked` -
