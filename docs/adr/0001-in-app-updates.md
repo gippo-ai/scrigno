@@ -27,7 +27,7 @@ release, or the update logic itself, and it is the first network code in an app 
   Releases stay automatic: no person has to be at a keyboard to publish one.
 - **HTTPS is done by the system's `curl`**, called by absolute path with `--disable` (no configuration file),
   `--proto =https` on every redirect, TLS 1.2 or later, timeouts and a size limit on every answer.
-- **Replacing the program** is a write beside it and one rename (Windows: `self-replace`); inside `Scrigno.app` the
+- **Replacing the program** is a write beside it and one rename (on Windows the running `.exe` is first renamed aside, since it cannot be overwritten); inside `Scrigno.app` the
   bundle's version strings are updated and the bundle is signed again ad hoc, as `scripts/make-macos-app.sh` does.
 
 ## Consequences

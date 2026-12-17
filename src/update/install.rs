@@ -1,7 +1,8 @@
 //! Putting a verified program in place of the running one, and starting it.
 //!
 //! The new program is written beside the old one and moved over it in one rename, so a failure halfway leaves the old
-//! program whole. On Windows a running `.exe` cannot be overwritten, so `self-replace` moves it aside first. Inside a
+//! program whole. On Windows a running `.exe` cannot be overwritten or deleted, only renamed: it is moved aside first
+//! and put back if the new one cannot take its place. Inside a
 //! macOS app bundle (`Scrigno.app`, as `scripts/make-macos-app.sh` builds it) the bundle's version is updated and the
 //! bundle signed again (ad hoc, as the script does), or macOS would see a bundle whose seal no longer matches.
 
@@ -58,6 +59,9 @@ fn bundle_of(exe: &Path) -> Option<PathBuf> {
 
 /// Writes `program` beside `target` and moves it over `target`.
 fn replace(target: &Path, program: &[u8]) -> std::io::Result<()> {
+    if !std::fs::metadata(target)?.is_file() {
+        return Err(std::io::Error::other("the program is not a file"));
+    }
     let dir = target
         .parent()
         .ok_or_else(|| std::io::Error::other("the program has no folder"))?;
@@ -83,10 +87,29 @@ fn swap(new: &Path, target: &Path) -> std::io::Result<()> {
     std::fs::rename(new, target)
 }
 
+/// The name the old program is moved to on Windows; it cannot be deleted while it runs, so the next update removes it.
 #[cfg(windows)]
-fn swap(new: &Path, _target: &Path) -> std::io::Result<()> {
-    // `target` is the running program, the only file `self_replace` replaces
-    self_replace::self_replace(new)
+const ASIDE: &str = ".scrigno-old-";
+
+#[cfg(windows)]
+fn swap(new: &Path, target: &Path) -> std::io::Result<()> {
+    let dir = target.parent().unwrap_or(Path::new("."));
+    // leftovers of earlier updates, whose programs have quit by now (a running one refuses, and stays)
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for e in entries.flatten() {
+            if e.file_name().to_string_lossy().starts_with(ASIDE) {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+    }
+    let aside = dir.join(format!("{ASIDE}{}.exe", std::process::id()));
+    std::fs::rename(target, &aside)?;
+    if let Err(e) = std::fs::rename(new, target) {
+        let _ = std::fs::rename(&aside, target);
+        return Err(e);
+    }
+    let _ = std::fs::remove_file(&aside);
+    Ok(())
 }
 
 /// Sets the bundle's version to `version` and signs the bundle again, as `scripts/make-macos-app.sh` does.

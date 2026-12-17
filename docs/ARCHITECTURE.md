@@ -115,7 +115,7 @@ directly.
 offers it only if it is newer and lists this target's archive, `SHA256SUMS` and `SHA256SUMS.minisig` at the expected
 addresses. On **Install**, the small files are fetched first, then the archive; `verify` checks the signature and its
 version comment, then the archive's hash; `archive` takes out the one program file; `install` writes it beside the
-running one and renames it over (on Windows `self-replace` moves the running `.exe` aside; in `Scrigno.app` the
+running one and renames it over (on Windows the running `.exe`, which cannot be overwritten, is renamed aside first; in `Scrigno.app` the
 bundle's version is updated and it is signed again). **Restart** starts the new program with `--after-update`, which
 waits up to 20 seconds for the old one to release the data directory lock (`vault::lock::acquire_waiting`). Why it is
 built this way: [ADR 0001](adr/0001-in-app-updates.md).
@@ -129,7 +129,7 @@ built this way: [ADR 0001](adr/0001-in-app-updates.md).
 | Process hardening (`hardening.rs`) | no core dumps; no debugger attach in release builds | no core dumps, no debugger attach | none |
 | Suspend detection (`idle.rs`) | yes | yes | not needed for idle time; no wake-from-sleep lock |
 | Secret Key store (`device_key.rs`) | Keychain | Secret Service | Credential Manager |
-| Updates (`update/`) | `.tar.gz`; inside `Scrigno.app` the bundle is signed again | `.tar.gz` | `.zip`; `self-replace` moves the running `.exe` aside |
+| Updates (`update/`) | `.tar.gz`; inside `Scrigno.app` the bundle is signed again | `.tar.gz` | `.zip`; the running `.exe` is renamed aside, and removed by the next update |
 
 Any file or crate that only one platform needs sits behind `#[cfg]`. After touching `#[cfg]` code, check the other
 targets as described in CLAUDE.md (Commands).

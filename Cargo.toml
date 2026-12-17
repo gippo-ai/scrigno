@@ -75,8 +75,6 @@ libc = "0.2"
 apple-native-keyring-store = { version = "1.0.2", features = ["keychain"] }
 
 [target."cfg(windows)".dependencies]
-# the updater swaps the running .exe for the new one (Windows cannot overwrite a running program in place)
-self-replace = "1.5"
 windows-native-keyring-store = "1.1.0"
 
 [target.'cfg(target_os = "linux")'.dependencies]
