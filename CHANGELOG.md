@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.5.0](https://github.com/gippo-ai/scrigno/compare/v0.4.0...v0.5.0) (2026-12-17)
+
+### Features
+
+* redesign the interface and stop writing the Secret Key in plaintext ([b685c92](https://github.com/gippo-ai/scrigno/commit/b685c921041e46570cc5d64055741ba03df03fc7))
+
+### Bug Fixes
+
+* **crypto:** bound untrusted KDF and nonce fields before using them ([08a9e16](https://github.com/gippo-ai/scrigno/commit/08a9e16ee1c13eb7379e125a371a7355d9388325))
+* **deps:** update the SSH signing stack and wipe AES-GCM state ([24e066a](https://github.com/gippo-ai/scrigno/commit/24e066a59b9914496b138cdec2bc8f4185a12180))
+* **release:** ship third-party licence notices and an SBOM ([f2ca481](https://github.com/gippo-ai/scrigno/commit/f2ca4814de5a31c08b9fef5a39537b37846a7b33))
+
 ## [0.4.0](https://github.com/gippo-ai/scrigno/compare/v0.3.0...v0.4.0) (2026-12-16)
 
 ### Features
