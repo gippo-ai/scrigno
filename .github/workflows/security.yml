@@ -53,6 +53,13 @@ jobs:
           languages: rust
           build-mode: none
           queries: security-extended
+          # Test code is full of throwaway passwords and keys on purpose; scanning it buried the real findings.
+          # Tests written inline (`#[cfg(test)] mod tests`) are still scanned: dismiss those as "used in tests".
+          config: |
+            paths-ignore:
+              - tests
+              - "**/tests"
+              - "**/tests.rs"
       - uses: github/codeql-action/analyze@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
         with:
           category: /language:rust
