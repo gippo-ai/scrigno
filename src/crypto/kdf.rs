@@ -82,6 +82,9 @@ impl KdfParams {
 
     /// Rejects an unknown algorithm, a malformed salt and costs outside the accepted bounds.
     pub fn validate(&self) -> Result<(), String> {
+        if self.salt.len() > 88 {
+            return Err(bad_salt().into());
+        }
         let salt = B64.decode(&self.salt).map_err(|_| bad_salt())?;
         if !(SALT_LEN..=64).contains(&salt.len()) {
             return Err(bad_salt().into());
@@ -94,11 +97,11 @@ impl KdfParams {
             }
             KDF_PBKDF2 => PBKDF2_ROUNDS_RANGE.contains(&self.iterations),
             _ => {
-                return Err(tf!(
-                    "Unsupported key derivation algorithm: {}",
-                    "Algoritmo di derivazione non supportato: {}",
-                    self.alg
-                ));
+                return Err(t!(
+                    "Unsupported key derivation algorithm",
+                    "Algoritmo di derivazione non supportato"
+                )
+                .into());
             }
         };
         if ok {
@@ -169,8 +172,17 @@ fn argon2id_key(
     let params = Params::new(kdf.memory_kib, kdf.iterations, kdf.lanes, Some(32))
         .map_err(|e| tf!("KDF parameters: {e}", "Parametri KDF: {e}"))?;
     let mut km = Zeroizing::new([0u8; 32]);
+    // The file chooses the cost within our limits. Handle allocation failure before hashing.
+    let mut blocks = Zeroizing::new(Vec::new());
+    blocks.try_reserve_exact(params.block_count()).map_err(|_| {
+        t!(
+            "Insufficient memory for key derivation",
+            "Memoria insufficiente per derivare la chiave"
+        )
+    })?;
+    blocks.resize(params.block_count(), argon2::Block::default());
     Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
-        .hash_password_into(pw.as_bytes(), &*salt2, &mut *km)
+        .hash_password_into_with_memory(pw.as_bytes(), &*salt2, &mut *km, &mut *blocks)
         .map_err(|e| {
             tf!(
                 "Key derivation failed: {e}",

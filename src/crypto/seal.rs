@@ -55,6 +55,9 @@ pub fn open(key: &[u8; 32], sealed: &Sealed) -> Option<Zeroizing<Vec<u8>>> {
 
 pub fn open_aad(key: &[u8; 32], sealed: &Sealed, aad: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
     let cipher = Aes256Gcm::new_from_slice(key).ok()?;
+    if sealed.nonce.len() != 16 {
+        return None;
+    }
     let nonce = B64.decode(&sealed.nonce).ok()?;
     if nonce.len() != 12 {
         return None;
