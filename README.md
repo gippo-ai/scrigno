@@ -205,6 +205,8 @@ vulnerability, follow [SECURITY.md](SECURITY.md); please do not open a public is
   writer at a time (concurrent edits are refused, not merged).
 - **No browser extension or autofill** and no mobile app.
 - **Windows** has no SSH agent and no command line yet: both use Unix sockets.
+- **Memory can be swapped out while the vault is unlocked.** Use full-disk encryption and an encrypted swap (macOS
+  does; on Linux and Windows it is a setting). Details in the [threat model](docs/THREAT_MODEL.md).
 
 ## Documentation
 

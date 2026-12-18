@@ -151,8 +151,13 @@ Stated plainly, so you can weigh them:
   that none exists.
 - **Releases are not code-signed or notarized.** SmartScreen and Gatekeeper warn, and macOS may ask again for
   keychain access after an update. Biometric unlock (Touch ID, Windows Hello) needs a signed app and is not built.
-- **Secrets can reach swap.** Memory is wiped on drop but not pinned with `mlock`. Copies made by the windowing
-  system, the clipboard daemon and the IME are outside our reach.
+- **Secrets can reach swap and hibernation files.** Memory is wiped on drop, not pinned. Pinning would not help much:
+  the unlocked vault is megabytes of ordinary heap (items, text the interface keeps for drawing), the limit on locked
+  memory is small (8 MiB by default on Linux, a working-set quota on Windows), and locking only the keys would leave
+  every item readable in a swapped page. What protects you is the machine: full-disk encryption and an encrypted swap
+  (macOS reports it: `sysctl vm.swapusage` ends in `(encrypted)`; Linux: encrypt the swap partition or file, or have
+  none; Windows: `fsutil behavior query EncryptPagingFile`), and no unencrypted hibernation image. Copies made by the
+  windowing system, the clipboard daemon and the IME are outside our reach.
 - **Screen lock without sleep is not noticed**, and on Windows sleep is not noticed either (only the idle timer).
 - **No process hardening on Windows.** Core dumps and debugger attach are not blocked there (`src/hardening.rs`
   is Unix only). On macOS, debug builds still let a debugger attach.
