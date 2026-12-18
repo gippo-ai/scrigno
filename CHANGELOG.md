@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.6.1](https://github.com/gippo-ai/scrigno/compare/v0.6.0...v0.6.1) (2026-12-18)
+
+### Bug Fixes
+
+* **ssh:** refuse an encrypted key that asks for too many key-stretching rounds ([e71c5ac](https://github.com/gippo-ai/scrigno/commit/e71c5ac3688a80f7b3892c72678163662d74adf6))
+
 ## [0.6.0](https://github.com/gippo-ai/scrigno/compare/v0.5.0...v0.6.0) (2026-12-17)
 
 ### Features
