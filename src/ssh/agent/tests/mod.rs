@@ -54,6 +54,8 @@ fn openssh(name: &str) -> Option<std::path::PathBuf> {
 #[test]
 fn openssh_tools_talk_to_agent() {
     let (Some(ssh_add), Some(ssh_keygen)) = (openssh("ssh-add"), openssh("ssh-keygen")) else {
+        // on CI the tools are there on every platform, and a green run must mean this test ran
+        assert!(std::env::var_os("CI").is_none(), "the OpenSSH tools are missing on CI");
         return;
     };
     let home = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/agent-test");
