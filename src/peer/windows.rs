@@ -147,7 +147,12 @@ pub(super) fn image_to_read(_pid: i32, path: &str) -> String {
 
 /// Where the file is on the disk (volume and file id), its size, when it was written, changed and created. The change
 /// time is the one a program cannot set back.
-pub(super) fn file_key(file: &std::fs::File, meta: &std::fs::Metadata) -> Option<super::ExeKey> {
+///
+/// The file is only the running program if it has not been replaced since the process started (a running program can be
+/// renamed away and another put at its path, which is then read here in its place). The change time says: a file that
+/// changed after the process was created is not what that process runs, and goes unidentified, so that nothing is
+/// remembered for it. `pid` is 0 when the process is not known (a file looked at for its own sake).
+pub(super) fn file_key(pid: i32, file: &std::fs::File, meta: &std::fs::Metadata) -> Option<super::ExeKey> {
     let handle = file.as_raw_handle();
     let mut id = FILE_ID_INFO::default();
     let mut basic = FILE_BASIC_INFO::default();
@@ -170,6 +175,12 @@ pub(super) fn file_key(file: &std::fs::File, meta: &std::fs::Metadata) -> Option
     };
     if ok_id == 0 || ok_basic == 0 {
         return None;
+    }
+    if pid > 0 {
+        let (started, _) = lifetime(&open_process(pid as u32)?)?;
+        if basic.ChangeTime < 0 || basic.ChangeTime as u64 > started {
+            return None;
+        }
     }
     let word = |at: usize| u64::from_le_bytes(id.FileId.Identifier[at..at + 8].try_into().unwrap_or_default());
     Some([
@@ -209,6 +220,47 @@ mod tests {
     fn the_logon_session_of_this_process_is_known() {
         assert!(session_id(std::process::id() as i32) >= 0);
         assert_eq!(session_id(-5), -1);
+    }
+
+    /// A copy of a system program under `name`, started and left running for a few seconds.
+    fn running_copy(name: &str) -> (std::process::Child, std::path::PathBuf) {
+        let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/running-image-test");
+        std::fs::create_dir_all(&dir).unwrap();
+        let copy = dir.join(name);
+        let _ = std::fs::remove_file(&copy);
+        let system = std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32");
+        std::fs::copy(system.join("ping.exe"), &copy).unwrap();
+        let child = std::process::Command::new(&copy)
+            .args(["-n", "8", "127.0.0.1"])
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        (child, copy)
+    }
+
+    #[test]
+    fn a_program_replaced_while_it_runs_is_no_longer_identified() {
+        let (mut child, path) = running_copy("replaced.exe");
+        let pid = child.id() as i32;
+        let text = path.to_str().unwrap();
+        assert!(
+            super::super::exe_hash(pid, text).is_some(),
+            "the file the process started from is identified"
+        );
+        // a running program cannot be overwritten, but it can be renamed, and another file put in its place
+        let aside = path.with_extension("old");
+        let _ = std::fs::remove_file(&aside);
+        std::fs::rename(&path, &aside).unwrap();
+        std::fs::write(&path, b"not the program that is running").unwrap();
+        assert_eq!(
+            super::super::exe_hash(pid, text),
+            None,
+            "what is at the path now is not what the process runs"
+        );
+        // looking at the file for its own sake (no process) still works
+        assert!(super::super::exe_hash(0, text).is_some());
+        let _ = child.kill();
+        let _ = child.wait();
     }
 
     #[test]

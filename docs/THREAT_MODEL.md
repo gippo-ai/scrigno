@@ -192,10 +192,12 @@ Stated plainly, so you can weigh them:
   other machines, and each caller's account is checked again against the process behind the pipe. A pipe name is shared by
   everyone on the machine, so Scrigno refuses to listen when another program took the name first, and the command refuses
   to talk to a pipe served by another account. But: (1) there is no terminal session to tell one command prompt's programs
-  from another's, so a standing approval covers that program anywhere in your Windows session; (2) `scrigno run` has no
+  from another's, so a standing approval covers that program anywhere in your Windows session (the setting says "Windows
+  session" there instead of "terminal session"); (2) `scrigno run` has no
   `exec`: it starts the command, wipes its own copy of the secrets and waits, so a `scrigno` process stays beside its
-  command; (3) a program is hashed from its file on disk, because the running image cannot be opened any other way, so
-  replacing the file after the program started is not noticed until the next run; (4) the parent of a process is what
+  command; (3) a program is hashed from its file on disk, because the running image cannot be opened any other way. A file that
+  changed after its process started (a running program can be renamed away and another put at its path) is not
+  identified, so nothing is remembered for it; a replacement made before the process started is what runs; (4) the parent of a process is what
   Windows records, checked to be older than its child and still running, and a parent that cannot be inspected is
   not named. There is no process hardening on Windows either (above).
 - **Backups made before a password change or a Secret Key rotation still open with the old password and key,** and

@@ -149,7 +149,7 @@ pub(super) fn image_to_read(pid: i32, path: &str) -> String {
 }
 
 /// device, inode, size, modification time, and change time.
-pub(super) fn file_key(_file: &std::fs::File, meta: &std::fs::Metadata) -> Option<super::ExeKey> {
+pub(super) fn file_key(_pid: i32, _file: &std::fs::File, meta: &std::fs::Metadata) -> Option<super::ExeKey> {
     use std::os::unix::fs::MetadataExt;
     Some([
         meta.dev(),

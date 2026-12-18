@@ -63,7 +63,7 @@ pub fn exe_hash(pid: i32, path: &str) -> Option<[u8; 32]> {
     if !meta.is_file() || meta.len() > EXE_MAX_BYTES {
         return None;
     }
-    let key = imp::file_key(&file, &meta)?;
+    let key = imp::file_key(pid, &file, &meta)?;
     let cache = CACHE.get_or_init(Default::default);
     if let Some(h) = cache.lock().ok()?.get(&key) {
         return Some(*h);
@@ -127,7 +127,9 @@ mod tests {
         let approved = exe_hash(0, path).unwrap();
         let mtime = std::fs::metadata(&program).unwrap().modified().unwrap();
 
-        // someone with write access replaces it with something of the same size and puts the modification time back
+        // someone with write access replaces it, later, with something of the same size and puts the modification time
+        // back (a pause longer than the clocks of the file systems tick, so the change time can tell the two apart)
+        std::thread::sleep(std::time::Duration::from_millis(100));
         std::fs::write(&program, replacement).unwrap();
         std::fs::File::options()
             .write(true)

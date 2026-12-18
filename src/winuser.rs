@@ -166,6 +166,12 @@ impl OwnerOnly {
         })
     }
 
+    /// The descriptor itself, for reading it back.
+    #[cfg(test)]
+    pub fn descriptor(&self) -> PSECURITY_DESCRIPTOR {
+        self.descriptor
+    }
+
     /// For the `lpSecurityAttributes` argument of the call that creates the object. Valid while `self` is.
     pub fn attributes(&self) -> *const SECURITY_ATTRIBUTES {
         &self.attributes
