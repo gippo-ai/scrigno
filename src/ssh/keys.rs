@@ -13,6 +13,9 @@ use ssh_sha1 as sha1;
 pub const RSA_SIZES: [u32; 3] = [2048, 3072, 4096];
 pub const RSA_MIN: usize = 2048;
 pub const RSA_MAX: usize = 4096;
+/// The most bcrypt-pbkdf rounds an encrypted key may ask for. `ssh-keygen` writes 16 and `-a 100` is the usual advice;
+/// a round costs about 5 ms, and a file may ask for a million, which would keep the window frozen for minutes.
+const MAX_KDF_ROUNDS: u32 = 256;
 
 pub fn type_label(k: &PrivateKey) -> String {
     match k.key_data() {
@@ -65,6 +68,14 @@ pub fn import(text: &str, passphrase: &str, comment: &str) -> Result<SshData, St
         let k = PrivateKey::from_openssh(text)
             .map_err(|e| tf!("Cannot read the key: {e}", "Impossibile leggere la chiave: {e}"))?;
         if k.is_encrypted() {
+            if let ssh_key::Kdf::Bcrypt { rounds, .. } = k.kdf()
+                && *rounds > MAX_KDF_ROUNDS
+            {
+                return Err(tf!(
+                    "This key needs {rounds} rounds of key stretching to unlock, more than Scrigno accepts ({MAX_KDF_ROUNDS}). Re-encrypt it with `ssh-keygen -p -a 100` and import it again.",
+                    "Questa chiave richiede {rounds} cicli di derivazione per essere sbloccata, più di quelli che Scrigno accetta ({MAX_KDF_ROUNDS}). Ricifrala con `ssh-keygen -p -a 100` e importala di nuovo."
+                ));
+            }
             if passphrase.is_empty() {
                 return Err(t!(
                     "This key is protected: enter its passphrase",
@@ -336,6 +347,74 @@ mod tests {
         let sig = rsa::pkcs1v15::Signature::try_from(&blob[15..]).unwrap();
         let vk = rsa::pkcs1v15::VerifyingKey::<sha1::Sha1>::new(to_rsa(r).unwrap().to_public_key());
         assert!(vk.verify(b"hello", &sig).is_ok());
+    }
+
+    /// An OpenSSH Ed25519 key really encrypted with `password` at 16 bcrypt rounds, as `ssh-keygen` writes it.
+    fn encrypted_key(password: &str) -> String {
+        use ssh_key::{Cipher, Kdf};
+        let plain = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
+        let kdf = Kdf::Bcrypt {
+            salt: vec![7; 16],
+            rounds: 16,
+        };
+        let encrypted = plain.encrypt_with(Cipher::Aes256Ctr, kdf, 1, password).unwrap();
+        encrypted.to_openssh(LineEnding::LF).unwrap().to_string()
+    }
+
+    /// The same key text, rewritten to say it needs `rounds` of bcrypt-pbkdf (the file says how many; really
+    /// encrypting with that many would make the test as slow as the attack).
+    fn claiming_rounds(text: &str, rounds: u32) -> String {
+        use base64::{Engine, engine::general_purpose::STANDARD as B64};
+        let body: String = text.lines().filter(|l| !l.starts_with("-----")).collect();
+        let mut raw = B64.decode(body).unwrap();
+        // "openssh-key-v1\0", string cipher, string kdf name, string kdf options = string salt + u32 rounds
+        let string_end = |at: usize| at + 4 + u32::from_be_bytes(raw[at..at + 4].try_into().unwrap()) as usize;
+        let options_end = string_end(string_end(string_end(15)));
+        raw[options_end - 4..options_end].copy_from_slice(&rounds.to_be_bytes());
+        let lines: Vec<String> = B64
+            .encode(raw)
+            .as_bytes()
+            .chunks(70)
+            .map(|c| String::from_utf8_lossy(c).into_owned())
+            .collect();
+        format!(
+            "-----BEGIN OPENSSH PRIVATE KEY-----\n{}\n-----END OPENSSH PRIVATE KEY-----\n",
+            lines.join("\n")
+        )
+    }
+
+    #[test]
+    fn a_key_asking_for_far_too_many_rounds_is_refused_at_once() {
+        // each round is about 5 ms and a file can ask for a million: the window would freeze for minutes
+        let key = encrypted_key("pw");
+        let started = std::time::Instant::now();
+        let err = import(&claiming_rounds(&key, 983_064), "pw", "c").unwrap_err();
+        assert!(
+            err.contains("983064") && err.contains(&MAX_KDF_ROUNDS.to_string()),
+            "{err}"
+        );
+        // asked for no passphrase either: the key is not worth typing one for
+        assert!(
+            import(&claiming_rounds(&key, MAX_KDF_ROUNDS + 1), "", "c")
+                .unwrap_err()
+                .contains("rounds")
+        );
+        assert!(
+            started.elapsed().as_secs() < 2,
+            "the refusals took {:?}",
+            started.elapsed()
+        );
+    }
+
+    #[test]
+    fn a_key_with_an_ordinary_cost_still_imports_and_a_wrong_passphrase_is_still_wrong() {
+        let key = encrypted_key("pw");
+        assert!(import(&key, "pw", "c").is_ok());
+        assert!(import(&key, "other", "c").is_err());
+        // the cap itself is accepted as far as the cost goes: it gets to the passphrase check (the file lies about
+        // its rounds, so the passphrase fails, which is the point: it was not refused for its cost)
+        let err = import(&claiming_rounds(&key, MAX_KDF_ROUNDS), "pw", "c").unwrap_err();
+        assert!(!err.contains("rounds"), "{err}");
     }
 
     mod hostile_input {
