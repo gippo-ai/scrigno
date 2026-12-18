@@ -80,6 +80,7 @@ src/
 ├── hardening.rs   no core dumps, no debugger attach (Unix only)
 ├── idle.rs        idle time and sleep detection that count the time the machine was suspended
 ├── textsafe.rs    makes text from outside safe to show next to a decision
+├── winuser.rs     Windows only: which account a process runs as, and the pipe access list
 ├── zeroizing_alloc.rs   global allocator that wipes every freed block
 ├── time.rs        clock helpers
 ├── totp.rs        one-time codes
@@ -89,7 +90,8 @@ src/
 ├── generator/     password generation, strength meter, word lists
 ├── vault/         items, settings, storage, session, CSV, device key, rollback revision, backups
 ├── cli/           command line: references, rules (broker), socket (hub), commands (client)
-├── peer.rs        who is on the other end of a local socket
+├── ipc/           local transport of the agent and the command line: Unix socket, or named pipe on Windows
+├── peer/          who is on the other end of a local connection
 ├── recovery/      Secret Key shares (Shamir) and the text form that guards against typos
 ├── ssh/           key handling and the SSH agent (config, protocol, request, server)
 └── ui/            egui interface: screens, detail pane, pages, windows, theme, icons, brand images

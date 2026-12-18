@@ -20,7 +20,7 @@ pub mod fuzz_api;
 mod generator;
 mod hardening;
 mod idle;
-#[cfg(unix)]
+mod ipc;
 mod peer;
 mod recovery;
 mod ssh;
@@ -31,6 +31,8 @@ mod ui;
 mod update;
 mod vault;
 mod watchtower;
+#[cfg(windows)]
+mod winuser;
 mod zeroizing_alloc;
 
 // Every freed block is wiped: copies of secrets that no wrapper type can reach (see the module).

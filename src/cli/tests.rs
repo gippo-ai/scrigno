@@ -11,6 +11,16 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+/// Whether nothing answers at `socket` any more (a pipe goes when the thread that served it has woken up and let go).
+fn nothing_listens(socket: &std::path::Path) -> bool {
+    (0..60).any(|_| {
+        crate::ipc::connect(socket).is_err() || {
+            std::thread::sleep(Duration::from_millis(50));
+            false
+        }
+    })
+}
+
 fn data() -> VaultData {
     let mut d = VaultData::new("t");
     let v = d.vaults[0].id.clone();
@@ -51,7 +61,7 @@ impl Setup {
         let dir = std::env::temp_dir().join(format!("scrigno-cli-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let socket = dir.join("cli.sock");
+        let socket = crate::ipc::endpoint(&dir, "cli");
         let hub = Hub::with_timeout(timeout);
         hub.set_unlocked(true);
         hub.start_at(socket.clone());
@@ -170,7 +180,7 @@ fn status_reports_the_lock_state_and_a_stopped_hub_is_not_there() {
     s.hub.set_unlocked(false);
     assert_eq!(ask(), "locked");
     s.hub.stop();
-    assert!(!s.socket.exists(), "the socket is removed");
+    assert!(nothing_listens(&s.socket), "the socket is gone");
     assert_eq!(s.read(&[GITHUB]).err().unwrap().status, 3);
     assert!(!s.hub.is_running());
 }
@@ -210,7 +220,7 @@ fn malformed_and_oversized_requests_are_refused_cleanly() {
     use std::io::{Read, Write};
     let s = Setup::start("bad", Duration::from_secs(5), |_| Some(Grant::Once));
     let ask_raw = |bytes: &[u8]| {
-        let mut c = std::os::unix::net::UnixStream::connect(&s.socket).unwrap();
+        let mut c = crate::ipc::connect(&s.socket).unwrap();
         c.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
         let _ = c.write_all(bytes);
         let mut out = Vec::new();
@@ -242,6 +252,7 @@ fn malformed_and_oversized_requests_are_refused_cleanly() {
     assert!(s.prompts.lock().unwrap().is_empty());
 }
 
+#[cfg(unix)]
 #[test]
 fn the_socket_is_for_its_owner_only() {
     use std::os::unix::fs::PermissionsExt;

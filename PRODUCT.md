@@ -23,7 +23,7 @@ SSH agent and command line as first-class citizens next to logins and cards.
 
 ## Capabilities and Constraints
 - The interface is in English (the default) and Italian, chosen in Settings or on the lock screen; code and docs are English.
-- Windows: the SSH agent is compiled out and the UI says it is unavailable.
+- Windows: the SSH agent and the command line run over named pipes; the UI shows the pipe name and a PowerShell command.
 - egui has no real backdrop blur; "glass" surfaces are translucent fills, hairline strokes and soft shadows.
 - Secrets in text fields go through `ui::secret::SecretText` / `ui.secret_edit`.
 

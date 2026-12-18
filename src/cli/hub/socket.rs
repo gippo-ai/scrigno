@@ -1,10 +1,10 @@
-//! The Unix socket part of the hub: accepting connections, reading who is calling, and waiting for the app.
+//! The listening part of the hub: accepting connections, reading who is calling, and waiting for the app.
 
 use super::{CHAIN_DEPTH, Hub, Incoming, MAX_WAITING, PeerInfo};
 use crate::cli::protocol::{Code, MAX_REFS, Request, Response, VERSION, read_message, write_message};
 use crate::cli::reference::Reference;
+use crate::ipc::{self, Stream};
 use crate::peer::{ancestors, exe_hash, is_same_user, peer_process, program_path, session_id};
-use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::sync::OnceLock;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -31,7 +31,7 @@ fn requester_of(chain: &[(i32, String)]) -> (String, Option<[u8; 32]>) {
 }
 
 impl PeerInfo {
-    fn read(stream: &UnixStream) -> PeerInfo {
+    fn read(stream: &Stream) -> PeerInfo {
         let (pid, path) = peer_process(stream);
         let chain = ancestors(pid, CHAIN_DEPTH);
         let (requester_path, requester_exe) = requester_of(&chain);
@@ -62,11 +62,7 @@ impl Hub {
         if self.is_running() {
             return;
         }
-        if let Some(dir) = path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        let _ = std::fs::remove_file(&path);
-        let listener = match UnixListener::bind(&path) {
+        let listener = match ipc::bind(&path) {
             Ok(l) => l,
             Err(e) => {
                 self.state.lock().unwrap().error = Some(tf!(
@@ -76,10 +72,6 @@ impl Hub {
                 return;
             }
         };
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
-        }
         {
             let mut s = self.state.lock().unwrap();
             s.running = true;
@@ -121,12 +113,11 @@ impl Hub {
             s.enabled = false;
             s.socket.clone()
         };
-        // wake the accept loop so it notices, then remove the socket
-        let _ = UnixStream::connect(&path);
-        let _ = std::fs::remove_file(&path);
+        // wake the accept loop so it notices, and remove the socket
+        ipc::close(&path);
     }
 
-    fn serve(&self, mut stream: UnixStream) {
+    fn serve(&self, mut stream: Stream) {
         // the socket is `0600` but exists briefly before that: anyone but the owner is dropped
         if !is_same_user(&stream) {
             return;
@@ -140,7 +131,7 @@ impl Hub {
         let _ = write_message(&mut stream, &response);
     }
 
-    fn answer(&self, req: Request, stream: &UnixStream) -> Response {
+    fn answer(&self, req: Request, stream: &Stream) -> Response {
         if req.v != VERSION {
             return Response::failure(
                 Code::BadRequest,

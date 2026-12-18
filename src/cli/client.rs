@@ -1,14 +1,13 @@
 //! The `scrigno` command: `read`, `run` and `status`, talking to the running app.
 //!
 //! Secrets never appear on a command line: `read` prints to standard output, and `run` puts them in the
-//! environment of the command it then becomes (`exec`), leaving no waiting parent process behind.
+//! environment of the command it then becomes (`exec`), leaving no waiting parent process behind. Windows has no
+//! `exec`: there `run` starts the command, forgets the secrets, waits for it and leaves with its exit status.
 
 use super::protocol::{Code, MAX_REFS, Request, Response, VERSION, read_message, write_message};
 use super::reference::Reference;
 use super::socket_path;
 use std::io::{IsTerminal, Write};
-use std::os::unix::net::UnixStream;
-use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::time::Duration;
 use zeroize::Zeroizing;
@@ -77,7 +76,7 @@ fn fail(status: i32, message: impl Into<String>) -> Failure {
 
 /// Send one request and read the reply.
 pub(super) fn request(socket: &Path, req: &Request) -> Result<Response, Failure> {
-    let mut stream = UnixStream::connect(socket).map_err(|_| {
+    let mut stream = crate::ipc::connect(socket).map_err(|_| {
         fail(
             3,
             t!(
@@ -282,15 +281,40 @@ fn run(args: &[String]) -> Result<(), Failure> {
     for ((i, _), value) in refs.iter().zip(&values) {
         env[*i].1 = value.as_str().to_string();
     }
-    // become the command: the secrets then live only in its environment, and no parent waits around holding them
-    let err = std::process::Command::new(program).args(program_args).envs(env).exec();
-    Err(fail(
+    drop(values);
+    start(program, program_args, env)
+}
+
+fn cannot_start(program: &str, err: &std::io::Error) -> Failure {
+    fail(
         127,
         tf!(
             "cannot start “{program}”: {err}",
             "impossibile avviare «{program}»: {err}"
         ),
-    ))
+    )
+}
+
+/// Become the command: the secrets then live only in its environment, and no parent waits around holding them.
+#[cfg(unix)]
+fn start(program: &str, args: &[&String], env: Vec<(String, String)>) -> Result<(), Failure> {
+    use std::os::unix::process::CommandExt;
+    let err = std::process::Command::new(program).args(args).envs(env).exec();
+    Err(cannot_start(program, &err))
+}
+
+/// There is no `exec` here: start the command, let go of the secrets as soon as it has them, wait for it and leave with
+/// its exit status.
+#[cfg(windows)]
+fn start(program: &str, args: &[&String], env: Vec<(String, String)>) -> Result<(), Failure> {
+    let mut command = std::process::Command::new(program);
+    command.args(args).envs(env);
+    let child = command.spawn();
+    // the copies of the secrets held by the command object are wiped now, not when the command ends
+    drop(command);
+    let mut child = child.map_err(|e| cannot_start(program, &e))?;
+    let code = child.wait().ok().and_then(|status| status.code()).unwrap_or(1);
+    std::process::exit(code)
 }
 
 fn valid_name(name: &str) -> bool {

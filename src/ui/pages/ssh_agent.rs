@@ -99,26 +99,29 @@ impl App {
                 if let Some(e) = &err {
                     ui.label(RichText::new(e).color(danger()));
                 }
-                // the agent listens on a Unix socket: on Windows there is nothing to point ssh at yet
-                if cfg!(unix) {
-                    ui.add_space(6.0);
+                ui.add_space(6.0);
+                let config = agent::usage::ssh_config(&sock);
+                if let Some(cfg) = &config {
                     ui.label(RichText::new(t!("To use it, add to ~/.ssh/config:", "Per usarlo, aggiungi a ~/.ssh/config:")).color(muted()));
-                    let cfg = format!("Host *\n  IdentityAgent \"{}\"", sock.display());
-                    ui.add(egui::Label::new(RichText::new(&cfg).monospace().size(12.0).color(ink())).wrap());
-                    ui.horizontal(|ui| {
-                        if tonal_button(ui, None, t!("Copy SSH configuration", "Copia configurazione SSH")).clicked() {
-                            copy = Some((cfg.clone(), t!("SSH configuration", "Configurazione SSH")));
-                        }
-                        if tonal_button(ui, None, t!("Copy SSH_AUTH_SOCK", "Copia SSH_AUTH_SOCK")).clicked() {
-                            let cmd = format!("export SSH_AUTH_SOCK=\"{}\"", sock.display());
-                            copy = Some((cmd, t!("Command", "Comando")));
-                        }
-                        if tonal_button(ui, None, t!("Copy test command", "Copia comando di prova")).clicked() {
-                            let cmd = format!("SSH_AUTH_SOCK=\"{}\" ssh-add -l", sock.display());
-                            copy = Some((cmd, t!("Test command", "Comando di prova")));
-                        }
-                    });
+                    ui.add(egui::Label::new(RichText::new(cfg).monospace().size(12.0).color(ink())).wrap());
+                } else {
+                    // a pipe name is all backslashes, which the quoting of OpenSSH's configuration file may read as escapes
+                    ui.label(RichText::new(t!("To use it, point SSH_AUTH_SOCK at the agent's pipe (PowerShell):", "Per usarlo, punta SSH_AUTH_SOCK alla pipe dell'agente (PowerShell):")).color(muted()));
+                    ui.add(egui::Label::new(RichText::new(agent::usage::env_command(&sock)).monospace().size(12.0).color(ink())).wrap());
                 }
+                ui.horizontal(|ui| {
+                    if let Some(cfg) = &config
+                        && tonal_button(ui, None, t!("Copy SSH configuration", "Copia configurazione SSH")).clicked()
+                    {
+                        copy = Some((cfg.clone(), t!("SSH configuration", "Configurazione SSH")));
+                    }
+                    if tonal_button(ui, None, t!("Copy SSH_AUTH_SOCK", "Copia SSH_AUTH_SOCK")).clicked() {
+                        copy = Some((agent::usage::env_command(&sock), t!("Command", "Comando")));
+                    }
+                    if tonal_button(ui, None, t!("Copy test command", "Copia comando di prova")).clicked() {
+                        copy = Some((agent::usage::test_command(&sock), t!("Test command", "Comando di prova")));
+                    }
+                });
             });
             ui.add_space(8.0);
             ui.horizontal(|ui| {

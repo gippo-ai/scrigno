@@ -127,7 +127,7 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
 | 4 | Malware as the same user, vault **locked** | Reads the data directory, queries the keystore | Sees nothing in the vault. But it can usually read the Secret Key: the macOS Keychain may prompt, while on Linux (Secret Service) and Windows (Credential Manager) any process of the user can read it without a prompt. Then this is adversary 2: the master password is all that stands in the way. |
 | 5 | Malware as the same user, vault **unlocked** | Watches the clipboard, talks to the agent socket, screen-scrapes, logs keys | **Largely out of scope.** Core dumps are blocked on Linux and macOS, and debugger attach on Linux and macOS release builds (neither on Windows), and the agent asks the person before each new application or terminal session signs (and says what it is signing). A keylogger or screen reader defeats the whole design. |
 | 6 | Replaces or rewrites the vault file | Swaps in an older copy, edits bytes, truncates | Edits and truncation fail authentication. An older copy is flagged as a rollback (with a keystore; without one the counter sits beside the file and only catches accidents). |
-| 7 | Hostile input | A crafted CSV, `otpauth://` address, pasted key or `agent.toml`; arbitrary bytes on the agent socket; a damaged vault file | Refused or handled without a crash: see "Hostile input is tested". The agent socket is `0600`. Property tests and nightly fuzzing cover the parsers (see "Hostile input is tested"), not the behaviour built on them. |
+| 7 | Hostile input | A crafted CSV, `otpauth://` address, pasted key or `agent.toml`; arbitrary bytes on the agent socket; a damaged vault file | Refused or handled without a crash: see "Hostile input is tested". The agent socket is `0600` (on Windows its pipe lets in your account alone). Property tests and nightly fuzzing cover the parsers (see "Hostile input is tested"), not the behaviour built on them. |
 | 8 | Supply chain | A malicious dependency or CI change, a tampered release | `cargo deny` (advisories, licenses, sources), actions pinned by commit SHA, `--locked` builds, checksums on releases signed with the release key (what the in-app updater checks), a CycloneDX SBOM per release target. Linux builds are reproducible from any directory and CI checks it; macOS builds only from the same checkout path on an Intel Mac (the release builds both Mac targets there); Windows is not covered. Releases are **not yet code-signed**. |
 | 13 | Gets the backup folder (cloud account, shared disk, stolen drive) | Reads every backup, offline guessing | The same as adversary 1: backups are copies of the sealed file. The names and sizes show when you worked and how often. Deleting backups is within reach of whoever can write the folder. |
 | 12 | Holds some recovery shares, or all of them | Combines them | Fewer than the threshold: nothing. Threshold or more: the Secret Key, which is what a leaked Emergency Kit gives, and still not the vault: the master password is needed. Rotating the Secret Key retires the shares. |
@@ -172,7 +172,7 @@ Stated plainly, so you can weigh them:
   neither a session binding nor a host-bound login are shown as "server not identified" and are asked every time. Whether a
   connection is forwarded is known only if the client says so in its session binding. Destination constraints
   (`ssh-add -h`) are not enforced.
-- **The agent serves Ed25519 and RSA keys only** (no ECDSA, no FIDO security keys), and is unavailable on Windows.
+- **The agent serves Ed25519 and RSA keys only** (no ECDSA, no FIDO security keys), 
   The activity log is sealed in the vault, but whoever holds the master password and Secret Key can rewrite it.
 - **A secret handed to a script or an AI agent is out of Scrigno's hands.** The command it feeds can print it, store
   it, send it to a model provider or put it in a log; the environment of a process started by `run` is readable by
@@ -187,7 +187,17 @@ Stated plainly, so you can weigh them:
 - **The breach list is a snapshot you must fetch and refresh yourself,** from a source you trust: a tampered list could hide a
   leak (it cannot reveal a secret). Not being in the list does not make a password safe. The path to the file is kept in the
   vault settings, and a file on a network drive is read by the operating system over the network, not by Scrigno.
-- **The command line is unavailable on Windows.**
+- **On Windows the agent and the command line run over named pipes, which differ from Unix sockets in four ways.** The pipe is
+  created with an access list that lets in your account and no one else (administrators included), refuses connections from
+  other machines, and each caller's account is checked again against the process behind the pipe. A pipe name is shared by
+  everyone on the machine, so Scrigno refuses to listen when another program took the name first, and the command refuses
+  to talk to a pipe served by another account. But: (1) there is no terminal session to tell one command prompt's programs
+  from another's, so a standing approval covers that program anywhere in your Windows session; (2) `scrigno run` has no
+  `exec`: it starts the command, wipes its own copy of the secrets and waits, so a `scrigno` process stays beside its
+  command; (3) a program is hashed from its file on disk, because the running image cannot be opened any other way, so
+  replacing the file after the program started is not noticed until the next run; (4) the parent of a process is what
+  Windows records, checked to be older than its child and still running, and a parent that cannot be inspected is
+  not named. There is no process hardening on Windows either (above).
 - **Backups made before a password change or a Secret Key rotation still open with the old password and key,** and
   nothing here can reach them (they keep the contents they had; the vault key changes with the password, so they cannot open
   anything saved later): delete them (the settings page has the button). A backup folder on the same disk as the

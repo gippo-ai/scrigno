@@ -43,13 +43,11 @@ pub fn csv_import(data: &[u8]) {
 }
 
 /// A raw message to the SSH agent's socket.
-#[cfg(unix)]
 pub fn agent_message(data: &[u8]) {
     crate::ssh::agent::fuzz::message(data);
 }
 
 /// What a client puts inside an SSH agent signing or session-binding request.
-#[cfg(unix)]
 pub fn agent_request(data: &[u8]) {
     crate::ssh::agent::fuzz::request(data);
 }

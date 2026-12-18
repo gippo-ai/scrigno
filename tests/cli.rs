@@ -1,10 +1,11 @@
 //! Black-box tests of the real `scrigno` command: the binary is run against a small stand-in for the app that speaks
-//! the same socket protocol (4-byte length, then JSON). They check what a script sees: exit statuses, what is printed,
+//! the same protocol (4-byte length, then JSON). They check what a script sees: exit statuses, what is printed,
 //! what ends up in the environment of a command started with `run`, and that nothing leaks onto a command line.
-#![cfg(unix)]
+
+#[path = "cli/transport.rs"]
+mod transport;
 
 use std::io::{Read, Write};
-use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
 use std::process::{Command, Output};
 use std::sync::{Arc, Mutex};
@@ -23,7 +24,7 @@ impl FakeApp {
         let dir = std::env::temp_dir().join(format!("scrigno-bb-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let listener = UnixListener::bind(dir.join("cli.sock")).unwrap();
+        let listener = transport::Listener::bind(&dir);
         let requests = Arc::new(Mutex::new(Vec::new()));
         let seen = requests.clone();
         std::thread::spawn(move || {
@@ -63,6 +64,31 @@ impl Drop for FakeApp {
     }
 }
 
+/// A command, in this platform's shell, that prints the environment variables `vars` separated by semicolons.
+fn print_vars(vars: &[&str]) -> Vec<String> {
+    if cfg!(windows) {
+        let list: Vec<String> = vars.iter().map(|v| format!("%{v}%")).collect();
+        vec!["cmd".into(), "/C".into(), format!("echo {}", list.join(";"))]
+    } else {
+        let format = vec!["%s"; vars.len()].join(";");
+        let args: Vec<String> = vars.iter().map(|v| format!("\"${v}\"")).collect();
+        vec![
+            "sh".into(),
+            "-c".into(),
+            format!("printf '{format}' {}", args.join(" ")),
+        ]
+    }
+}
+
+/// A command that makes an empty file at `path`.
+fn make_file(path: &str) -> Vec<String> {
+    if cfg!(windows) {
+        vec!["cmd".into(), "/C".into(), format!("type nul > {path}")]
+    } else {
+        vec!["touch".into(), path.into()]
+    }
+}
+
 fn values(vals: &[&str]) -> String {
     format!(
         r#"{{"ok":true,"values":[{}]}}"#,
@@ -95,6 +121,7 @@ fn read_prints_exactly_the_secret_and_sends_one_well_formed_request() {
 #[test]
 fn run_puts_the_secrets_in_the_environment_of_the_command_and_nowhere_else() {
     let app = FakeApp::start("run", |_| values(&["alpha-secret", "beta-secret"]));
+    let command = print_vars(&["A", "B", "PLAIN"]);
     let out = Command::new(env!("CARGO_BIN_EXE_scrigno"))
         .args([
             "run",
@@ -103,24 +130,14 @@ fn run_puts_the_secrets_in_the_environment_of_the_command_and_nowhere_else() {
             "--env",
             "B=scrigno://Personal/Two/password",
         ])
-        .args([
-            "--env",
-            "PLAIN=just-text",
-            "--",
-            "sh",
-            "-c",
-            r#"printf '%s|%s|%s|%s' "$A" "$B" "$PLAIN" "$$""#,
-        ])
+        .args(["--env", "PLAIN=just-text", "--"])
+        .args(&command)
         .env("SCRIGNO_HOME", &app.dir)
         .output()
         .unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let printed = String::from_utf8_lossy(&out.stdout).into_owned();
-    let mut parts = printed.split('|');
-    assert_eq!(
-        (parts.next(), parts.next(), parts.next()),
-        (Some("alpha-secret"), Some("beta-secret"), Some("just-text"))
-    );
+    assert_eq!(printed.trim_end(), "alpha-secret;beta-secret;just-text");
 
     // one request for both, in order, naming the command (and carrying no secret: only references go out)
     let seen = app.requests.lock().unwrap().clone();
@@ -130,8 +147,21 @@ fn run_puts_the_secrets_in_the_environment_of_the_command_and_nowhere_else() {
         request["refs"],
         serde_json::json!(["scrigno://Personal/One/password", "scrigno://Personal/Two/password"])
     );
-    assert!(request["purpose"].as_str().unwrap().starts_with("scrigno run -- sh -c"));
+    let named = format!("scrigno run -- {} {}", command[0], command[1]);
+    assert!(request["purpose"].as_str().unwrap().starts_with(&named));
     assert!(!seen[0].contains("alpha-secret"));
+}
+
+#[test]
+fn run_leaves_with_the_exit_status_of_its_command() {
+    let app = FakeApp::start("status-through", |_| values(&["x"]));
+    let exit = if cfg!(windows) {
+        ["cmd", "/C", "exit 7"]
+    } else {
+        ["sh", "-c", "exit 7"]
+    };
+    let out = app.scrigno(&["run", "--env", "A=scrigno://a/b/c", "--", exit[0], exit[1], exit[2]]);
+    assert_eq!(out.status.code(), Some(7), "{}", String::from_utf8_lossy(&out.stderr));
 }
 
 #[test]
@@ -146,12 +176,8 @@ fn run_reads_references_from_the_environment_and_from_an_env_file() {
     let out = Command::new(env!("CARGO_BIN_EXE_scrigno"))
         .args(["run", "--env-file"])
         .arg(&file)
-        .args([
-            "--",
-            "sh",
-            "-c",
-            r#"printf '%s|%s|%s' "$FROM_FILE" "$FROM_ENV" "$PLAIN""#,
-        ])
+        .arg("--")
+        .args(print_vars(&["FROM_FILE", "FROM_ENV", "PLAIN"]))
         .env("SCRIGNO_HOME", &app.dir)
         .env("FROM_ENV", "scrigno://Lavoro/DB/password")
         .output()
@@ -169,7 +195,7 @@ fn run_reads_references_from_the_environment_and_from_an_env_file() {
     assert_eq!(refs.len(), 2);
     assert!(refs.contains(&"scrigno://Lavoro/API/credenziale") && refs.contains(&"scrigno://Lavoro/DB/password"));
     let printed = String::from_utf8_lossy(&out.stdout).into_owned();
-    assert!(printed.ends_with("|ok"), "{printed}");
+    assert!(printed.trim_end().ends_with(";ok"), "{printed}");
     assert!(!printed.contains("scrigno://"), "{printed}");
 }
 
@@ -177,14 +203,10 @@ fn run_reads_references_from_the_environment_and_from_an_env_file() {
 fn run_never_starts_the_command_when_the_secrets_are_refused() {
     let app = FakeApp::start("refused", |_| failure("denied", "request refused"));
     let marker = app.dir.join("ran");
-    let out = app.scrigno(&[
-        "run",
-        "--env",
-        "TOKEN=scrigno://Personal/GitHub/password",
-        "--",
-        "touch",
-        marker.to_str().unwrap(),
-    ]);
+    let touch = make_file(marker.to_str().unwrap());
+    let mut args = vec!["run", "--env", "TOKEN=scrigno://Personal/GitHub/password", "--"];
+    args.extend(touch.iter().map(String::as_str));
+    let out = app.scrigno(&args);
     assert_eq!(out.status.code(), Some(4));
     assert!(!marker.exists(), "the command must not run without its secrets");
     assert!(String::from_utf8_lossy(&out.stderr).contains("request refused"));

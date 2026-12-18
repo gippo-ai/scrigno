@@ -112,4 +112,6 @@ fn openssh_tools_talk_to_agent() {
 mod approvals;
 mod behaviour;
 mod hostile;
+#[cfg(unix)]
 mod sshd;
+mod transport;

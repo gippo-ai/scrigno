@@ -116,7 +116,6 @@ impl ApprovalDuration {
         }
     }
     /// When an approval given now expires, for the timed durations.
-    #[cfg_attr(not(unix), allow(dead_code, reason = "used by the Unix-only SSH agent"))]
     pub fn ttl(self) -> Option<Duration> {
         let h = match self {
             ApprovalDuration::Hours4 => 4,
