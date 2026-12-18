@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0](https://github.com/gippo-ai/scrigno/compare/v0.6.1...v0.7.0) (2026-12-18)
+
+### Features
+
+* SSH agent and command line on Windows ([#10](https://github.com/gippo-ai/scrigno/issues/10)) ([7238933](https://github.com/gippo-ai/scrigno/commit/7238933b0578ed2cb766f1961c8a20a9637c0eed))
+
 ## [0.6.1](https://github.com/gippo-ai/scrigno/compare/v0.6.0...v0.6.1) (2026-12-18)
 
 ### Bug Fixes
