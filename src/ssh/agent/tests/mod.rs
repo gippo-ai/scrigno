@@ -32,12 +32,32 @@ fn the_default_config_names_the_first_vault_whatever_it_is_called() {
     }
 }
 
+/// The OpenSSH tool called `name`, or `None` when it is missing (the test then skips itself). On Windows that is the
+/// one Windows ships, never one that comes with another program (Git for Windows has its own, which cannot reach a pipe).
+fn openssh(name: &str) -> Option<std::path::PathBuf> {
+    if cfg!(windows) {
+        let root = std::env::var_os("SystemRoot")?;
+        let tool = std::path::PathBuf::from(root)
+            .join("System32")
+            .join("OpenSSH")
+            .join(format!("{name}.exe"));
+        return tool.exists().then_some(tool);
+    }
+    std::process::Command::new(name)
+        .arg("-h")
+        .output()
+        .ok()
+        .map(|_| std::path::PathBuf::from(name))
+}
+
 /// End to end with the system's OpenSSH tools: list keys, then sign after approval.
 #[test]
 fn openssh_tools_talk_to_agent() {
-    if std::process::Command::new("ssh-add").arg("-h").output().is_err() {
+    let (Some(ssh_add), Some(ssh_keygen)) = (openssh("ssh-add"), openssh("ssh-keygen")) else {
+        // on CI the tools are there on every platform, and a green run must mean this test ran
+        assert!(std::env::var_os("CI").is_none(), "the OpenSSH tools are missing on CI");
         return;
-    }
+    };
     let home = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/agent-test");
     let _ = std::fs::create_dir_all(&home);
     // SAFETY: test-only. Other tests in this binary use their own directories and do not read the environment
@@ -55,13 +75,20 @@ fn openssh_tools_talk_to_agent() {
         agent.start();
         agent.set_unlocked(true, select_keys(&d, &default_config(&d)));
         let sock = socket_path();
-        let out = std::process::Command::new("ssh-add")
+        let out = std::process::Command::new(&ssh_add)
             .arg("-l")
             .env("SSH_AUTH_SOCK", &sock)
             .output()
             .unwrap();
         let listed = String::from_utf8_lossy(&out.stdout).to_string();
-        assert!(listed.contains(&ssh.fingerprint), "ssh-add -l said: {listed}");
+        assert!(
+            listed.contains(&ssh.fingerprint),
+            "{} -l with SSH_AUTH_SOCK={} said: {listed} {} ({})",
+            ssh_add.display(),
+            sock.display(),
+            String::from_utf8_lossy(&out.stderr),
+            out.status
+        );
         // approve the request as soon as it shows up
         let a2 = agent.clone();
         let approver = std::thread::spawn(move || {
@@ -79,7 +106,7 @@ fn openssh_tools_talk_to_agent() {
         std::fs::write(&pubfile, format!("{}\n", ssh.public_key)).unwrap();
         std::fs::write(&msg, "ciao").unwrap();
         let _ = std::fs::remove_file(home.join("msg.txt.sig"));
-        let out = std::process::Command::new("ssh-keygen")
+        let out = std::process::Command::new(&ssh_keygen)
             .args(["-Y", "sign", "-n", "file", "-f"])
             .arg(&pubfile)
             .arg(&msg)
@@ -95,7 +122,7 @@ fn openssh_tools_talk_to_agent() {
         // verify the signature with OpenSSH
         let signers = home.join("allowed");
         std::fs::write(&signers, format!("t@t {}\n", ssh.public_key)).unwrap();
-        let v = std::process::Command::new("ssh-keygen")
+        let v = std::process::Command::new(&ssh_keygen)
             .args(["-Y", "verify", "-n", "file", "-I", "t@t", "-f"])
             .arg(&signers)
             .arg("-s")
@@ -112,4 +139,6 @@ fn openssh_tools_talk_to_agent() {
 mod approvals;
 mod behaviour;
 mod hostile;
+#[cfg(unix)]
 mod sshd;
+mod transport;

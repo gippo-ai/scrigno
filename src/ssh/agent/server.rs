@@ -73,7 +73,7 @@ fn known_hosts_path() -> std::path::PathBuf {
 }
 
 impl Agent {
-    pub(super) fn serve(&self, mut stream: std::os::unix::net::UnixStream) {
+    pub(super) fn serve(&self, mut stream: crate::ipc::Stream) {
         if !is_same_user(&stream) {
             return;
         }

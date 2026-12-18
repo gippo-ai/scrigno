@@ -1,7 +1,7 @@
 # Scrigno
 
 Local-first password manager (Rust, egui/eframe) with a built-in SSH agent. Ships for macOS, Linux and Windows;
-the SSH agent is Unix-only (Unix sockets), so on Windows it is compiled out and the UI says it is unavailable.
+the SSH agent and the command line talk over `ipc` (a Unix socket, or a named pipe on Windows).
 The git repo root is this `app/` dir only. Nothing outside it belongs to the project or may be committed.
 
 ## Commands
@@ -80,7 +80,8 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
 - Command line (`src/cli/`): `Broker` (pure rules: what may be asked, standing approvals, cooldown) is separate from `Hub`
   (socket and queue) and the window (`ui/cli.rs`, `ui/windows/cli_approval.rs`). A reference to anything the command line
   may not see must answer exactly like a missing one (`resolve.rs`). Tests: in-process end to end in `cli/tests.rs`, and
-  `tests/cli.rs` runs the real `scrigno` binary against a hand-written fake app (`CARGO_BIN_EXE_scrigno`).
+  `tests/cli.rs` runs the real `scrigno` binary against a hand-written fake app (`CARGO_BIN_EXE_scrigno`; its socket or
+  pipe side is `tests/cli/transport.rs`, written without the program's own `ipc`).
 - Recovery shares (`src/recovery/`): pure maths and text, no dependency on `vault` or `ui`. Share arithmetic must not branch on
   secret values (`gf256.rs`). Never log or persist a share: the vault keeps only `RecoveryInfo` (set id, threshold, date). Rotating
   the Secret Key (`Session::rotate_secret_key`) is what retires old shares and Emergency Kits.
@@ -138,10 +139,12 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
 - Workflows (`.github/`): actions are pinned by commit SHA with a version comment (Dependabot updates them);
   `ci.yml` is reused by `release.yml`; release jobs use no caches on purpose. In-repo actions use `./...`, not the
   newer `$/...`, because actionlint rejects it (see `.github/zizmor.yml`).
-- Platform split: `ssh/agent/{peer,server}` are `#[cfg(unix)]` (`protocol` and `request` compile everywhere: `types` uses
-  `SignKind`), `Agent::start/stop` have a non-Unix stub, and
-  items only the agent uses (`keys::sign`, `ApprovalDuration::deadline`, ...) carry
-  `#[cfg_attr(not(unix), allow(dead_code, reason = ...))]`. `libc` is a unix-only dependency. CI jobs run with
+- Platform split: the agent and the command line run everywhere. `ipc/` and `peer/` each have a `unix` and a `windows` side
+  with the same functions (on Unix `ipc::Stream` is `UnixStream`, so the serving code is shared); `winuser.rs` is Windows only.
+  `libc` is a unix-only dependency and `windows-sys` a Windows-only one. Windows code cannot run here: check it with the
+  cross clippy above and read the Windows CI run before trusting it. A pipe has no timeouts of its own, so `ipc::windows`
+  does every read, write and accept as an overlapped call that is waited for and cancelled at the deadline; any new call on a
+  pipe must go through `transfer`. CI jobs run with
   `defaults.run.shell: bash` so steps look the same on Windows. Release archives come from `scripts/package.py`
   (stdlib only: tar.gz on Unix, zip on Windows, LF checksum lines; CRLF would break `shasum -c` on SHA256SUMS).
 - Keep the advisory ignore list empty. Check SSH dependency updates with `cargo deny check`, the RSA blinding

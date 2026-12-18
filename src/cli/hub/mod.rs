@@ -4,11 +4,7 @@
 //! for the app's answer. The app (its window thread) takes requests with `take_incoming`, decides, and replies through
 //! the request it was handed. Nothing in here reads the vault: the app resolves references and holds the secrets.
 //!
-//! This file holds what every platform shares; `socket` is the Unix socket part.
-#![cfg_attr(
-    not(unix),
-    allow(dead_code, reason = "only the Unix socket part constructs most of these")
-)]
+//! This file holds the queue and the types; `socket` is the part that listens (`crate::ipc`).
 
 use super::protocol::{Code, Response};
 use super::reference::Reference;
@@ -19,7 +15,6 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use zeroize::Zeroizing;
 
-#[cfg(unix)]
 mod socket;
 
 /// How long a request waits for the person.
@@ -158,20 +153,4 @@ impl Hub {
             hook();
         }
     }
-}
-
-/// Where the command line cannot run, nothing listens.
-#[cfg(not(unix))]
-impl Hub {
-    pub fn start_at(&self, _path: PathBuf) {
-        self.state.lock().unwrap().error = Some(
-            t!(
-                "The command line is not available on Windows yet.",
-                "La riga di comando non è ancora disponibile su Windows."
-            )
-            .into(),
-        );
-    }
-
-    pub fn stop(&self) {}
 }

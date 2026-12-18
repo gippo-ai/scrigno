@@ -1,27 +1,20 @@
-//! SSH agent: answers OpenSSH over a Unix socket with keys from the vault,
+//! SSH agent: answers OpenSSH over a Unix socket (a named pipe on Windows) with keys from the vault,
 //! asking the person to approve each new application (the rules are in docs/THREAT_MODEL.md).
 //!
-//! `config` reads agent.toml, `protocol` is the wire format, `server` answers requests,
-//! `peer` identifies the calling process. Nothing here depends on the user interface:
+//! `config` reads agent.toml, `protocol` is the wire format, `server` answers requests, and `crate::peer`
+//! identifies the calling process. Nothing here depends on the user interface:
 //! the window registers a repaint hook and reads the shared state.
-//!
-//! The transport is Unix-only. On other platforms (Windows) `server`, `protocol` and `peer` are not
-//! compiled and `start` reports that the agent is unavailable; the shared state stays so the UI is the same.
-#![cfg_attr(
-    not(unix),
-    allow(dead_code, reason = "the server that uses most of this state is Unix-only")
-)]
 
 mod config;
-#[cfg(all(fuzzing, unix))]
+#[cfg(fuzzing)]
 pub mod fuzz;
 mod protocol;
 mod request;
-#[cfg(unix)]
 mod server;
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests;
 mod types;
+pub mod usage;
 
 pub use config::{config_path, default_config, ensure_config, read_config, select_keys, validate_config};
 pub use request::SignKind;
@@ -30,7 +23,6 @@ pub use types::{Activity, AgentKey, Pending, PendingKind, SignRequest};
 use crate::vault::{ApprovalDuration, AuthModel};
 use std::collections::HashMap;
 use std::path::PathBuf;
-#[cfg(unix)]
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
@@ -91,8 +83,9 @@ impl Default for Agent {
     }
 }
 
+/// Where the agent listens: `agent.sock` in the data directory, or a named pipe on Windows.
 pub fn socket_path() -> PathBuf {
-    crate::vault::data_dir().join("agent.sock")
+    crate::ipc::endpoint(&crate::vault::data_dir(), "agent")
 }
 
 impl Agent {
@@ -191,38 +184,17 @@ impl Agent {
         self.notify();
     }
 
-    #[cfg(not(unix))]
-    pub fn start(&self) {
-        self.with(|s| {
-            s.error = Some(
-                t!(
-                    "The SSH agent is not available on Windows yet.",
-                    "L'agente SSH non è ancora disponibile su Windows."
-                )
-                .into(),
-            )
-        });
-    }
-
-    #[cfg(unix)]
     pub fn start(&self) {
         self.start_at(socket_path());
     }
 
-    /// Listen on `path` (the data directory's `agent.sock` for the real agent).
-    #[cfg(unix)]
+    /// Listen on `path` (`socket_path()` for the real agent).
     pub fn start_at(&self, path: PathBuf) {
         if self.with(|s| s.running) {
             return;
         }
-        if let Some(d) = path.parent() {
-            let _ = std::fs::create_dir_all(d);
-        }
-        let _ = std::fs::remove_file(&path);
-        match std::os::unix::net::UnixListener::bind(&path) {
+        match crate::ipc::bind(&path) {
             Ok(listener) => {
-                use std::os::unix::fs::PermissionsExt;
-                let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
                 self.with(|s| {
                     s.running = true;
                     s.error = None;
@@ -267,20 +239,13 @@ impl Agent {
         }
     }
 
-    #[cfg(not(unix))]
-    pub fn stop(&self) {
-        self.with(|s| s.running = false);
-    }
-
-    #[cfg(unix)]
     pub fn stop(&self) {
         let path = self.with(|s| {
             s.running = false;
             s.socket.clone()
         });
-        // wake the accept loop so it notices
-        let _ = std::os::unix::net::UnixStream::connect(&path);
-        let _ = std::fs::remove_file(&path);
+        // wake the accept loop so it notices, and remove the socket
+        crate::ipc::close(&path);
     }
 
     fn repaint(&self) {

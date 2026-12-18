@@ -116,7 +116,6 @@ impl ApprovalDuration {
         }
     }
     /// When an approval given now expires, for the timed durations.
-    #[cfg_attr(not(unix), allow(dead_code, reason = "used by the Unix-only SSH agent"))]
     pub fn ttl(self) -> Option<Duration> {
         let h = match self {
             ApprovalDuration::Hours4 => 4,
@@ -128,7 +127,8 @@ impl ApprovalDuration {
     }
 }
 
-/// Who one approval covers: by default the application in one terminal session, so another terminal asks again.
+/// Who one approval covers: by default the application in one terminal session, so another terminal asks again. Windows has
+/// no terminal sessions to tell apart: there it is the application in one Windows (logon) session, and the label says so.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize, Default)]
 pub enum AuthModel {
     #[default]
@@ -139,6 +139,12 @@ pub enum AuthModel {
 impl AuthModel {
     pub fn label(self) -> &'static str {
         match self {
+            AuthModel::ApplicationAndTerminalSession if cfg!(windows) => {
+                t!(
+                    "each new application and Windows session",
+                    "ogni nuova applicazione e sessione di Windows"
+                )
+            }
             AuthModel::ApplicationAndTerminalSession => {
                 t!(
                     "each new application and terminal session",

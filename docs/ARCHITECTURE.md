@@ -21,10 +21,12 @@ run on their own threads (one listener, one per connection) and share state with
 | `src/crypto/` | Secret Key, key derivation (Argon2id; legacy PBKDF2 for format 1), AES-256-GCM sealing with associated data |
 | `src/vault/` | items, settings, the decrypted `VaultData`, the on-disk envelope, `Session`, device key, rollback revision, backups and restore, CSV |
 | `src/generator/` | password generation, strength meter, word lists |
-| `src/ssh/` | key creation, import, export and signing; `agent/` serves keys over a Unix socket |
+| `src/ssh/` | key creation, import, export and signing; `agent/` serves keys over a local socket (`ipc`) |
 | `src/recovery/` | splitting the Secret Key into shares and putting it back: GF(256) arithmetic, Shamir's scheme, the share text format with its integrity check |
 | `src/cli/` | `scrigno read` / `run` / `status`: references, what the command line may see, the socket and queue (`hub`), the rules for asking (`broker`), the commands (`client`) |
-| `src/peer.rs` | who is on the other end of a local socket: pid, program path and SHA-256, terminal session, parent chain; Unix only |
+| `src/ipc/` | the local transport of the agent and the command line: an owner-only Unix socket, or a named pipe that only your account can open (overlapped I/O with deadlines, so read and write timeouts work the same) |
+| `src/peer/` | who is on the other end of a local connection: pid, program path and SHA-256, terminal (logon) session, parent chain; read from the kernel on Unix and from the process APIs on Windows |
+| `src/winuser.rs` | Windows only: which account a process runs as, and the access list that gives a pipe to your account alone |
 | `src/watchtower.rs` | security review of the vault (weak, reused, expiring, insecure, leaked) |
 | `src/fuzz_api.rs` | entry points for the fuzzers in `fuzz/`: one function per parser of untrusted input, over raw bytes; compiled only when `cargo fuzz` sets `--cfg fuzzing` (the agent's and the updater's private parsers are reached through `ssh/agent/fuzz.rs` and `update/fuzz.rs`) |
 | `src/update/` | in-app updates: ask GitHub for the latest release (through the system's `curl`), check the minisign signature of `SHA256SUMS` and the archive's SHA-256, take the program out of the archive, put it in place of the running one; makes no connection unless asked |
@@ -126,8 +128,9 @@ built this way: [ADR 0001](adr/0001-in-app-updates.md).
 
 | Area | macOS | Linux | Windows |
 | --- | --- | --- | --- |
-| SSH agent (`ssh/agent/{peer,server}`) | yes | yes | compiled out; `Agent::start` reports it unavailable (`protocol` and `request` compile everywhere, for the shared types) |
-| Command line (`cli/`) | `hub`'s socket and `client` | same | types only; `scrigno` says it is unavailable |
+| Local transport (`ipc/`, `peer/`) | Unix socket `0600`; peer from `LOCAL_PEERPID`, libproc | Unix socket `0600`; peer from `SO_PEERCRED`, `/proc` | named pipe with an access list for your account; peer from the pipe's client process id and the process APIs; no terminal sessions (the logon session stands in) |
+| SSH agent (`ssh/agent/`) | yes | yes | yes, over the pipe |
+| Command line (`cli/`) | `hub`'s socket and `client`; `run` replaces itself with the command | same | the same over the pipe; `run` waits for the command and passes its exit status on |
 | Process hardening (`hardening.rs`) | no core dumps; no debugger attach in release builds | no core dumps, no debugger attach | none |
 | Suspend detection (`idle.rs`) | yes | yes | not needed for idle time; no wake-from-sleep lock |
 | Secret Key store (`device_key.rs`) | Keychain | Secret Service | Credential Manager |
@@ -144,7 +147,7 @@ targets as described in CLAUDE.md (Commands).
 | Secret-bearing types are wiped on drop (`ZeroizeOnDrop`, `Zeroizing`) | `src/vault/item.rs`, `src/crypto/` |
 | Secrets typed into the window live in `SecretText`, never a plain `String` | `src/ui/secret.rs` |
 | Text stays readable in both themes: every text and tint colour in the palettes keeps its WCAG contrast (4.5:1 for text, 3:1 for icons and tiles) | tests in `src/ui/theme/mod.rs` |
-| `unsafe` is denied crate-wide; a few modules opt in with a stated reason | `src/lib.rs`, `src/hardening.rs`, `src/ui/secret.rs`, `src/peer.rs`, `src/zeroizing_alloc.rs` |
+| `unsafe` is denied crate-wide; a few modules opt in with a stated reason | `src/lib.rs`, `src/hardening.rs`, `src/ui/secret.rs`, `src/peer/{unix,windows}.rs`, `src/ipc/windows.rs`, `src/winuser.rs`, `src/zeroizing_alloc.rs` |
 | Upkeep (idle lock, lock on wake, clipboard timer, prompts) runs from `eframe::App::logic`, which eframe calls even while the window is hidden; `ui` is not called then | `src/ui/mod.rs`, test in `src/ui/lifecycle.rs` |
 | Every secret text field is added with `secret_edit`, which clears egui's undo history for it | `src/ui/secret.rs`, test of every call site |
 | `Session::save` checks for a missing or changed file. Only one window can own the data directory | `src/vault/session/mod.rs`, `src/vault/lock.rs` |

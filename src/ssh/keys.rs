@@ -188,13 +188,10 @@ pub fn public_blob(k: &PrivateKey) -> Vec<u8> {
 }
 
 /// SSH_AGENT_RSA_SHA2_256 / _512 flags.
-#[cfg_attr(not(unix), allow(dead_code, reason = "used by the Unix-only SSH agent"))]
 pub const FLAG_RSA_SHA2_256: u32 = 2;
-#[cfg_attr(not(unix), allow(dead_code, reason = "used by the Unix-only SSH agent"))]
 pub const FLAG_RSA_SHA2_512: u32 = 4;
 
 /// Sign data for the agent; returns the encoded signature blob.
-#[cfg_attr(not(unix), allow(dead_code, reason = "used by the Unix-only SSH agent"))]
 pub fn sign(k: &PrivateKey, data: &[u8], flags: u32) -> Result<Vec<u8>, String> {
     sign_with_rng(k, data, flags, &mut SysRng)
 }

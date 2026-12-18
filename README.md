@@ -62,12 +62,12 @@ The name is Italian for *casket*. The interface is in English, and in Italian to
 - **One-time codes (TOTP)**: SHA-1/256/384/512, 6–8 digits, `otpauth://` URLs or bare secrets.
 - **Security review**: flags weak, reused, leaked (offline, against a hash list you download) and expiring
   credentials, insecure `http://` sites and weak RSA keys, with an overall score.
-- **SSH agent** (macOS, Linux): generate or import Ed25519 and RSA keys and serve them over a Unix socket. Each new
+- **SSH agent**: generate or import Ed25519 and RSA keys and serve them over a Unix socket (a named pipe on Windows). Each new
   application (and terminal session) must be approved; the prompt says what is being signed, a login as which user
   on which server or a Git signature. Approvals last until lock, for 4/12/24 hours or until quit, are tied to the
   program's contents, and never cover agent forwarding or a key set to "confirm each use". Supports
   `rsa-sha2-256/512`, Git commit signing and a configurable `agent.toml`.
-- **Command line** (macOS, Linux): `scrigno read` and `scrigno run` for scripts and AI agents. Off by default, only
+- **Command line**: `scrigno read` and `scrigno run` for scripts and AI agents. Off by default, only
   for items you switch on, each request approved in the window.
 - **Recovery**: an Emergency Kit, Secret Key shares you can give to people you trust (Shamir's secret sharing, any
   *k* of *n*), and Secret Key rotation that retires old kits and shares.
@@ -146,6 +146,14 @@ Host *
 
 Check it with `SSH_AUTH_SOCK="<path>" ssh-add -l`. The page also gives copy-ready settings for Git commit signing.
 
+On Windows the agent listens on a named pipe, and OpenSSH is pointed at it with `SSH_AUTH_SOCK` (the SSH agent page shows
+the pipe's name and copies the command):
+
+```powershell
+$env:SSH_AUTH_SOCK = '<pipe name shown on the SSH agent page>'
+ssh-add -l
+```
+
 ### Use the command line
 
 Turn it on in **Settings → SSH / CLI**, then switch on **Allow command-line access** on each item a script may
@@ -190,11 +198,11 @@ New and changed master passwords need at least 15 characters after trimming. Exi
   Rotate the key in **Settings → Recovery** if exposed. Save the new key before activating it.
 - The vault file is `0600` and authenticated end to end; every save checks that the file on disk was not changed by
   someone else.
-- The SSH agent and command-line sockets are `0600`, and every new program must be approved.
+- The SSH agent and command-line sockets are `0600` (on Windows their pipes let in your account alone), and every new
+  program must be approved.
 - Nothing is sent over the network, except an update check you ask for (or turn on) to GitHub; an update is installed
   only with a valid release signature. The breach check compares password hashes with a list you download yourself.
-- Not yet: independent audit, code-signed releases (so no Touch ID or Windows Hello unlock), and the SSH agent and
-  command line on Windows.
+- Not yet: independent audit, and code-signed releases (so no Touch ID or Windows Hello unlock).
 
 What is protected, from whom, and every known gap: [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md). To report a
 vulnerability, follow [SECURITY.md](SECURITY.md); please do not open a public issue.
@@ -204,7 +212,9 @@ vulnerability, follow [SECURITY.md](SECURITY.md); please do not open a public is
 - **No sync, by design.** Move the vault between machines with a backup and restore; a synced folder works for one
   writer at a time (concurrent edits are refused, not merged).
 - **No browser extension or autofill** and no mobile app.
-- **Windows** has no SSH agent and no command line yet: both use Unix sockets.
+- **On Windows** an approval for a program covers it anywhere in your Windows session (there are no terminal sessions
+  to tell apart), and `scrigno run` waits for its command instead of becoming it. Details in the
+  [threat model](docs/THREAT_MODEL.md).
 - **Memory can be swapped out while the vault is unlocked.** Use full-disk encryption and an encrypted swap (macOS
   does; on Linux and Windows it is a setting). Details in the [threat model](docs/THREAT_MODEL.md).
 

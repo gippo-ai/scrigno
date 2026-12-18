@@ -17,7 +17,7 @@ impl App {
             "[user]\n  signingkey = {}\n[gpg]\n  format = ssh\n[commit]\n  gpgsign = true\n",
             ssh.public_key
         );
-        let env = format!("export SSH_AUTH_SOCK=\"{}\"", sock.display());
+        let env = agent::usage::env_command(&sock);
         let mut open = true;
         let mut copy: Option<(String, &str)> = None;
         let window = egui::Window::new(t!("Git commit signing", "Firma dei commit Git"))

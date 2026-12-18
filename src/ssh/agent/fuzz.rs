@@ -1,6 +1,6 @@
 //! Entry points for the fuzzers (see `crate::fuzz_api`) into what is private to the agent: the handling of a raw
-//! message, and the parsers of what a client sends inside a signing or session-binding request. Fuzzing builds on
-//! Unix only; never part of a normal build.
+//! message, and the parsers of what a client sends inside a signing or session-binding request. Never part of a
+//! normal build.
 
 use super::Agent;
 use super::protocol::Reader;
