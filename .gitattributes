@@ -1,2 +1,4 @@
 # Signed test fixtures: their bytes are what the signature covers, so git must never change line endings.
 src/update/testdata/** -text
+# The fuzzers' starting inputs are exact bytes too.
+fuzz/seeds/** -text

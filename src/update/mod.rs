@@ -7,6 +7,8 @@
 //! the vault, and makes no connection unless `check` or `download_and_install` is called.
 
 mod archive;
+#[cfg(fuzzing)]
+pub mod fuzz;
 mod github;
 mod install;
 mod verify;

@@ -1,0 +1,5 @@
+# cargo-fuzz needs a nightly compiler (sanitizers). Pinned by date so a run can be repeated; Dependabot does not bump
+# this one: move it by hand when a newer nightly is wanted. The app itself is built with the stable one in ../rust-toolchain.toml.
+[toolchain]
+channel = "nightly-2026-12-16"
+profile = "minimal"

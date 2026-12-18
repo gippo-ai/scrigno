@@ -1,0 +1,110 @@
+name: Fuzz
+
+# Coverage-guided fuzzing (libFuzzer through cargo-fuzz) of every parser of untrusted input: see fuzz/ and
+# docs/ARCHITECTURE.md. Every night each target runs for ten minutes from the corpus the previous nights grew; a run
+# can be started by hand with its own length; and a change to the fuzzers themselves gets a 20-second run per target so
+# they do not rot. It never gates a pull request or a release: a crash is a bug to fix, and the input is attached.
+on:
+  schedule:
+    - cron: "43 3 * * *"
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: Seconds to fuzz each target
+        default: "300"
+  pull_request:
+    paths:
+      - fuzz/**
+      - src/fuzz_api.rs
+      - .github/workflows/fuzz.yml
+
+permissions: {}
+
+concurrency:
+  group: fuzz-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  targets:
+    name: List the fuzz targets
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      names: ${{ steps.list.outputs.names }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: fuzz
+      - name: Read them from fuzz/Cargo.toml
+        id: list
+        # one source of truth: a target added to the crate is fuzzed from the next run on
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, tomllib
+          with open("fuzz/Cargo.toml", "rb") as f:
+              bins = tomllib.load(f)["bin"]
+          print("names=" + json.dumps(sorted(b["name"] for b in bins)))
+          PY
+
+  fuzz:
+    name: Fuzz ${{ matrix.target }}
+    needs: targets
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.targets.outputs.names) }}
+    env:
+      TARGET: ${{ matrix.target }}
+      EVENT: ${{ github.event_name }}
+      REQUESTED_SECONDS: ${{ inputs.seconds }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # the app's own pinned toolchain builds cargo-fuzz; the nightly the fuzzers need comes from fuzz/rust-toolchain.toml
+      - uses: ./.github/actions/setup-rust
+        with:
+          cache: "false"
+      - name: Install cargo-fuzz and the pinned nightly
+        run: |
+          cargo install cargo-fuzz --locked --version 0.13.2
+          cd fuzz && rustup toolchain install --no-self-update && rustc --version
+      # what earlier nights grew, so each night starts where the last one stopped; written back only by runs on main
+      - name: Restore the corpus
+        id: corpus
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: fuzz/corpus/${{ matrix.target }}
+          key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
+          restore-keys: fuzz-corpus-${{ matrix.target }}-
+      - name: Fuzz
+        run: |
+          case "$EVENT" in
+            schedule) seconds=600 ;;
+            workflow_dispatch) seconds="$REQUESTED_SECONDS" ;;
+            *) seconds=20 ;;
+          esac
+          [[ "$seconds" =~ ^[0-9]+$ ]] || { echo "seconds must be a number" >&2; exit 2; }
+          fuzz/run.sh "$TARGET" "$seconds"
+      - name: Keep the corpus
+        if: ${{ always() && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: fuzz/corpus/${{ matrix.target }}
+          key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
+      # the input that crashed, hung or ran out of memory; replay it with `cargo fuzz run <target> <file>`
+      - name: Keep the crashing input
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-crash-${{ matrix.target }}
+          path: fuzz/artifacts/${{ matrix.target }}/
+          if-no-files-found: warn
+          retention-days: 30

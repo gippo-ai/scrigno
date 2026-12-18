@@ -15,7 +15,8 @@ run on their own threads (one listener, one per connection) and share state with
 
 | Module | Responsibility |
 | --- | --- |
-| `src/main.rs` | applies hardening first, loads the interface language, parses `--screenshot` (with `--view`, `--dark`, `--size`, `--lang`), opens the window |
+| `src/main.rs` | the entry point: calls `scrigno::run` |
+| `src/lib.rs` | the module tree, the global allocator and `run`: applies hardening first, loads the interface language, parses `--screenshot` (with `--view`, `--dark`, `--size`, `--lang`), opens the window |
 | `src/hardening.rs` | best-effort process hardening (no core dumps, no debugger attach); Unix only |
 | `src/crypto/` | Secret Key, key derivation (Argon2id; legacy PBKDF2 for format 1), AES-256-GCM sealing with associated data |
 | `src/vault/` | items, settings, the decrypted `VaultData`, the on-disk envelope, `Session`, device key, rollback revision, backups and restore, CSV |
@@ -25,6 +26,7 @@ run on their own threads (one listener, one per connection) and share state with
 | `src/cli/` | `scrigno read` / `run` / `status`: references, what the command line may see, the socket and queue (`hub`), the rules for asking (`broker`), the commands (`client`) |
 | `src/peer.rs` | who is on the other end of a local socket: pid, program path and SHA-256, terminal session, parent chain; Unix only |
 | `src/watchtower.rs` | security review of the vault (weak, reused, expiring, insecure, leaked) |
+| `src/fuzz_api.rs` | entry points for the fuzzers in `fuzz/`: one function per parser of untrusted input, over raw bytes; compiled only when `cargo fuzz` sets `--cfg fuzzing` (the agent's and the updater's private parsers are reached through `ssh/agent/fuzz.rs` and `update/fuzz.rs`) |
 | `src/update/` | in-app updates: ask GitHub for the latest release (through the system's `curl`), check the minisign signature of `SHA256SUMS` and the archive's SHA-256, take the program out of the archive, put it in place of the running one; makes no connection unless asked |
 | `src/breach.rs` | offline binary search of a leaked-password SHA-1 list (never loaded into memory) |
 | `src/totp.rs` | one-time codes |
@@ -62,7 +64,7 @@ flowchart LR
 
 The diagram leaves out the leaf helper `time` (used by `vault`, `ssh` and `watchtower`) and `demo` (used by `ui`
 for `--screenshot`). `crypto`, `vault` and `ssh` do not import `ui`; `vault` and `ssh/agent` say so in their `//!`
-headers, and CLAUDE.md makes it a convention. Only `ui/` and `main.rs` use egui.
+headers, and CLAUDE.md makes it a convention. Only `ui/` and `lib.rs` use egui.
 
 ## Key flows
 
@@ -142,10 +144,11 @@ targets as described in CLAUDE.md (Commands).
 | Secret-bearing types are wiped on drop (`ZeroizeOnDrop`, `Zeroizing`) | `src/vault/item.rs`, `src/crypto/` |
 | Secrets typed into the window live in `SecretText`, never a plain `String` | `src/ui/secret.rs` |
 | Text stays readable in both themes: every text and tint colour in the palettes keeps its WCAG contrast (4.5:1 for text, 3:1 for icons and tiles) | tests in `src/ui/theme/mod.rs` |
-| `unsafe` is denied crate-wide; a few modules opt in with a stated reason | `src/main.rs`, `src/hardening.rs`, `src/ui/secret.rs`, `src/peer.rs`, `src/zeroizing_alloc.rs` |
+| `unsafe` is denied crate-wide; a few modules opt in with a stated reason | `src/lib.rs`, `src/hardening.rs`, `src/ui/secret.rs`, `src/peer.rs`, `src/zeroizing_alloc.rs` |
 | Upkeep (idle lock, lock on wake, clipboard timer, prompts) runs from `eframe::App::logic`, which eframe calls even while the window is hidden; `ui` is not called then | `src/ui/mod.rs`, test in `src/ui/lifecycle.rs` |
 | Every secret text field is added with `secret_edit`, which clears egui's undo history for it | `src/ui/secret.rs`, test of every call site |
 | `Session::save` checks for a missing or changed file. Only one window can own the data directory | `src/vault/session/mod.rs`, `src/vault/lock.rs` |
 | Idle and clipboard timers use `idle::Activity`, never a bare `Instant` (which stops during sleep) | `src/idle.rs` |
+| Fuzzing code never reaches a release: it sits behind `cfg(fuzzing)`, which only `cargo fuzz` sets, and `fuzz/` is a separate crate and workspace with its own nightly toolchain | `src/fuzz_api.rs`, `fuzz/Cargo.toml`, `fuzz/rust-toolchain.toml` |
 | Hand-written source files stay under 500 lines | `scripts/check-loc.sh`, `.claude/hooks/check-loc.sh` |
 | Every module opens with a `//!` comment; docs links and the CONTRIBUTING layout match the repo | `scripts/check-docs.py` (pre-commit `docs-check`, CI `docs` job) |

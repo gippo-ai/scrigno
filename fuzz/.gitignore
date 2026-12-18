@@ -1,0 +1,5 @@
+target
+artifacts
+coverage
+# the working corpus the fuzzer grows (CI keeps it as an artifact); the committed starting points are in seeds/
+corpus

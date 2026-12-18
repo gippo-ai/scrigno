@@ -26,6 +26,8 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
 - `bash scripts/repro-build.sh [target]` - release build with normalised paths, the same one the release job runs;
   Linux output is identical from any checkout path (CI checks it in `security.yml`), macOS only from the same path
   on an Intel Mac (the release builds both Mac targets on `macos-15-intel`).
+- `fuzz/run.sh <target> [seconds]` - fuzz one parser (`cargo install cargo-fuzz --locked` once; the nightly compiler is pinned in
+  `fuzz/rust-toolchain.toml`). Seeds are in `fuzz/seeds/`, the grown corpus (`fuzz/corpus/`) and crashes (`fuzz/artifacts/`) are not committed
 - `python3 scripts/check-docs.py` and `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --document-private-items --locked` -
   docs checks: links, paths, the CONTRIBUTING layout, `//!` headers, rustdoc warnings. They run as the `docs-check` pre-commit
   hook (commit), `cargo-doc` (push) and the `docs` CI job, which `CI OK` requires
@@ -96,7 +98,7 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
 - Parsers of untrusted input get property tests (`proptest`, in a `hostile_input` test module next to the code): no
   panics on arbitrary input, and round-trips where there is one. `proptest-regressions/` holds the cases they once
   found and is committed. Slice strings by `chars()` or `get(..)`, never `&s[a..b]` with computed byte indices.
-- `unsafe_code` is denied in `main.rs`; a module that needs it says so with `#![allow(unsafe_code, reason = ...)]` and
+- `unsafe_code` is denied in `lib.rs` (all modules live in the library; `main.rs` only calls `scrigno::run`); a module that needs it says so with `#![allow(unsafe_code, reason = ...)]` and
   every block has a `// SAFETY:` comment (`clippy::undocumented_unsafe_blocks` is denied, tests included).
 - UI fields holding secrets use `ui::secret::SecretText` (wiped on clear/drop), never a plain `String`, and are added with
   `ui.secret_edit(...)` (egui keeps every typed text for undo; `secret_edit` clears that history). A test fails if a
@@ -121,6 +123,11 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
 - Shortcut labels are written the macOS way and go through `widgets::shortcut` (Ctrl/Maiusc on Linux and Windows).
 - Navigation away from an item being edited goes through `App::leave_draft`, which keeps an edit with changes open.
   egui's `Id::new` is deprecated: use `Id::unique`.
+- Fuzzing (`fuzz/`, `src/fuzz_api.rs`): the program is a library (`src/lib.rs`) plus a one-line `main.rs`, so the fuzz crate can import it.
+  Entry points exist only under `cfg(fuzzing)` (`fuzz_api`, `ssh/agent/fuzz.rs`, `update/fuzz.rs`); never make one `pub` outside it.
+  A new parser of untrusted input gets a wrapper, a target (`[[bin]]` in `fuzz/Cargo.toml`: the CI matrix reads it from there) and
+  seeds; every finding gets a regression test in the normal suite before the fix. Seeds hold synthetic data only (the ssh key seeds are
+  throwaway keys, allowlisted in `.gitleaks.toml` and the `detect-private-key` hook) and are kept byte-exact (`.gitattributes`, hook excludes).
 - Updates (`src/update/`, the only network code): HTTPS goes through the system's `curl` (never add a TLS crate: their
   crypto compiles C). Trust is the minisign signature of `SHA256SUMS` with the comment `scrigno v<version>`, checked
   against `TRUSTED_KEYS` in `verify.rs`; `minisign.pub` must hold one of them (a test checks it). To change keys, add the

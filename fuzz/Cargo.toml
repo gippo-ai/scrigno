@@ -1,0 +1,123 @@
+[package]
+name = "scrigno-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Not part of the app's workspace: the fuzzers need a nightly compiler and their own lockfile.
+[workspace]
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+scrigno = { path = ".." }
+
+[profile.release]
+debug = 1
+
+[[bin]]
+name = "vault_envelope"
+path = "fuzz_targets/vault_envelope.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "breach_list"
+path = "fuzz_targets/breach_list.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "csv_import"
+path = "fuzz_targets/csv_import.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "agent_message"
+path = "fuzz_targets/agent_message.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "agent_request"
+path = "fuzz_targets/agent_request.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ssh_key_import"
+path = "fuzz_targets/ssh_key_import.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "agent_config"
+path = "fuzz_targets/agent_config.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "cli_reference"
+path = "fuzz_targets/cli_reference.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "cli_message"
+path = "fuzz_targets/cli_message.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "otpauth"
+path = "fuzz_targets/otpauth.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "recovery_shares"
+path = "fuzz_targets/recovery_shares.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "update_release_json"
+path = "fuzz_targets/update_release_json.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "update_archive"
+path = "fuzz_targets/update_archive.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "update_signature"
+path = "fuzz_targets/update_signature.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "update_notes"
+path = "fuzz_targets/update_notes.rs"
+test = false
+doc = false
+bench = false

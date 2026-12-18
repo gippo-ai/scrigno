@@ -7,7 +7,7 @@ It looks at tracked and untracked-but-not-ignored files, so it also works on a b
 Checks:
   1. Relative Markdown links, HTML src/href attributes and #anchors resolve.
   2. Inline-code repo paths (`src/...`, `docs/...`, `scripts/...`, `.github/...`, `.claude/...`) and `NAME.md`
-     files exist.
+     files exist (not in docs/superpowers/: specs and plans name the files they are about to create).
   3. README.md and docs/ never point at gitignored files: they do not exist in a fresh clone.
   4. The "Project layout" tree in CONTRIBUTING.md lists every module under src/ and names nothing that is gone.
   5. Every .rs file opens with a `//!` doc comment (CLAUDE.md convention; tests.rs files are exempt).
@@ -94,7 +94,7 @@ def check_link(doc: Path, number: int, target: str) -> None:
 
 
 def check_inline_path(doc: Path, number: int, token: str) -> None:
-    if not REPO_PATH.match(token) or token in GENERATED:
+    if not REPO_PATH.match(token) or token in GENERATED or ROOT / "docs" / "superpowers" in doc.parents:
         return
     if is_ignored(token):
         if not may_name_ignored(doc):

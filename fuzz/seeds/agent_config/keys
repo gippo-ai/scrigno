@@ -1,0 +1,6 @@
+[[ssh_keys]]
+item = "GitHub"
+confirm_each_use = true
+
+[[ssh_keys]]
+item = "Server"

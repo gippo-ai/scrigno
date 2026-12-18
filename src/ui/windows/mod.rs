@@ -11,7 +11,7 @@ mod restore;
 mod rollback;
 mod ssh_approval;
 mod ssh_export;
-mod update;
+pub(crate) mod update;
 
 use crate::ui::App;
 use crate::ui::state::Screen;

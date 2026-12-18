@@ -9,3 +9,7 @@ description = "Fake Stripe test key used as sample data in the demo vault (src/d
 condition = "AND"
 paths = ['''^src/demo\.rs$''']
 regexes = ['''sk_test_51Hx8demo0000''']
+
+[[allowlists]]
+description = "Throwaway private keys, generated for the fuzzers as inputs of the key importer (fuzz/seeds/ssh_key_import)"
+paths = ['''^fuzz/seeds/ssh_key_import/''']

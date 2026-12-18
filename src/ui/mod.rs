@@ -28,7 +28,7 @@ mod theme;
 mod updates;
 mod vector;
 mod widgets;
-mod windows;
+pub(crate) mod windows;
 
 use crate::cli::broker::{Broker, Grant};
 use crate::cli::hub::Hub;

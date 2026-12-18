@@ -1,0 +1,4 @@
+name,url,username,password,notes,otpauth
+GitHub,https://github.com,anna,s3cret!,work account,
+Bank,https://bank.example,anna.r,"pass,word","line one
+line two",otpauth://totp/Bank:anna?secret=GEZDGNBVGY3TQOJQ&issuer=Bank

@@ -47,8 +47,8 @@ impl Conn {
         }
     }
 
-    /// A connection from nobody in particular, for tests.
-    #[cfg(test)]
+    /// A connection from nobody in particular, for tests and the fuzzers.
+    #[cfg(any(test, fuzzing))]
     pub(super) fn anonymous(process: &str) -> Self {
         Conn::new(0, 0, String::new(), process.into())
     }

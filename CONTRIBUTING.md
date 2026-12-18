@@ -40,6 +40,23 @@ After touching `#[cfg]` code, also run Clippy for the other platforms (analysis 
 `cargo clippy --target x86_64-pc-windows-msvc --all-targets -- -D warnings`, and the same for
 `x86_64-unknown-linux-gnu`.
 
+### Fuzz a parser
+
+The code that reads untrusted input is fuzzed (libFuzzer through `cargo-fuzz`, in `fuzz/`; CI runs every target nightly,
+see `.github/workflows/fuzz.yml`). To run one target for a minute:
+
+```sh
+cargo install cargo-fuzz --locked
+fuzz/run.sh vault_envelope 60      # targets: fuzz/fuzz_targets/; the nightly compiler is pinned in fuzz/rust-toolchain.toml
+```
+
+A crash, hang or out-of-memory input lands in `fuzz/artifacts/<target>/`. Replay it with
+`cd fuzz && cargo fuzz run <target> artifacts/<target>/<file>`, add it as a regression test next to the other
+`hostile_input` tests of the code it broke (it must fail first), then fix the code. A new parser of untrusted input gets
+a wrapper in `src/fuzz_api.rs` (a function over `&[u8]` that never panics by itself), a file in `fuzz/fuzz_targets/` with
+a `[[bin]]` entry in `fuzz/Cargo.toml`, and a few small valid inputs in `fuzz/seeds/<target>/` (synthetic data only; the
+grown corpus is not committed). `cfg(fuzzing)` code is compiled only by `cargo fuzz`, never into a release.
+
 To look at the window without a vault, render it from sample data:
 
 ```sh
@@ -54,10 +71,12 @@ cargo run -- --screenshot docs/screenshot.png --view home
 
 ```
 src/
-├── main.rs        window setup
+├── main.rs        the entry point: calls `run`
+├── lib.rs         every module, and `run`: hardening, the command line, window setup
 ├── i18n/          interface language: English (default) or Italian, the t!/tf! text pairs
 ├── crypto/        Argon2id KDF, Secret Key, AES-256-GCM sealing with associated data
 ├── demo.rs        sample vault for the screenshot
+├── fuzz_api.rs    entry points for the fuzzers in fuzz/ (only compiled when fuzzing)
 ├── hardening.rs   no core dumps, no debugger attach (Unix only)
 ├── idle.rs        idle time and sleep detection that count the time the machine was suspended
 ├── textsafe.rs    makes text from outside safe to show next to a decision
@@ -75,6 +94,9 @@ src/
 ├── ssh/           key handling and the SSH agent (config, protocol, request, server)
 └── ui/            egui interface: screens, detail pane, pages, windows, theme, icons, brand images
 ```
+
+`fuzz/` (outside `src/`) holds the coverage-guided fuzzers: one target per parser of untrusted input, their
+starting inputs in `fuzz/seeds/`, and `fuzz/run.sh <target> [seconds]` to run one.
 
 The domain layers (`crypto`, `vault`, `generator`, `ssh`) never depend on the UI. Module responsibilities, the
 unlock and save flows and the platform split are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); the visual system is

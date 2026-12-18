@@ -13,6 +13,8 @@
 )]
 
 mod config;
+#[cfg(all(fuzzing, unix))]
+pub mod fuzz;
 mod protocol;
 mod request;
 #[cfg(unix)]

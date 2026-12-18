@@ -154,7 +154,7 @@ impl App {
 /// Release notes as semantic-release writes them (Markdown), as plain lines: `(true, _)` for a section heading. The
 /// version heading is left out (the window title says it), links keep their text, commit references go. Every line
 /// goes through `textsafe`: the notes come from the network.
-fn readable_notes(markdown: &str) -> Vec<(bool, String)> {
+pub(crate) fn readable_notes(markdown: &str) -> Vec<(bool, String)> {
     let mut out = Vec::new();
     for line in markdown.lines().map(str::trim).filter(|l| !l.is_empty()) {
         if line.starts_with("## ") || line.starts_with("# ") {

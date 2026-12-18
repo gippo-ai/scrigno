@@ -22,7 +22,7 @@ eframe = { version = "0.37", default-features = false, features = [
     "wgpu",
     "x11",
 ] }
-# must stay on eframe's winit version: main.rs reaches into it for the macOS activation policy. Kept for every
+# must stay on eframe's winit version: `run` in lib.rs reaches into it for the macOS activation policy. Kept for every
 # target because it also turns on winit's default features (the platform backends) that eframe leaves to its users.
 winit = "0.30"
 # eframe's `clipboard` feature turns on arboard's image support anyway; this only avoids asking for more
@@ -79,6 +79,10 @@ windows-native-keyring-store = "1.1.0"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus-secret-service-keyring-store = { version = "1.0.1", features = ["rt-async-io-crypto-rust"] }
+
+# `fuzzing` is set by cargo-fuzz (see fuzz/), never in a normal build
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(fuzzing)'] }
 
 [profile.dev.package."*"]
 opt-level = 3

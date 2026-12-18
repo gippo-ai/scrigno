@@ -1,0 +1,1 @@
+otpauth://totp/Bank%3Aanna%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=Bank&algorithm=SHA512&digits=8&period=60

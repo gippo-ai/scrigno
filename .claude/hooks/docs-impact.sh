@@ -12,7 +12,7 @@ session=$(jq -r '.session_id // empty' <<<"$input")
 case "$file" in
   */src/crypto/* | */src/recovery/* | */src/hardening.rs | */src/idle.rs | */src/vault/storage.rs | \
     */src/vault/device_key.rs | */src/vault/revision.rs | */src/vault/session/* | */src/ssh/agent/* | \
-    */src/ssh/keys.rs | */deny.toml | */.github/workflows/* | */scripts/repro-build.sh) ;;
+    */src/ssh/keys.rs | */src/fuzz_api.rs | */src/update/* | */fuzz/fuzz_targets/* | */deny.toml | */.github/workflows/* | */scripts/repro-build.sh) ;;
   *) exit 0 ;;
 esac
 

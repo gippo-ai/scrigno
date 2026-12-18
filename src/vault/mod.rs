@@ -12,7 +12,7 @@ pub mod password;
 mod revision;
 mod session;
 mod settings;
-mod storage;
+pub(crate) mod storage;
 
 pub use data::{ACTIVITY_KEEP, ActivityEntry, RecoveryInfo, VaultData, VaultInfo, outcome};
 pub use device_key::{Location, device_key_hint};

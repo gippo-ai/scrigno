@@ -1,0 +1,9 @@
+## [0.6.0](https://github.com/gippo-ai/scrigno/compare/v0.5.0...v0.6.0) (2026-12-17)
+
+### Features
+
+* update Scrigno from the app, from signed GitHub releases ([bdf104b](https://github.com/gippo-ai/scrigno/commit/bdf104b))
+
+### Bug Fixes
+
+* **update:** replace the program on Windows by renaming

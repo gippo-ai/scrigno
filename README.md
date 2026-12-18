@@ -42,7 +42,8 @@ No cloud, no online account, no telemetry.
 - **Secrets for scripts and AI agents, on your terms.** `scrigno run` hands a secret to a command only after you
   approve it in a window that says who is asking.
 - **Checkable.** GPL-3.0 source, an explicit [threat model](docs/THREAT_MODEL.md) that lists its own gaps, Linux
-  release builds you can reproduce byte for byte, and an offline breach check.
+  release builds you can reproduce byte for byte, nightly fuzzing of every parser of untrusted input, and an offline
+  breach check.
 
 The name is Italian for *casket*. The interface is in English, and in Italian too.
 

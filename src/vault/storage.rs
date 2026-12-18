@@ -11,7 +11,7 @@ pub(super) const MAX_BYTES: u64 = 256 * 1024 * 1024;
 pub(super) const MAX_ALIAS_BYTES: usize = 4096;
 
 #[derive(Serialize, Deserialize)]
-pub(super) struct Envelope {
+pub(crate) struct Envelope {
     pub(super) format: u32,
     pub(super) account_name: String,
     pub(super) account_id: String,
@@ -24,7 +24,7 @@ pub(super) struct Envelope {
 
 impl Envelope {
     /// Structural checks only. The account is untrusted until both tags verify.
-    pub(super) fn parse(text: &str) -> Result<Self, String> {
+    pub(crate) fn parse(text: &str) -> Result<Self, String> {
         use base64::{Engine, engine::general_purpose::STANDARD as B64};
         let invalid = t!("Invalid vault header", "Intestazione dell'archivio non valida");
         if text.len() as u64 > MAX_BYTES {
