@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.9.0](https://github.com/gippo-ai/scrigno/compare/v0.8.4...v0.9.0) (2026-12-19)
+
+### Features
+
+* **ui:** redesign the window with frosted surfaces, ringed wells and one violet action ([365415e](https://github.com/gippo-ai/scrigno/commit/365415e9815570bd86db09328375b6fd868c613f))
+
 ## [0.8.4](https://github.com/gippo-ai/scrigno/compare/v0.8.3...v0.8.4) (2026-12-19)
 
 ### Bug Fixes
