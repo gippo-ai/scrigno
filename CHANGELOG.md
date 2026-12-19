@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.8.1](https://github.com/gippo-ai/scrigno/compare/v0.8.0...v0.8.1) (2026-12-19)
+
+### Bug Fixes
+
+* **cli:** separate the variables from the command in what the person approves ([1be078b](https://github.com/gippo-ai/scrigno/commit/1be078b5c504735f1916748f9effe17120dab04f))
+
 ## [0.8.0](https://github.com/gippo-ai/scrigno/compare/v0.7.0...v0.8.0) (2026-12-19)
 
 ### Features
