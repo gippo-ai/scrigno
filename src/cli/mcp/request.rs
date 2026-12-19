@@ -1,7 +1,7 @@
 //! The arguments of `scrigno_run`, checked before anything is asked of the person, and the text an agent reads back.
 
 use super::run;
-use crate::cli::client::{quote, valid_name};
+use crate::cli::client::{quote, shown_command, valid_name};
 use crate::cli::protocol::{MAX_PURPOSE, MAX_REFS};
 use crate::cli::reference::Reference;
 use serde_json::{Map, Value};
@@ -78,15 +78,15 @@ impl RunRequest {
         let mapping = self
             .env
             .iter()
-            .map(|(name, reference)| quote(&format!("{name}={reference}")));
-        let words: Vec<String> = mapping.chain(self.command.iter().map(|w| quote(w))).collect();
+            .map(|(name, reference)| (name.as_str(), reference.as_str()));
+        let shown = shown_command(mapping, self.command.iter().map(String::as_str));
         let dir = self
             .cwd
             .clone()
             .or_else(|| std::env::current_dir().ok())
             .map(|d| d.display().to_string())
             .unwrap_or_default();
-        let purpose = format!("scrigno mcp -- {}    [in {}]", words.join(" "), quote(&dir));
+        let purpose = format!("scrigno mcp -- {shown}    [in {}]", quote(&dir));
         if purpose.chars().count() > MAX_PURPOSE {
             return Err(tf!(
                 "the command is too long to show the person (over {MAX_PURPOSE} characters): put it in a script file and run that",

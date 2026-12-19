@@ -285,18 +285,9 @@ fn run(args: &[String]) -> Result<(), Failure> {
     for (_, r) in &refs {
         Reference::parse(r).map_err(|e| fail(2, e))?;
     }
-    // which variable gets which secret is part of what the person approves, and every word is quoted as a shell would
-    // need it, so two different commands never read the same (a standing approval is tied to this text)
-    let words: Vec<String> = refs
-        .iter()
-        .map(|(i, r)| quote(&format!("{}={r}", env[*i].0)))
-        .chain(
-            std::iter::once(*program)
-                .chain(program_args.iter().copied())
-                .map(|w| quote(w)),
-        )
-        .collect();
-    let purpose = format!("scrigno run -- {}", words.join(" "));
+    let mapping = refs.iter().map(|(i, r)| (env[*i].0.as_str(), r.as_str()));
+    let words = std::iter::once(program.as_str()).chain(program_args.iter().map(|s| s.as_str()));
+    let purpose = format!("scrigno run -- {}", shown_command(mapping, words));
     let texts: Vec<String> = refs.iter().map(|(_, r)| r.clone()).collect();
     let values = read_values(&socket_path(), &texts, &purpose)?;
     for ((i, _), value) in refs.iter().zip(&values) {
@@ -336,6 +327,20 @@ fn start(program: &str, args: &[&String], env: Vec<(String, String)>) -> Result<
     let mut child = child.map_err(|e| cannot_start(program, &e))?;
     let code = child.wait().ok().and_then(|status| status.code()).unwrap_or(1);
     std::process::exit(code)
+}
+
+/// A command as the person approves it, `env NAME=reference ... -- program arguments...`: which variable gets which
+/// secret, then the words, each quoted (`quote`). A standing approval is tied to this text, so different requests must
+/// never read the same: a mapping always holds `=` and is never `--`, so the first `--` is where the command begins.
+pub(super) fn shown_command<'a>(
+    mapping: impl Iterator<Item = (&'a str, &'a str)>,
+    command: impl Iterator<Item = &'a str>,
+) -> String {
+    let mut words = vec!["env".to_string()];
+    words.extend(mapping.map(|(name, reference)| quote(&format!("{name}={reference}"))));
+    words.push("--".into());
+    words.extend(command.map(quote));
+    words.join(" ")
 }
 
 /// A word as a shell would need it written: as it is when it has nothing special, in single quotes when it has, and
@@ -427,6 +432,16 @@ mod tests {
                 assert_ne!(a, b);
             }
         }
+    }
+
+    #[test]
+    fn a_command_word_cannot_pass_for_a_variable() {
+        let r = "scrigno://Personal/GitHub/password";
+        // one variable and a command that starts with what looks like a second one, against two variables
+        let fake = shown_command([("A", r)].into_iter(), ["B=x", "sh"].into_iter());
+        let real = shown_command([("A", r), ("B", "x")].into_iter(), ["sh"].into_iter());
+        assert_ne!(fake, real);
+        assert_eq!(real, format!("env A={r} B=x -- sh"));
     }
 
     proptest::proptest! {

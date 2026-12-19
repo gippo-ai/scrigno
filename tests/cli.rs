@@ -149,7 +149,7 @@ fn run_puts_the_secrets_in_the_environment_of_the_command_and_nowhere_else() {
     );
     // which variable gets which secret is shown too: it is part of what the person approves
     let named = format!(
-        "scrigno run -- A=scrigno://Personal/One/password B=scrigno://Personal/Two/password {} {}",
+        "scrigno run -- env A=scrigno://Personal/One/password B=scrigno://Personal/Two/password -- {} {}",
         command[0], command[1]
     );
     assert!(request["purpose"].as_str().unwrap().starts_with(&named));
