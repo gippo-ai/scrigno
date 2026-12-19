@@ -299,18 +299,19 @@ impl Listener {
         };
         let stream = Stream::new(pipe);
         // waits for a client, for as long as it takes (`close` is one that only wakes it)
-        match transfer(&stream.handle, INFINITE, |h, ov| {
+        let connected = match transfer(&stream.handle, INFINITE, |h, ov| {
             // SAFETY: `h` is the open pipe instance and `ov` outlives the operation (see `transfer`).
             unsafe { ConnectNamedPipe(h, ov) }
         }) {
-            Ok(_) => {}
+            Ok(_) => Ok(()),
             // the client got in before this call: connected all the same
-            Err(e) if e.raw_os_error() == Some(ERROR_PIPE_CONNECTED as i32) => {}
-            Err(e) => return Err(e),
-        }
-        // keep an instance waiting before the client is handed over, so the name is never without one
+            Err(e) if e.raw_os_error() == Some(ERROR_PIPE_CONNECTED as i32) => Ok(()),
+            // typically a client that connected and left before this call (ERROR_NO_DATA)
+            Err(e) => Err(e),
+        };
+        // keep an instance waiting before this one is handed over or dropped, so the name is never without one
         *self.next.lock().unwrap() = instance(&self.name, &self.owner).ok();
-        Ok(stream)
+        connected.map(|()| stream)
     }
 }
 

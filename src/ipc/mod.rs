@@ -61,10 +61,11 @@ mod tests {
         let server = std::thread::spawn(move || {
             let mut served = 0;
             for conn in listener.incoming() {
-                let mut stream = conn.unwrap();
+                // the connection that close() makes to wake the loop says nothing, and on Windows it may already be
+                // gone when the accept completes ("the pipe is being closed"): either way the loop is over
+                let Ok(mut stream) = conn else { break };
                 let mut buf = [0u8; 5];
                 if stream.read_exact(&mut buf).is_err() {
-                    // the connection that close() makes to wake the loop says nothing
                     break;
                 }
                 stream.write_all(&buf).unwrap();
