@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.8.2](https://github.com/gippo-ai/scrigno/compare/v0.8.1...v0.8.2) (2026-12-19)
+
+### Bug Fixes
+
+* **cli:** withdraw abandoned requests and arm each approval prompt on its own ([6245e17](https://github.com/gippo-ai/scrigno/commit/6245e17e9fd04c74e61e35e1baf948547da656bb))
+
 ## [0.8.1](https://github.com/gippo-ai/scrigno/compare/v0.8.0...v0.8.1) (2026-12-19)
 
 ### Bug Fixes
