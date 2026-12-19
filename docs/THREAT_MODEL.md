@@ -61,7 +61,8 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
   closed by locking is not a refusal), at most four requests wait at once, a refusal nobody was asked about is logged once
   every ten seconds per program and reason,
   and the buttons of a prompt ignore input until it has been in front, with no mouse button or key held down, for a
-  second, and a new prompt takes the keyboard focus away, so a click or keystroke meant for another window cannot answer
+  second (going behind starts the wait over; a press once it is armed is the answer), and a new prompt takes the
+  keyboard focus away, so a click or keystroke meant for another window cannot answer
   a prompt that the window brought forward under it, nor one that replaced the prompt it was meant for. Timed approvals use a clock that keeps counting while the machine sleeps, and the settings page can revoke all. The legacy SHA-1 `ssh-rsa` signature is refused unless allowed in the settings. The last 500 requests are
   logged inside the sealed vault.
 - **Backups are checked copies of the sealed file.** A backup is made only from a vault file that still authenticates

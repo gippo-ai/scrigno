@@ -46,29 +46,54 @@ pub(super) fn masked(s: &str) -> String {
 /// browsers wait before an install or permission dialog accepts a click (Firefox's `security.dialog_enable_delay`).
 const PROMPT_DELAY: std::time::Duration = std::time::Duration::from_millis(1000);
 
+/// The wait of the prompt on screen: which request it is, and since when it has been in front and untouched (`None`
+/// while the window is behind: the wait starts when it is next in front).
+pub(super) type PromptClock = Option<(String, Option<std::time::Instant>)>;
+
+fn behind(ctx: &egui::Context) -> bool {
+    ctx.input(|i| i.viewport().focused == Some(false) || i.viewport().visible() == Some(false))
+}
+
+/// Called from `App::logic`, which runs even while the window is covered or minimised and eframe draws nothing: a
+/// prompt that was armed must not still be armed when the window comes back.
+pub(super) fn prompt_unseen(clock: &mut PromptClock, ctx: &egui::Context) {
+    if let Some((_, at)) = clock
+        && behind(ctx)
+    {
+        *at = None;
+    }
+}
+
 /// Whether the prompt identified by `key` may be answered now. Scrigno brings its window forward when something asks,
 /// so a prompt can appear under a click or a keystroke meant for another program. Until it is armed its buttons ignore
 /// input, and the wait starts over:
 /// - for a different `key` (a new request: the key must differ for every request, even an identical one), which also
 ///   takes the keyboard focus away from whatever had it, so Enter or Space cannot answer it;
-/// - while the window is not the one in front, or a mouse button or a key is held down (input that began before the
-///   prompt could be read).
-pub(super) fn prompt_armed(since: &mut Option<(String, std::time::Instant)>, key: &str, ctx: &egui::Context) -> bool {
-    let new = !matches!(since, Some((k, _)) if k == key);
+/// - when the window comes back in front, even if it was armed before (the click that brings it back is not an
+///   answer; see `prompt_unseen` for the time it is not drawn at all);
+/// - while a mouse button or a key is held down before it is armed (input that began before the prompt could be read).
+///   Once armed, pressing is how the person answers, so it no longer starts the wait over.
+pub(super) fn prompt_armed(clock: &mut PromptClock, key: &str, ctx: &egui::Context) -> bool {
+    let new = !matches!(clock, Some((k, _)) if k == key);
     if new && let Some(id) = ctx.memory(|m| m.focused()) {
         ctx.memory_mut(|m| m.surrender_focus(id));
     }
-    let busy = ctx.input(|i| i.viewport().focused == Some(false) || i.pointer.any_down() || !i.keys_down.is_empty());
+    let held = ctx.input(|i| i.pointer.any_down() || !i.keys_down.is_empty());
     let now = std::time::Instant::now();
-    match since {
-        Some((k, at)) if k == key => {
-            if busy {
-                *at = now;
-            }
-        }
-        _ => *since = Some((key.to_string(), now)),
+    let shown = (!behind(ctx)).then_some(now);
+    match clock {
+        Some((k, at)) if k == key => match at {
+            None => *at = shown,
+            Some(_) if shown.is_none() => *at = None,
+            Some(t) if held && t.elapsed() < PROMPT_DELAY => *t = now,
+            Some(_) => {}
+        },
+        _ => *clock = Some((key.to_string(), shown)),
     }
-    let armed = since.as_ref().is_some_and(|(_, at)| at.elapsed() >= PROMPT_DELAY);
+    let armed = clock
+        .as_ref()
+        .and_then(|(_, at)| *at)
+        .is_some_and(|at| at.elapsed() >= PROMPT_DELAY);
     if !armed {
         ctx.request_repaint_after(std::time::Duration::from_millis(100));
     }
@@ -94,20 +119,15 @@ mod tests {
     }
 
     /// One pass of `ctx` with `input`, asking whether the prompt `key` is armed.
-    fn armed_after(
-        ctx: &egui::Context,
-        since: &mut Option<(String, std::time::Instant)>,
-        key: &str,
-        input: egui::RawInput,
-    ) -> bool {
+    fn armed_after(ctx: &egui::Context, since: &mut PromptClock, key: &str, input: egui::RawInput) -> bool {
         let mut armed = false;
         let mut output = ctx.run_ui(input, |ui| armed = prompt_armed(since, key, ui.ctx()));
         output.textures_delta.clear();
         armed
     }
 
-    fn waited(since: &mut Option<(String, std::time::Instant)>) {
-        since.as_mut().unwrap().1 -= std::time::Duration::from_secs(2);
+    fn waited(since: &mut PromptClock) {
+        *since.as_mut().unwrap().1.as_mut().expect("in front") -= std::time::Duration::from_secs(2);
     }
 
     #[test]
@@ -138,13 +158,16 @@ mod tests {
             input.viewports.entry(input.viewport_id).or_default().focused = Some(true);
             input
         };
+        // part of the wait passing while something is held down
+        let partly = |since: &mut PromptClock| {
+            *since.as_mut().unwrap().1.as_mut().expect("in front") -= PROMPT_DELAY * 6 / 10;
+        };
         armed_after(&ctx, &mut since, "r", front.clone());
         waited(&mut since);
         assert!(
             !armed_after(&ctx, &mut since, "r", behind),
             "not in front: a click there was meant elsewhere"
         );
-        waited(&mut since);
         let mut pressed = front.clone();
         pressed.events.push(egui::Event::PointerButton {
             pos: egui::pos2(10.0, 10.0),
@@ -152,11 +175,14 @@ mod tests {
             pressed: true,
             modifiers: Default::default(),
         });
+        armed_after(&ctx, &mut since, "r", pressed);
+        partly(&mut since);
+        armed_after(&ctx, &mut since, "r", front.clone());
+        partly(&mut since);
         assert!(
-            !armed_after(&ctx, &mut since, "r", pressed),
-            "a press that began before must not count"
+            !armed_after(&ctx, &mut since, "r", front.clone()),
+            "a press that began before it was armed holds it off for as long as it is held"
         );
-        waited(&mut since);
         let mut released = front.clone();
         released.events.push(egui::Event::PointerButton {
             pos: egui::pos2(10.0, 10.0),
@@ -165,7 +191,6 @@ mod tests {
             modifiers: Default::default(),
         });
         armed_after(&ctx, &mut since, "r", released);
-        waited(&mut since);
         let mut key = front.clone();
         key.events.push(egui::Event::Key {
             key: egui::Key::Enter,
@@ -174,7 +199,11 @@ mod tests {
             repeat: false,
             modifiers: Default::default(),
         });
-        assert!(!armed_after(&ctx, &mut since, "r", key), "a key held down");
+        armed_after(&ctx, &mut since, "r", key);
+        partly(&mut since);
+        armed_after(&ctx, &mut since, "r", front.clone());
+        partly(&mut since);
+        assert!(!armed_after(&ctx, &mut since, "r", front.clone()), "a key held down");
         let mut key_up = front.clone();
         key_up.events.push(egui::Event::Key {
             key: egui::Key::Enter,
@@ -191,12 +220,74 @@ mod tests {
         );
     }
 
+    /// What one pass of a prompt with an Allow button reports: (armed, Allow was clicked).
+    fn prompt_frame(ctx: &egui::Context, since: &mut PromptClock, input: egui::RawInput) -> (bool, bool) {
+        let (mut armed, mut clicked) = (false, false);
+        let mut output = ctx.run_ui(input, |ui| {
+            armed = prompt_armed(since, "r", ui.ctx());
+            ui.add_enabled_ui(armed, |ui| clicked = ui.button("Allow").clicked());
+        });
+        output.textures_delta.clear();
+        (armed, clicked)
+    }
+
+    #[test]
+    fn an_armed_prompt_answers_a_real_click_and_disarms_when_the_window_goes_behind() {
+        let ctx = egui::Context::default();
+        let mut since = None;
+        let at = |focused: bool, event: Option<egui::Event>| {
+            let mut input = egui::RawInput::default();
+            input.viewports.entry(input.viewport_id).or_default().focused = Some(focused);
+            input.events.extend(event);
+            input
+        };
+        let button = |pressed| {
+            Some(egui::Event::PointerButton {
+                pos: egui::pos2(20.0, 15.0),
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            })
+        };
+        let hover = Some(egui::Event::PointerMoved(egui::pos2(20.0, 15.0)));
+        prompt_frame(&ctx, &mut since, at(true, None));
+        waited(&mut since);
+        assert!(prompt_frame(&ctx, &mut since, at(true, hover.clone())).0);
+        // a click is a press in one frame and a release in a later one: pressing must not disarm what it is clicking
+        assert!(prompt_frame(&ctx, &mut since, at(true, button(true))).0);
+        assert!(
+            prompt_frame(&ctx, &mut since, at(true, button(false))).1,
+            "the person's click goes through"
+        );
+        // once the window has gone behind, coming back starts the wait over
+        prompt_frame(&ctx, &mut since, at(false, None));
+        assert!(!prompt_frame(&ctx, &mut since, at(true, hover)).0);
+        prompt_frame(&ctx, &mut since, at(true, button(true)));
+        assert!(
+            !prompt_frame(&ctx, &mut since, at(true, button(false))).1,
+            "the click that brought the window back does not answer"
+        );
+        // covered by another window, it is not drawn at all: only `logic` runs, and must stop the wait too
+        prompt_frame(&ctx, &mut since, at(true, None));
+        waited(&mut since);
+        assert!(prompt_frame(&ctx, &mut since, at(true, None)).0);
+        let mut covered = egui::RawInput::default();
+        let info = covered.viewports.entry(covered.viewport_id).or_default();
+        (info.focused, info.minimized, info.occluded) = (Some(false), Some(false), Some(true));
+        let _ = ctx.run_logic(&covered, |ctx| prompt_unseen(&mut since, ctx));
+        prompt_frame(&ctx, &mut since, at(true, button(true)));
+        assert!(
+            !prompt_frame(&ctx, &mut since, at(true, button(false))).1,
+            "back from under another window, the first click does not answer"
+        );
+    }
+
     #[test]
     fn a_new_prompt_takes_the_keyboard_focus_away() {
         let ctx = egui::Context::default();
         let mut since = None;
         // the Allow button of the prompt on screen, focused by keyboard (Tab) by the person
-        let frame = |since: &mut Option<(String, std::time::Instant)>, key: &str, focus: bool| {
+        let frame = |since: &mut PromptClock, key: &str, focus: bool| {
             let mut id = None;
             let mut output = ctx.run_ui(Default::default(), |ui| {
                 prompt_armed(since, key, ui.ctx());

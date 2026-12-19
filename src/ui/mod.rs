@@ -105,9 +105,9 @@ pub struct App {
     restore_ui: Option<RestoreUi>,
     // recovery of the Secret Key
     recovery_ui: Option<RecoveryUi>,
-    // a prompt's buttons work only once it has been on screen for a moment
-    ssh_prompt_since: Option<(String, Instant)>,
-    cli_prompt_since: Option<(String, Instant)>,
+    // a prompt's buttons work only once it has been in front for a moment
+    ssh_prompt_since: widgets::PromptClock,
+    cli_prompt_since: widgets::PromptClock,
     // one window per data directory
     data_dir_lock: Option<crate::vault::lock::DataDirLock>,
     create_confirm_replace: bool,
@@ -329,6 +329,8 @@ impl eframe::App for App {
     /// lock on wake, clearing the clipboard, and calling the person back when something asks for approval.
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.housekeeping(ctx);
+        widgets::prompt_unseen(&mut self.ssh_prompt_since, ctx);
+        widgets::prompt_unseen(&mut self.cli_prompt_since, ctx);
     }
 
     fn on_exit(&mut self) {
