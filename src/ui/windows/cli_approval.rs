@@ -91,10 +91,17 @@ impl App {
             );
             if !purpose.is_empty() {
                 ui.label(
-                    RichText::new(tf!("The program says: {purpose}", "Il programma dichiara: {purpose}"))
+                    RichText::new(t!("The program says:", "Il programma dichiara:"))
                         .size(11.0)
                         .color(muted()),
                 );
+                // whole, however long: the command is what the person is approving
+                egui::ScrollArea::vertical()
+                    .id_salt("cli-purpose")
+                    .max_height(120.0)
+                    .show(ui, |ui| {
+                        ui.add(egui::Label::new(RichText::new(&purpose).monospace().size(11.0).color(ink())).wrap());
+                    });
             }
             if !peer.is_scrigno {
                 ui.label(

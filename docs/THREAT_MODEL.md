@@ -14,7 +14,7 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
 | Master password | in your head; typed into a wipe-on-drop buffer; never written to disk |
 | Secret Key | your Emergency Kit; optionally in the system keystore or a legacy plaintext cache |
 | SSH private keys served by the agent | inside the vault; in memory while unlocked |
-| Secrets handed to scripts and AI agents (`scrigno read` / `run`) | read from the unlocked vault, only for items switched on, each time with the person's approval |
+| Secrets handed to scripts and AI agents (`scrigno read` / `run` / `mcp`) | read from the unlocked vault, only for items switched on, each time with the person's approval |
 | Integrity of the vault file | AEAD tag, authenticated header, revision counter |
 
 ## How the vault is protected
@@ -79,17 +79,30 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
   listens before that), and even then sees only the items that have command-line access switched on, never an SSH
   key, and never an OTP seed (it gets the current code). An item that is not visible answers like one that does not
   exist. Each request shows the person the secrets it names, the requesting program and the chain of processes
-  that led to it as the kernel reports them, and the command line the client claims (marked as a claim). An
-  approval is for one item and field, one requesting program (path and SHA-256) and one terminal session, ends at
-  lock, and is never given to a program that is not the real `scrigno` command. A request naming anything unseen
+  that led to it as the kernel reports them, and the command line the client claims (marked as a claim, shown whole up
+  to 2000 characters). An approval is for one item and field, one requesting program (path and SHA-256), one terminal
+  session and the same claimed command line, ends at lock, and is never given to a program that is not the real `scrigno` command. A request naming anything unseen
   is refused whole; after a refusal the same requester is refused for 30 seconds without asking again; at most four
   requests wait at once. Replies are wiped after sending, and `run` becomes the command (`exec`) so no parent
   process holds the secrets. Requests are logged, without values, in the sealed vault.
+- **An AI agent can use a secret without reading it.** `scrigno mcp` is a Model Context Protocol server that an agent
+  starts on its own standard input and output. It asks through the same socket, so the approvals, scopes and refusals
+  above apply, and the agent is the requesting program the prompt names. It has no tool that returns a value:
+  `scrigno_run` starts a command (no shell unless the agent asks for one) with the secrets in its environment, and
+  sends back its output with every byte that belongs to a secret replaced by `<concealed by Scrigno>` before the agent
+  sees it, overlapping secrets and a secret cut off at the end of the output included. The prompt shows each word of
+  the command, quoted as a shell would need it, and the directory it runs in; a command too long to show whole is
+  refused. Output is capped at 32 KiB per stream, and a secret that starts before the cap is replaced whole. Commands
+  have a time limit (60 seconds unless the agent asks for up to 600), at most four calls run at once, and a call the
+  agent cancels, or every call when the agent closes its end, is stopped. Stopping kills the command's whole process
+  group on Unix and its process tree on Windows (`taskkill /T`). Unlike `run`, which becomes the command,
+  `scrigno mcp` holds the secrets in its own memory until the command ends, to conceal them; the process is hardened
+  like the app (on Linux and macOS no core dumps, and no debugger attach in release builds) and wipes them when done.
 - **Hostile input is tested.** The parsers that read untrusted text or bytes (CSV, `otpauth://` addresses, pasted
   keys, `agent.toml`, SSH agent messages, damaged vault files) have property tests that run with the normal test
   suite: they must never panic, and what is exported must import back unchanged. On top of that they are fuzzed with
   coverage guidance (libFuzzer, `fuzz/`): one target for each of the vault file's header, SSH agent messages and
-  requests, `agent.toml`, pasted private keys, CSV, the breach list, command-line references and requests,
+  requests, `agent.toml`, pasted private keys, CSV, the breach list, command-line references and requests, what an agent sends to `scrigno mcp`,
   `otpauth://` addresses, recovery shares, and what the updater reads (GitHub's release description, the archive, the
   signed checksum list, the release notes). CI runs every target nightly, from the corpus earlier runs grew. A hang or
   an out-of-memory counts as a failure, not only a panic; for instance an encrypted key that asks for more than 256
@@ -131,7 +144,7 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
 | 8 | Supply chain | A malicious dependency or CI change, a tampered release | `cargo deny` (advisories, licenses, sources), actions pinned by commit SHA, `--locked` builds, checksums on releases signed with the release key (what the in-app updater checks), a CycloneDX SBOM per release target. Linux builds are reproducible from any directory and CI checks it; macOS builds only from the same checkout path on an Intel Mac (the release builds both Mac targets there); Windows is not covered. Releases are **not yet code-signed**. |
 | 13 | Gets the backup folder (cloud account, shared disk, stolen drive) | Reads every backup, offline guessing | The same as adversary 1: backups are copies of the sealed file. The names and sizes show when you worked and how often. Deleting backups is within reach of whoever can write the folder. |
 | 12 | Holds some recovery shares, or all of them | Combines them | Fewer than the threshold: nothing. Threshold or more: the Secret Key, which is what a leaked Emergency Kit gives, and still not the vault: the master password is needed. Rotating the Secret Key retires the shares. |
-| 11 | A script or AI agent running as you, asking for secrets | Connects to the command-line socket, runs `scrigno read` / `run`, spawns helpers, floods prompts | Sees nothing the person did not switch on, and gets nothing without a click. The prompt names who asks. See the command-line gaps below for what an approved request can still do. |
+| 11 | A script or AI agent running as you, asking for secrets | Connects to the command-line socket, runs `scrigno read` / `run` / `mcp`, spawns helpers, floods prompts | Sees nothing the person did not switch on, and gets nothing without a click. The prompt names who asks. See the command-line gaps below for what an approved request can still do. |
 | 9 | Network attacker | Anything on the wire | Nothing to attack until you check for updates. Then it can block the check or the download (you see an error), and one that can forge HTTPS can hide a newer release. It cannot make the app install anything the release key did not sign, or an older release. |
 | 10 | Root, kernel, or a malicious OS | Reads all memory | **Out of scope.** |
 
@@ -178,8 +191,17 @@ Stated plainly, so you can weigh them:
   it, send it to a model provider or put it in a log; the environment of a process started by `run` is readable by
   the same user (`ps eww`, `/proc/<pid>/environ`) and inherited by its children. Scrigno shows who asked, not what
   they will do with the answer.
+- **`scrigno mcp` hides a secret's exact bytes, not the secret.** A command that prints it transformed (encoded,
+  hashed, reversed, split across lines, re-encoded in a console code page other than UTF-8) or that sends it somewhere
+  gets it past the concealment, and a very short secret (a PIN) also conceals every unrelated match in the output. The
+  guard is that the person sees the command before approving it; a standing approval covers the same command line
+  again without asking, even if a script it names has changed. An agent can still use `scrigno read`, which prints
+  the value, if it is allowed to run shell commands: the MCP server keeps an honest agent from seeing secrets, it does
+  not contain a hostile one. A process that leaves the command's group or tree on purpose (`setsid`, a detached
+  process), or that the command leaves running when it ends by itself, is not stopped.
 - **"Who asked" is the program that started `scrigno`, not the tool inside it.** An approval for five minutes covers
-  everything that program runs in the same terminal session in that time, and an AI agent's harness is one program.
+  the same claimed command line from that program in the same terminal session for that time, and an AI agent's
+  harness is one program.
   "Just this once" is the default. A `scrigno` that was orphaned (its parent exited) has no requester that can be named, so
   nothing is remembered for it. Process ids can in theory be reused between the kernel's answer and the click. That the
   peer is the genuine `scrigno` command is a hint that only withholds long grants from other programs, not a boundary: on

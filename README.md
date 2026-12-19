@@ -40,7 +40,8 @@ No cloud, no online account, no telemetry.
 - **SSH keys where your passwords are.** A built-in SSH agent serves keys to `ssh` and `git`, and asks which program
   may use which key, for which server, before signing anything.
 - **Secrets for scripts and AI agents, on your terms.** `scrigno run` hands a secret to a command only after you
-  approve it in a window that says who is asking.
+  approve it in a window that says who is asking, and `scrigno mcp` lets an AI agent use a secret without ever
+  seeing it.
 - **Checkable.** GPL-3.0 source, an explicit [threat model](docs/THREAT_MODEL.md) that lists its own gaps, Linux
   release builds you can reproduce byte for byte, nightly fuzzing of every parser of untrusted input, and an offline
   breach check.
@@ -69,6 +70,8 @@ The name is Italian for *casket*. The interface is in English, and in Italian to
   `rsa-sha2-256/512`, Git commit signing and a configurable `agent.toml`.
 - **Command line**: `scrigno read` and `scrigno run` for scripts and AI agents. Off by default, only
   for items you switch on, each request approved in the window.
+- **MCP server for AI agents**: `scrigno mcp` runs commands for an agent with secrets in their environment and
+  returns their output with the secret values concealed. There is no tool that reveals a value.
 - **Recovery**: an Emergency Kit, Secret Key shares you can give to people you trust (Shamir's secret sharing, any
   *k* of *n*), and Secret Key rotation that retires old kits and shares.
 - **Backups, import and export**: verified copies of the sealed vault in a folder you choose, restorable on a new
@@ -168,6 +171,11 @@ scrigno run --env-file secrets.env -- terraform apply    # lines like NAME=scrig
 Fields are `password`, `username`, `url`, `notes`, `otp` (the current code, never the seed) or a custom field's label.
 `scrigno help` lists the exit statuses. A secret you hand to a script or an AI agent is out of Scrigno's hands from
 then on; the [threat model](docs/THREAT_MODEL.md) says what that means.
+
+For an AI agent that speaks the Model Context Protocol, register `scrigno mcp` as a server, for instance
+`claude mcp add scrigno -- <path to scrigno> mcp` in Claude Code, or `{"command": "<path to scrigno>", "args": ["mcp"]}`
+in a client's `mcpServers` setting. The agent then calls `scrigno_run` with a command and `scrigno://` references;
+you approve in the window, and the output it reads has the secrets replaced by `<concealed by Scrigno>`.
 
 ## Configuration
 

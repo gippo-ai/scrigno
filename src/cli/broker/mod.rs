@@ -6,8 +6,8 @@
 //!
 //! Rules that matter:
 //! - A request that names anything the command line may not see is refused whole, and no value leaves.
-//! - A standing approval is for one item and field, one requesting program (path and SHA-256) and one terminal
-//!   session, and ends at lock or when it runs out.
+//! - A standing approval is for one item and field, one requesting program (path and SHA-256), one terminal
+//!   session and the same stated purpose (the command it is for), and ends at lock or when it runs out.
 //! - Something other than the real `scrigno` command speaking the protocol is asked every time.
 //! - After a refusal, the same requesting program is refused for a short while without asking again, so a process
 //!   cannot wear the person down with prompts.
@@ -64,6 +64,8 @@ struct Approval {
     requester_path: String,
     requester_exe: Option<[u8; 32]>,
     session: i32,
+    /// The command the person saw: another command from the same program is asked again.
+    purpose: String,
     since: Activity,
     ttl: Option<Duration>,
 }
@@ -156,7 +158,7 @@ impl Broker {
         })
     }
 
-    fn covered(&self, r: &Resolved, peer: &PeerInfo) -> bool {
+    fn covered(&self, r: &Resolved, peer: &PeerInfo, purpose: &str) -> bool {
         // only the real command can hold a standing approval, and only when the requester could be identified
         peer.is_scrigno
             && peer.requester_exe.is_some()
@@ -166,6 +168,7 @@ impl Broker {
                     && a.requester_exe == peer.requester_exe
                     && a.requester_path == peer.requester_path
                     && a.session == peer.session
+                    && a.purpose == purpose
                     && a.ttl.is_none_or(|ttl| a.since.elapsed() < ttl)
             })
     }
@@ -229,7 +232,7 @@ impl Broker {
                     continue;
                 }
             };
-            if resolved.iter().all(|r| self.covered(r, &inc.peer)) {
+            if resolved.iter().all(|r| self.covered(r, &inc.peer, &inc.purpose)) {
                 lines.push(log(
                     &inc.peer,
                     secrets_text(&resolved),
@@ -274,6 +277,7 @@ impl Broker {
                             requester_path: peer.requester_path.clone(),
                             requester_exe: peer.requester_exe,
                             session: peer.session,
+                            purpose: w.incoming.purpose.clone(),
                             since: Activity::now(),
                             ttl: grant.ttl(),
                         });

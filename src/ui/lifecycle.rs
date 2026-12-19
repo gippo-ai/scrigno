@@ -9,6 +9,35 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 impl App {
+    /// Queue a request from an AI agent through `scrigno mcp`, as the approval window shows it (`--view cli`).
+    fn show_cli_request(&mut self, data: &mut crate::vault::VaultData) {
+        use crate::cli::hub::{Incoming, PeerInfo};
+        let Some(item) = data.items.iter_mut().find(|i| i.category == Category::Login) else {
+            return;
+        };
+        item.cli_access = true;
+        let vault = data.vaults.iter().find(|v| v.id == item.vault).map(|v| v.name.clone());
+        let reference = crate::cli::reference::Reference {
+            vault: vault.unwrap_or_default(),
+            item: item.title.clone(),
+            field: "password".into(),
+        };
+        let purpose = "scrigno mcp -- sh -c 'curl -fsS -H \"Authorization: Bearer $TOKEN\" \
+                       https://api.github.com/user/repos?per_page=100 | jq -r \".[].full_name\"'    \
+                       [in /home/me/code/website]";
+        let peer = PeerInfo {
+            pid: 4242,
+            path: "/usr/local/bin/scrigno".into(),
+            session: 1,
+            requester_path: "/usr/local/bin/claude".into(),
+            requester_exe: Some([7; 32]),
+            chain: vec![(4100, "/usr/local/bin/claude".into()), (3900, "/bin/zsh".into())],
+            is_scrigno: true,
+        };
+        let request = Incoming::detached(vec![reference], purpose.into(), peer);
+        let _ = self.broker.intake(vec![request], data);
+    }
+
     /// Sets the window up to show one view of the sample vault in one theme, then close (`--screenshot`).
     pub(super) fn prepare_screenshot(&mut self, ctx: &egui::Context, args: ShotArgs) {
         ctx.set_theme(if args.dark {
@@ -16,7 +45,7 @@ impl App {
         } else {
             egui::Theme::Light
         });
-        let data = crate::demo::sample();
+        let mut data = crate::demo::sample();
         self.account_hint = data.account_name.clone();
         let first = |c: Category| data.items.iter().find(|i| i.category == c).map(|i| i.id.clone());
         self.screen = Screen::Main;
@@ -81,6 +110,7 @@ impl App {
                 });
                 self.selected = first(Category::SshKey);
             }
+            "cli" => self.show_cli_request(&mut data),
             "generator" => self.gen_open = true,
             "new" => self.show_new_item = true,
             // "item", and the default: the list with an SSH key open

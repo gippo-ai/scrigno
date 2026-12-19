@@ -9,7 +9,7 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
 - `cargo run --release` - launch the app
 - `cargo test` - unit + end-to-end tests (fast once built)
 - `cargo run -- --screenshot docs/screenshot.png --view home` - render the UI from `demo::sample()` and exit; never touches a real vault.
-  `--view home|item|login|issue|security|ssh|settings|edit|generator|new|menu|approval|lock|create|updates|update`, `--dark`, `--size 960x600`,
+  `--view home|item|login|issue|security|ssh|settings|edit|generator|new|menu|approval|cli|lock|create|updates|update`, `--dark`, `--size 960x600`,
   `--lang it` pick what to draw, `--ppp 1` draws at 1x (a 1080p monitor) whatever screen the window opens on (by default
   the picture has the scale of that screen, so check crispness with `--ppp 1`). `lock` and `create` read the data dir (account hint, "a vault exists"): run them with `SCRIGNO_HOME=<empty dir>`
 - `SCRIGNO_HOME=<dir> cargo run` - use a throwaway data dir instead of the real vault
@@ -82,6 +82,8 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
   may not see must answer exactly like a missing one (`resolve.rs`). Tests: in-process end to end in `cli/tests.rs`, and
   `tests/cli.rs` runs the real `scrigno` binary against a hand-written fake app (`CARGO_BIN_EXE_scrigno`; its socket or
   pipe side is `tests/cli/transport.rs`, written without the program's own `ipc`).
+  `scrigno mcp` (`cli/mcp/`) is one more client of that socket: never give it a tool that returns a secret's value, and
+  every command output it writes to stdout (the agent's context) goes through `run::conceal` first.
 - Recovery shares (`src/recovery/`): pure maths and text, no dependency on `vault` or `ui`. Share arithmetic must not branch on
   secret values (`gf256.rs`). Never log or persist a share: the vault keeps only `RecoveryInfo` (set id, threshold, date). Rotating
   the Secret Key (`Session::rotate_secret_key`) is what retires old shares and Emergency Kits.

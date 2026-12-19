@@ -23,7 +23,7 @@ run on their own threads (one listener, one per connection) and share state with
 | `src/generator/` | password generation, strength meter, word lists |
 | `src/ssh/` | key creation, import, export and signing; `agent/` serves keys over a local socket (`ipc`) |
 | `src/recovery/` | splitting the Secret Key into shares and putting it back: GF(256) arithmetic, Shamir's scheme, the share text format with its integrity check |
-| `src/cli/` | `scrigno read` / `run` / `status`: references, what the command line may see, the socket and queue (`hub`), the rules for asking (`broker`), the commands (`client`) |
+| `src/cli/` | `scrigno read` / `run` / `status` / `mcp`: references, what the command line may see, the socket and queue (`hub`), the rules for asking (`broker`), the commands (`client`), the MCP server for AI agents (`mcp`) |
 | `src/ipc/` | the local transport of the agent and the command line: an owner-only Unix socket, or a named pipe that only your account can open (overlapped I/O with deadlines, so read and write timeouts work the same) |
 | `src/peer/` | who is on the other end of a local connection: pid, program path and SHA-256, terminal (logon) session, parent chain; read from the kernel on Unix and from the process APIs on Windows |
 | `src/winuser.rs` | Windows only: which account a process runs as, and the access list that gives a pipe to your account alone |
@@ -113,7 +113,8 @@ takes the request once per frame (`App::serve_cli`): `Broker::intake` resolves e
 vault (`resolve`), answers at once when it can (nothing visible, a standing approval, a recent refusal), or queues it
 for the approval window (`App::cli_approval_window`). `Broker::decide` sends the secrets back and records an
 approval; the hub thread writes the reply. `Broker` knows nothing of the window or the socket, so its rules are tested
-directly.
+directly. `scrigno mcp` (`cli/mcp/`) is one more client: it reads JSON-RPC lines from the agent, asks through the same
+socket, runs the command itself (`run.rs`) and conceals the secrets in its output before answering.
 
 **Update** (`src/update/`, driven by `src/ui/updates.rs` on a thread): `github::latest` reads the latest release and
 offers it only if it is newer and lists this target's archive, `SHA256SUMS` and `SHA256SUMS.minisig` at the expected

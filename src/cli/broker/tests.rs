@@ -109,6 +109,28 @@ fn a_timed_approval_covers_the_same_requester_item_and_session_only() {
 }
 
 #[test]
+fn a_timed_approval_covers_the_command_the_person_saw_and_no_other() {
+    let (d, mut b) = (data(), Broker::default());
+    let with = |purpose: &str| {
+        let (mut inc, rx) = ask(&["GitHub"], peer("/usr/bin/node", 1, 7));
+        inc.purpose = purpose.into();
+        (inc, rx)
+    };
+    let (inc, _rx) = with("scrigno mcp -- make deploy");
+    b.intake(vec![inc], &d);
+    b.decide(Some(Grant::Minutes30));
+
+    let (inc, rx) = with("scrigno mcp -- make deploy");
+    b.intake(vec![inc], &d);
+    assert_eq!(answer(&rx).values, vec!["pw-github"]);
+
+    // the same program and secret for another command: the person sees that command before it gets anything
+    let (inc, rx) = with("scrigno mcp -- sh -c echo $TOKEN | base64");
+    b.intake(vec![inc], &d);
+    assert!(rx.try_recv().is_err() && b.is_waiting());
+}
+
+#[test]
 fn approvals_run_out_and_end_at_lock() {
     let (d, mut b) = (data(), Broker::default());
     let (inc, _rx) = ask(&["GitHub"], peer("/usr/bin/node", 1, 7));

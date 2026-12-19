@@ -66,6 +66,18 @@ impl Incoming {
         let _ = self.reply.send(Response::failure(code, message));
     }
 
+    /// A request nobody waits for the answer to: what the screenshot mode shows in the approval window.
+    pub fn detached(refs: Vec<Reference>, purpose: String, peer: PeerInfo) -> Incoming {
+        let (reply, _) = std::sync::mpsc::channel();
+        Incoming {
+            refs,
+            purpose,
+            peer,
+            deadline: Instant::now() + Duration::from_secs(600),
+            reply,
+        }
+    }
+
     /// A request not tied to any connection, with the channel its answer arrives on, for tests.
     #[cfg(test)]
     pub(super) fn for_test(refs: Vec<Reference>, peer: PeerInfo) -> (Incoming, std::sync::mpsc::Receiver<Response>) {

@@ -81,6 +81,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "mcp_lines"
+path = "fuzz_targets/mcp_lines.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "otpauth"
 path = "fuzz_targets/otpauth.rs"
 test = false

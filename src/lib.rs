@@ -60,7 +60,7 @@ pub fn run() -> eframe::Result {
         );
         std::process::exit(2);
     };
-    // `scrigno read|run|status` is the command line, not the window
+    // `scrigno read|run|status|mcp` is the command line, not the window
     if cli::is_command(&args) {
         std::process::exit(cli::main(&args));
     }

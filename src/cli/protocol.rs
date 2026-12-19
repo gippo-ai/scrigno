@@ -10,6 +10,8 @@ pub const VERSION: u32 = 1;
 pub const MAX_MESSAGE: usize = 64 * 1024;
 /// The most references one request may carry.
 pub const MAX_REFS: usize = 32;
+/// The most characters of a stated purpose the app shows (and the command line sends).
+pub const MAX_PURPOSE: usize = 2000;
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Request {

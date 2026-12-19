@@ -1,0 +1,2 @@
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"scrigno_run","arguments":{"command":["sh","-c","echo $T"],"env":{"T":"scrigno://Personal/GitHub/password"},"timeout_seconds":5}}}
+{"jsonrpc":"2.0","id":"s","method":"tools/call","params":{"name":"scrigno_status","arguments":{}}}

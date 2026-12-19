@@ -77,6 +77,11 @@ pub fn cli_message(data: &[u8]) {
     let _ = crate::cli::protocol::read_message::<crate::cli::protocol::Request>(&mut &data[..]);
 }
 
+/// What an AI agent sends to `scrigno mcp`, line by line, answered by a server whose app refuses everything.
+pub fn mcp_lines(data: &[u8]) {
+    crate::cli::mcp::fuzz_lines(data);
+}
+
 /// An `otpauth://` address or a bare secret in the one-time code box; a code is made from whatever parses.
 pub fn otpauth(data: &[u8]) {
     if let Some(totp) = crate::totp::Totp::parse(&String::from_utf8_lossy(data)) {

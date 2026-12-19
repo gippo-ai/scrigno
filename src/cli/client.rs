@@ -4,7 +4,7 @@
 //! environment of the command it then becomes (`exec`), leaving no waiting parent process behind. Windows has no
 //! `exec`: there `run` starts the command, forgets the secrets, waits for it and leaves with its exit status.
 
-use super::protocol::{Code, MAX_REFS, Request, Response, VERSION, read_message, write_message};
+use super::protocol::{Code, MAX_PURPOSE, MAX_REFS, Request, Response, VERSION, read_message, write_message};
 use super::reference::Reference;
 use super::socket_path;
 use std::io::{IsTerminal, Write};
@@ -28,6 +28,9 @@ Usage:
       scrigno:// reference (from the environment, the file or --env) are replaced by the secret
   scrigno status
       tell whether Scrigno is unlocked
+  scrigno mcp
+      serve AI agents over the Model Context Protocol (standard input and output): an agent can
+      run commands with secrets, and reads their output with the secret values concealed
 
 A reference has three parts, with %20 for spaces: scrigno://Personal/GitHub/password
 Fields are password, username, url, notes, otp (the current code) or the label of a custom field.
@@ -48,6 +51,9 @@ Uso:
       scrigno:// (dall'ambiente, dal file o da --env) vengono sostituite con il segreto
   scrigno status
       dice se Scrigno è sbloccato
+  scrigno mcp
+      serve gli agenti AI con il Model Context Protocol (input e output standard): un agente può
+      eseguire comandi con dei segreti e ne legge l'output con i valori segreti nascosti
 
 Un riferimento ha tre parti, con %20 per gli spazi: scrigno://Personale/GitHub/password
 I campi sono password, username, url, notes, otp (il codice attuale) o l'etichetta di un campo personalizzato.
@@ -106,7 +112,7 @@ pub(super) fn read_values(socket: &Path, refs: &[String], purpose: &str) -> Resu
         op: "read".into(),
         refs: refs.to_vec(),
         // sent whole (within reason): the app shows it cut, and says how long it was
-        purpose: purpose.chars().take(2000).collect(),
+        purpose: purpose.chars().take(MAX_PURPOSE).collect(),
     };
     let reply = request(socket, &req)?;
     if !reply.ok {
@@ -128,6 +134,7 @@ pub fn main(args: &[String]) -> i32 {
         Some("read") => read(&args[1..]),
         Some("run") => run(&args[1..]),
         Some("status") => status(),
+        Some("mcp") => super::mcp::main(&args[1..]),
         Some("help" | "--help" | "-h") | None => {
             print!("{}", help());
             return 0;
@@ -317,7 +324,7 @@ fn start(program: &str, args: &[&String], env: Vec<(String, String)>) -> Result<
     std::process::exit(code)
 }
 
-fn valid_name(name: &str) -> bool {
+pub(super) fn valid_name(name: &str) -> bool {
     let mut chars = name.chars();
     chars.next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')

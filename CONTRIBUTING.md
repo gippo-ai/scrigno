@@ -89,7 +89,7 @@ src/
 ├── watchtower.rs  security review
 ├── generator/     password generation, strength meter, word lists
 ├── vault/         items, settings, storage, session, CSV, device key, rollback revision, backups
-├── cli/           command line: references, rules (broker), socket (hub), commands (client)
+├── cli/           command line: references, rules (broker), socket (hub), commands (client), MCP server (mcp)
 ├── ipc/           local transport of the agent and the command line: Unix socket, or named pipe on Windows
 ├── peer/          who is on the other end of a local connection
 ├── recovery/      Secret Key shares (Shamir) and the text form that guards against typos

@@ -298,3 +298,60 @@ fn the_command_speaks_the_language_chosen_in_the_app() {
     let usage = app.scrigno(&["read"]);
     assert!(String::from_utf8_lossy(&usage.stderr).contains("uso: scrigno read"));
 }
+
+#[test]
+fn mcp_runs_a_command_for_an_agent_and_hands_back_only_concealed_output() {
+    use std::process::Stdio;
+    let app = FakeApp::start("mcp", |_| values(&["agent-must-not-see"]));
+    let command = print_vars(&["TOKEN"]);
+    let messages = [
+        serde_json::json!({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}}}),
+        serde_json::json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+        serde_json::json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "scrigno_run",
+            "arguments": {"command": command, "env": {"TOKEN": "scrigno://Personal/GitHub/password"}}}}),
+    ];
+    let mut child = Command::new(env!("CARGO_BIN_EXE_scrigno"))
+        .arg("mcp")
+        .env("SCRIGNO_HOME", &app.dir)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    for m in &messages {
+        writeln!(stdin, "{m}").unwrap();
+    }
+    // like an agent, keep the input open until both answers are in: closing it ends the session
+    let mut reader = std::io::BufReader::new(child.stdout.take().unwrap());
+    let mut stdout = String::new();
+    for _ in 0..2 {
+        std::io::BufRead::read_line(&mut reader, &mut stdout).unwrap();
+    }
+    drop(stdin);
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(!stdout.contains("agent-must-not-see"), "{stdout}");
+    let replies: Vec<serde_json::Value> = stdout.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    assert_eq!(replies.len(), 2, "{stdout}");
+    assert_eq!(replies[0]["result"]["protocolVersion"], "2025-06-18");
+    let result = &replies[1]["result"];
+    assert_eq!(result["isError"], false, "{result}");
+    assert!(
+        result["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("<concealed by Scrigno>")
+    );
+
+    // the app was asked once, for the reference, with the command as the stated purpose
+    let seen = app.requests.lock().unwrap().clone();
+    assert_eq!(seen.len(), 1);
+    let request: serde_json::Value = serde_json::from_str(&seen[0]).unwrap();
+    assert_eq!(
+        request["refs"],
+        serde_json::json!(["scrigno://Personal/GitHub/password"])
+    );
+    assert!(request["purpose"].as_str().unwrap().starts_with("scrigno mcp -- "));
+}

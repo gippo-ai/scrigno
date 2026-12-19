@@ -1,8 +1,8 @@
 //! Command-line access to secrets, for scripts and AI agents.
 //!
-//! `scrigno read <ref>` prints one secret and `scrigno run -- <command>` starts a command with secrets in its
-//! environment. Both talk to the running, unlocked app over a local socket; the app asks the person before
-//! handing anything over. See docs/THREAT_MODEL.md for what that protects and what it does not.
+//! `scrigno read <ref>` prints one secret, `scrigno run -- <command>` starts a command with secrets in its
+//! environment, and `scrigno mcp` lets an AI agent do the same while seeing only concealed output. All of them talk
+//! to the running, unlocked app over a local socket; the app asks the person before handing anything over. See docs/THREAT_MODEL.md for what that protects and what it does not.
 //!
 //! `reference` parses `scrigno://vault/item/field`, `resolve` decides what the command line may see and reads it,
 //! `protocol` is the wire format.
@@ -12,6 +12,7 @@
 pub mod broker;
 pub mod client;
 pub mod hub;
+pub mod mcp;
 pub mod protocol;
 pub mod reference;
 pub mod resolve;
@@ -27,7 +28,7 @@ pub fn socket_path() -> std::path::PathBuf {
 pub fn is_command(args: &[String]) -> bool {
     matches!(
         args.get(1).map(String::as_str),
-        Some("read" | "run" | "status" | "help" | "--help" | "-h" | "--version" | "-V")
+        Some("read" | "run" | "status" | "mcp" | "help" | "--help" | "-h" | "--version" | "-V")
     )
 }
 
