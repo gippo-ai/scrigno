@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.4](https://github.com/gippo-ai/scrigno/compare/v0.8.3...v0.8.4) (2026-12-19)
+
+### Bug Fixes
+
+* **cli:** drop an approval prompt from the window when its time runs out ([f470c94](https://github.com/gippo-ai/scrigno/commit/f470c94ad2a9290b1f0ed86c8608b323453bcb94))
+* **ui:** let an armed approval prompt be clicked, and re-arm it after the window was covered ([53afeab](https://github.com/gippo-ai/scrigno/commit/53afeaba51054cce9cce2aabe05d2524cc60d019))
+
 ## [0.8.3](https://github.com/gippo-ai/scrigno/compare/v0.8.2...v0.8.3) (2026-12-19)
 
 ### Bug Fixes
