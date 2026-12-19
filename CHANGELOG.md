@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.8.0](https://github.com/gippo-ai/scrigno/compare/v0.7.0...v0.8.0) (2026-12-19)
+
+### Features
+
+* **cli:** MCP server so AI agents can use secrets without seeing them ([a0a4247](https://github.com/gippo-ai/scrigno/commit/a0a424762445650e03530a3b1370a69f7de06fa3))
+
+### Bug Fixes
+
+* **cli:** never cut a command shown for approval, and show it unambiguously ([ab1adda](https://github.com/gippo-ai/scrigno/commit/ab1adda83f78f3ea5e95bb983c676ed22f0dd8f2))
+* **ipc:** keep the pipe name held when a Windows client leaves before the accept ([df6e3cc](https://github.com/gippo-ai/scrigno/commit/df6e3cceb9e57b160020977662b7cb3365e84b4e))
+
 ## [0.7.0](https://github.com/gippo-ai/scrigno/compare/v0.6.1...v0.7.0) (2026-12-18)
 
 ### Features
