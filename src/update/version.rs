@@ -41,6 +41,16 @@ impl Version {
             patch: 0,
         })
     }
+
+    /// The first release of the next minor line: what the made-up release of a screenshot is, so the window drawn
+    /// never offers something older than the program that draws it.
+    pub(super) fn next_minor(self) -> Version {
+        Version {
+            major: self.major,
+            minor: self.minor.saturating_add(1),
+            patch: 0,
+        }
+    }
 }
 
 impl fmt::Display for Version {

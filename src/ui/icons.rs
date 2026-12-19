@@ -3,9 +3,9 @@
 //!
 //! Each icon comes in three looks. `Mask` is white and takes any colour at draw time (the ordinary icons: copy, eye,
 //! close); it leaves out the duotone's faint fill, so a small control icon is a clean line on any surface. `Brand` and
-//! `Glow` keep the fill and carry the brand gradient (electric to violet on light surfaces, cyan to blue to violet on
-//! the navy column and the dark theme); they are used where an icon names a place or a kind of thing: the sidebar, the
-//! item categories, the empty states.
+//! `Glow` keep the fill and carry the brand gradient (electric to violet on light surfaces, cyan to blue to violet in
+//! the dark theme); they are used where an icon names a kind of thing or what a window is about: the item categories,
+//! the chip of a well (empty states, the windows that ask for a decision).
 
 use super::theme::is_dark;
 use super::vector;
@@ -162,10 +162,10 @@ impl Icon {
         self.draw(p, center, size, Look::Mask, color);
     }
 
-    /// Draws the icon with the brand gradient. `on_navy` for the navy column; the dark theme also gets the light
-    /// gradient, since the electric-to-violet one would sink into it.
-    pub(super) fn art(self, p: &egui::Painter, center: Pos2, size: f32, on_navy: bool) {
-        let look = if on_navy || is_dark() { Look::Glow } else { Look::Brand };
+    /// Draws the icon with the brand gradient. The dark theme gets the light gradient, since the electric-to-violet
+    /// one would sink into it.
+    pub(super) fn art(self, p: &egui::Painter, center: Pos2, size: f32) {
+        let look = if is_dark() { Look::Glow } else { Look::Brand };
         self.draw(p, center, size, look, Color32::WHITE);
     }
 

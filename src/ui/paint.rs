@@ -5,7 +5,7 @@
 //! linear inside each one. "Glass" is not blur: it is a translucent fill, a hairline edge and a soft shadow, laid
 //! over the window backdrop (see `backdrop`).
 
-use super::theme::{CYAN, ELECTRIC, NAVY, VIOLET, pal};
+use super::theme::{ACTION_FROM, CYAN, ELECTRIC, VIOLET, pal};
 use eframe::egui::text::{LayoutJob, TextWrapping};
 use eframe::egui::{self, Align2, Color32, FontId, Mesh, Painter, Pos2, Rect, Shape, Stroke, Vec2};
 use std::f32::consts::{PI, TAU};
@@ -16,17 +16,9 @@ pub(super) struct Stop(pub f32, pub Color32);
 
 /// Brand gradient (cyan → electric → violet).
 pub(super) const BRAND: [Stop; 3] = [Stop(0.0, CYAN), Stop(0.48, ELECTRIC), Stop(1.0, VIOLET)];
-/// Deep blue under the vault dial. The left stays dark for text.
-pub(super) const HERO: [Stop; 3] = [
-    Stop(0.0, NAVY),
-    Stop(0.6, Color32::from_rgb(28, 66, 163)),
-    Stop(1.0, Color32::from_rgb(32, 103, 230)),
-];
-/// Blue action surface with white labels, including on hover.
-pub(super) const CTA: [Stop; 2] = [
-    Stop(0.0, Color32::from_rgb(23, 88, 217)),
-    Stop(1.0, Color32::from_rgb(55, 75, 208)),
-];
+/// The main action: a violet surface with white labels, including on hover. It leans to the brand's electric at one
+/// end, so the brand's "electric to violet" is still in it.
+pub(super) const CTA: [Stop; 2] = [Stop(0.0, ACTION_FROM), Stop(1.0, VIOLET)];
 
 /// The outline of a rounded rectangle, clockwise from the top-left corner's start.
 fn rrect_outline(rect: Rect, radius: f32, seg: usize) -> Vec<Pos2> {
@@ -186,22 +178,18 @@ pub(super) fn ring(p: &Painter, center: Pos2, radius: f32, width: f32, frac: f32
     }
 }
 
-/// Fades the lower edge of a scroll area into `color` while there is more to scroll to, so content cut by the edge reads
-/// as "more below" and not as a clipped field.
-pub(super) fn scroll_fade<R>(p: &Painter, out: &egui::containers::scroll_area::ScrollAreaOutput<R>, color: Color32) {
+/// Fades the lower edge of a scroll area that has more below, so a cut row reads as "more below". The area is on a
+/// frosted card: the fade ends in the card's own colour there (its translucent fill over the ground behind it).
+pub(super) fn scroll_fade<R>(ui: &egui::Ui, out: &egui::containers::scroll_area::ScrollAreaOutput<R>) {
     let more = out.content_size.y - out.state.clamped_offset().y > out.inner_rect.height() + 1.0;
     if !more {
         return;
     }
     let edge = out.inner_rect;
     let band = Rect::from_min_max(Pos2::new(edge.left(), edge.bottom() - 34.0), edge.right_bottom());
-    gradient_rrect(
-        p,
-        band,
-        0.0,
-        180.0,
-        &[Stop(0.0, color.gamma_multiply(0.0)), Stop(1.0, color)],
-    );
+    let color = ground_at(ui.ctx().content_rect(), band.center_bottom()).blend(pal().glass);
+    let stops = [Stop(0.0, color.gamma_multiply(0.0)), Stop(1.0, color)];
+    gradient_rrect(ui.painter(), band, 0.0, 180.0, &stops);
 }
 
 /// Text on one line, cut with an ellipsis where it would pass `max_width`. `anchor` says which point of the text `pos`
@@ -229,25 +217,69 @@ pub(super) fn text_clipped(
     w
 }
 
-/// The window backdrop: a soft wash with two tinted glows in the corners, behind the floating panels.
+/// Direction of the ground's wash (a CSS angle).
+const GROUND_ANGLE: f32 = 160.0;
+
+/// The colour of the ground's wash at `at`, for a fade that must end in what is really behind it. `window` is the
+/// rectangle [`backdrop`] was painted on. The glows are left out: they are faint where fades are (the lower left).
+pub(super) fn ground_at(window: Rect, at: Pos2) -> Color32 {
+    let pal = pal();
+    let a = GROUND_ANGLE.to_radians();
+    let u = Vec2::new(a.sin(), -a.cos());
+    let len = window.width() * u.x.abs() + window.height() * u.y.abs();
+    let t = (at - window.center()).dot(u) / len.max(1.0) + 0.5;
+    color_at(&[Stop(0.0, pal.bg_top), Stop(1.0, pal.bg_bottom)], t)
+}
+
+/// The window ground: a quiet warm-grey wash, lit from the top-left.
 pub(super) fn backdrop(p: &Painter, rect: Rect) {
     let pal = pal();
-    gradient_rrect(p, rect, 0.0, 160.0, &[Stop(0.0, pal.bg_top), Stop(1.0, pal.bg_bottom)]);
-    let (a, b) = if pal.dark { (0x0a, 0x06) } else { (0x06, 0x04) };
+    gradient_rrect(
+        p,
+        rect,
+        0.0,
+        GROUND_ANGLE,
+        &[Stop(0.0, pal.bg_top), Stop(1.0, pal.bg_bottom)],
+    );
     let r = rect.width().max(rect.height());
     let clip = p.with_clip_rect(rect);
+    let light = if pal.dark { 0x08 } else { 0x5a };
     glow(
         &clip,
-        rect.right_top() + Vec2::new(-0.05 * r, 0.02 * r),
-        0.62 * r,
-        Color32::from_rgba_unmultiplied(VIOLET.r(), VIOLET.g(), VIOLET.b(), b),
+        rect.left_top() + Vec2::new(0.18 * r, 0.0),
+        0.6 * r,
+        Color32::from_white_alpha(light),
     );
-    glow(
-        &clip,
-        rect.left_bottom() + Vec2::new(0.1 * r, 0.0),
-        0.55 * r,
-        Color32::from_rgba_unmultiplied(ELECTRIC.r(), ELECTRIC.g(), ELECTRIC.b(), a),
-    );
+    // the brand's violet breathes in the dark ground only: on the light one colour arrives with the action
+    if pal.dark {
+        let tint = Color32::from_rgba_unmultiplied(VIOLET.r(), VIOLET.g(), VIOLET.b(), 0x12);
+        glow(&clip, rect.right_bottom() - Vec2::new(0.08 * r, 0.0), 0.6 * r, tint);
+    }
+}
+
+/// A soft dropped shadow under a rounded rectangle: `dy` points down, blurred over `blur`.
+pub(super) fn drop_shadow(p: &Painter, rect: Rect, radius: f32, dy: i8, blur: u8, color: Color32) {
+    let shadow = egui::Shadow {
+        offset: [0, dy],
+        blur,
+        spread: 0,
+        color,
+    };
+    p.add(shadow.as_shape(rect, radius));
+}
+
+/// Concentric circles around `center`, `step` apart from `first` outward, each fainter than the one inside it: the
+/// pattern of a well. Nothing is drawn past `reach`.
+pub(super) fn rings(p: &Painter, center: Pos2, first: f32, step: f32, reach: f32, color: Color32) {
+    let count = (((reach - first) / step).floor() as i32 + 1).clamp(0, 12);
+    for n in 0..count {
+        let fade = 1.0 - n as f32 / (count as f32 + 1.0);
+        p.circle_stroke(
+            center,
+            first + step * n as f32,
+            egui::Stroke::new(1.0, color.gamma_multiply(fade)),
+        );
+    }
 }
 
 #[cfg(test)]

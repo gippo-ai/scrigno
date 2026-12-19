@@ -18,8 +18,8 @@ pub(super) fn issue_banner(ui: &mut egui::Ui, issues: &[Issue]) -> bool {
         .fill(bg)
         // the outline gives the notice its edge where the tint alone would blur into the card (the dark theme)
         .stroke(egui::Stroke::new(1.0, fg.gamma_multiply(0.38)))
-        .corner_radius(12)
-        .inner_margin(Margin::symmetric(16, 12))
+        .corner_radius(14)
+        .inner_margin(Margin::symmetric(16, 10))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             // on a narrow pane the button goes under the words

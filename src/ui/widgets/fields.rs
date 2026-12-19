@@ -13,7 +13,7 @@ pub(in crate::ui) fn search_field(ui: &mut egui::Ui, text: &mut String, hint: &s
     let bg = ui.painter().add(Shape::Noop);
     let mut inner = ui.new_child(
         UiBuilder::new()
-            .max_rect(rect.shrink2(Vec2::new(16.0, 0.0)))
+            .max_rect(rect.shrink2(Vec2::new(18.0, 0.0)))
             .layout(Layout::left_to_right(Align::Center)),
     );
     Icon::Search.show(&mut inner, 18.0, muted());
@@ -50,7 +50,7 @@ pub(in crate::ui) fn search_field(ui: &mut egui::Ui, text: &mut String, hint: &s
             rect.right_center() - Vec2::new(20.0 + g.size().x / 2.0, 0.0),
             Vec2::new(g.size().x + 14.0, 24.0),
         );
-        p.rect(key, 5.0, pal().raised, Stroke::new(1.0, pal().line), StrokeKind::Inside);
+        p.rect(key, 7.0, pal().well, Stroke::NONE, StrokeKind::Inside);
         p.galley(key.center() - g.size() / 2.0, g, muted());
     } else if !text.is_empty() {
         inner.spacing_mut().interact_size.y = 28.0;
@@ -64,16 +64,24 @@ pub(in crate::ui) fn search_field(ui: &mut egui::Ui, text: &mut String, hint: &s
     let stroke = if focused {
         Stroke::new(2.0, super::focus_color())
     } else {
-        Stroke::new(1.0, pal().line_strong)
+        Stroke::new(1.0, pal().glass_edge)
+    };
+    // a white pill lifted off the ground: the shadow goes under the fill, both in the slot kept for them
+    let pill = egui::epaint::RectShape::new(rect, rect.height() / 2.0, pal().raised, stroke, StrokeKind::Inside);
+    let shadow = egui::Shadow {
+        offset: [0, 4],
+        blur: 14,
+        spread: 0,
+        color: pal().shadow.gamma_multiply(0.7),
     };
     ui.painter().set(
         bg,
-        egui::epaint::RectShape::new(rect, 11.0, pal().panel, stroke, StrokeKind::Inside),
+        Shape::Vec(vec![shadow.as_shape(rect, rect.height() / 2.0).into(), pill.into()]),
     );
     resp
 }
 
-/// A checkbox with an edge you can see before it is ticked, a brand-blue fill when it is, and a row that is easy to hit.
+/// A checkbox with an edge you can see before it is ticked, the violet accent when it is, and a row that is easy to hit.
 pub(in crate::ui) fn check_box(ui: &mut egui::Ui, value: &mut bool, label: impl Into<String>) -> Response {
     const BOX: f32 = 20.0;
     let label = label.into();
@@ -95,13 +103,13 @@ pub(in crate::ui) fn check_box(ui: &mut egui::Ui, value: &mut bool, label: impl 
         let p = ui.painter();
         let b = egui::Rect::from_min_size(egui::pos2(rect.left(), rect.top() + 6.0), Vec2::splat(BOX));
         if *value {
-            p.rect_filled(b, 6.0, if enabled { pal().accent } else { pal().line_strong });
+            p.rect_filled(b, 7.0, if enabled { pal().accent } else { pal().line_strong });
             crate::ui::icons::Icon::Check.paint(p, b.center(), 14.0, egui::Color32::WHITE);
         } else {
             p.rect(
                 b,
-                6.0,
-                pal().panel,
+                7.0,
+                pal().raised,
                 Stroke::new(1.5, if enabled { pal().control_edge } else { pal().line_strong }),
                 StrokeKind::Inside,
             );

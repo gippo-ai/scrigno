@@ -1,16 +1,17 @@
-//! Surfaces: the solid card, the translucent "glass" card, and the floating panel; plus the category tile.
+//! Surfaces: the frosted card, the white group inside it, the row-card of a list, and the tile of an item.
 
 use crate::generator::Strength;
-use crate::ui::brand::Picture;
 use crate::ui::icons::Icon;
-use crate::ui::paint::{self, HERO, Stop};
-use crate::ui::theme::{CYAN, HERO_SHADOW, avatar_color, category_tint, pal, semibold, strength_color};
+use crate::ui::paint;
+use crate::ui::theme::{avatar_color, category_color, pal, semibold, strength_color, tinted};
 use crate::vault::Category;
-use eframe::egui::{self, Color32, CornerRadius, Frame, Margin, Sense, Shadow, Stroke, Vec2};
+use eframe::egui::{self, Color32, CornerRadius, Frame, Margin, Sense, Shadow, Stroke, StrokeKind, Vec2};
 
-/// Radius of a card inside a page; panels and the hero tiles are rounder.
-pub(in crate::ui) const CARD_RADIUS: u8 = 14;
-pub(in crate::ui) const PANEL_RADIUS: u8 = 17;
+/// Radius of a card inside a page; the panels of the main screen and the pop-up windows are rounder.
+pub(in crate::ui) const CARD_RADIUS: u8 = 20;
+pub(in crate::ui) const PANEL_RADIUS: u8 = 24;
+/// Radius of a row-card, of a group of fields and of a well.
+pub(in crate::ui) const ROW_RADIUS: f32 = 14.0;
 
 fn soft_shadow(blur: u8, dy: i8, strength: f32) -> Shadow {
     Shadow {
@@ -21,57 +22,81 @@ fn soft_shadow(blur: u8, dy: i8, strength: f32) -> Shadow {
     }
 }
 
-/// A solid card with a hairline edge: the container of one group of settings or facts.
-pub(in crate::ui) fn card_frame() -> Frame {
-    Frame::new()
-        .fill(pal().panel)
-        .stroke(Stroke::new(1.0, pal().line))
-        .corner_radius(CornerRadius::same(CARD_RADIUS))
-        .shadow(soft_shadow(24, 6, 0.5))
-        .inner_margin(Margin::same(18))
-}
-
-/// A translucent card over the backdrop (the style of the reference): a light fill, a hairline edge, a soft shadow.
-pub(in crate::ui) fn glass_frame() -> Frame {
+fn frosted(radius: u8) -> Frame {
     Frame::new()
         .fill(pal().glass)
         .stroke(Stroke::new(1.0, pal().glass_edge))
-        .corner_radius(CornerRadius::same(PANEL_RADIUS))
-        .shadow(soft_shadow(24, 6, 0.85))
-        .inner_margin(Margin::same(20))
+        .corner_radius(CornerRadius::same(radius))
+        .shadow(soft_shadow(30, 10, 0.55))
 }
 
-/// A quiet tinted group for rows of facts inside a panel: no edge and no shadow, so a card never sits inside a card.
+/// A frosted card over the ground: the container of one group of settings or facts. A translucent white fill, a
+/// bright rim and a soft dropped shadow (egui has no blur: the "frost" is the fill).
+pub(in crate::ui) fn card_frame() -> Frame {
+    frosted(CARD_RADIUS).inner_margin(Margin::same(20))
+}
+
+/// The large frosted panel of the main screen (the detail pane).
+pub(in crate::ui) fn panel_frame() -> Frame {
+    frosted(PANEL_RADIUS)
+}
+
+/// The same card painted at `rect`, for a tile that lays out its own content. `lifted` is its hover state.
+pub(in crate::ui) fn paint_card(p: &egui::Painter, rect: egui::Rect, radius: f32, lifted: bool) {
+    let strength = if lifted { 0.85 } else { 0.55 };
+    paint::drop_shadow(p, rect, radius, 10, 30, pal().shadow.gamma_multiply(strength));
+    p.rect(
+        rect,
+        radius,
+        pal().glass,
+        Stroke::new(1.0, pal().glass_edge),
+        StrokeKind::Inside,
+    );
+}
+
+/// A white group for rows of facts inside a card: a hairline and no shadow, so it reads as a sheet laid on the card.
 pub(in crate::ui) fn group_frame() -> Frame {
     Frame::new()
         .fill(pal().raised)
-        .corner_radius(CornerRadius::same(CARD_RADIUS - 2))
+        .stroke(Stroke::new(1.0, pal().line))
+        .corner_radius(CornerRadius::same(ROW_RADIUS as u8))
         .inner_margin(Margin::symmetric(0, 4))
 }
 
-/// A floating panel (the item list, the detail pane): solid, round, lifted off the backdrop.
-pub(in crate::ui) fn panel_frame() -> Frame {
-    Frame::new()
-        .fill(pal().panel)
-        .stroke(Stroke::new(1.0, pal().line))
-        .corner_radius(CornerRadius::same(PANEL_RADIUS))
-        .shadow(soft_shadow(24, 6, 0.85))
+/// How a row-card is drawn.
+#[derive(Clone, Copy, PartialEq)]
+pub(in crate::ui) enum RowState {
+    Rest,
+    Hovered,
+    Selected,
+}
+
+/// One item of a list as a white card. At rest it lies flat on the ground; hovered it lifts; the selected one keeps
+/// the lift and takes the accent as its edge.
+pub(in crate::ui) fn paint_row_card(p: &egui::Painter, rect: egui::Rect, state: RowState) {
+    let pal = pal();
+    let fill = match state {
+        RowState::Rest if pal.dark => pal.raised.gamma_multiply(0.72),
+        RowState::Rest => Color32::from_white_alpha(0xd6),
+        _ => pal.raised,
+    };
+    if state != RowState::Rest {
+        paint::drop_shadow(p, rect, ROW_RADIUS, 6, 18, pal.shadow.gamma_multiply(0.6));
+    }
+    let edge = match state {
+        RowState::Selected => Stroke::new(1.5, pal.accent),
+        _ => Stroke::new(1.0, pal.glass_edge),
+    };
+    p.rect(rect, ROW_RADIUS, fill, edge, StrokeKind::Inside);
 }
 
 /// Rounded square for an item: a lettered tile for logins and passwords (its colour comes from the title), a tinted
 /// tile with the category icon for everything else.
 pub(in crate::ui) fn paint_icon(p: &egui::Painter, rect: egui::Rect, cat: Category, title: &str) {
     let size = rect.width();
-    let radius = size * 0.3;
     if cat.has_password() {
-        let base = avatar_color(title);
-        paint::gradient_rrect(
-            p,
-            rect,
-            radius,
-            135.0,
-            &[Stop(0.0, base.lerp_to_gamma(Color32::WHITE, 0.045)), Stop(1.0, base)],
-        );
+        let (fill, ink) = tinted(avatar_color(title));
+        p.rect_filled(rect, size * 0.3, fill);
         let letter = title
             .chars()
             .next()
@@ -82,7 +107,7 @@ pub(in crate::ui) fn paint_icon(p: &egui::Painter, rect: egui::Rect, cat: Catego
             egui::Align2::CENTER_CENTER,
             letter,
             egui::FontId::new(size * 0.44, semibold()),
-            Color32::WHITE,
+            ink,
         );
     } else {
         paint_category_tile(p, rect, cat);
@@ -92,8 +117,8 @@ pub(in crate::ui) fn paint_icon(p: &egui::Painter, rect: egui::Rect, cat: Catego
 /// A tile tinted with the category's colour, and its icon in the brand gradient.
 pub(in crate::ui) fn paint_category_tile(p: &egui::Painter, rect: egui::Rect, cat: Category) {
     let size = rect.width();
-    p.rect_filled(rect, size * 0.3, category_tint(cat, pal().dark));
-    Icon::of(cat).art(p, rect.center(), size * 0.5, false);
+    p.rect_filled(rect, size * 0.3, tinted(category_color(cat)).0);
+    Icon::of(cat).art(p, rect.center(), size * 0.5);
 }
 
 pub(in crate::ui) fn item_icon(ui: &mut egui::Ui, cat: Category, title: &str, size: f32) {
@@ -105,37 +130,8 @@ pub(in crate::ui) fn item_icon(ui: &mut egui::Ui, cat: Category, title: &str, si
 pub(in crate::ui) fn strength_bar(ui: &mut egui::Ui, strength: Strength, pct: u32, width: f32) {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 6.0), Sense::hover());
     let p = ui.painter();
-    p.rect_filled(rect, CornerRadius::same(3), pal().line);
+    p.rect_filled(rect, CornerRadius::same(3), pal().line_strong);
     let mut fill = rect;
     fill.set_width(rect.width() * (pct as f32 / 100.0).max(0.04));
     p.rect_filled(fill, CornerRadius::same(3), strength_color(strength));
-}
-
-/// The deep brand tile behind the item count (Home) and the score (Security): a blue shadow, the hero gradient, a cyan
-/// glow at the top edge and, when given, the symbol as a faint watermark centred on `watermark.1`.
-pub(in crate::ui) fn paint_hero_tile(
-    p: &egui::Painter,
-    rect: egui::Rect,
-    watermark: Option<(&Picture, egui::Rect, u8)>,
-) {
-    p.add(
-        Shadow {
-            offset: [0, 6],
-            blur: 22,
-            spread: 0,
-            color: HERO_SHADOW,
-        }
-        .as_shape(rect, PANEL_RADIUS),
-    );
-    paint::gradient_rrect(p, rect, f32::from(PANEL_RADIUS), 125.0, &HERO);
-    let clipped = p.with_clip_rect(rect);
-    paint::glow(
-        &clipped,
-        rect.left_top() + Vec2::new(0.68 * rect.width(), 6.0),
-        (0.3 * rect.width()).min(170.0),
-        CYAN.gamma_multiply(0.17),
-    );
-    if let Some((mark, at, alpha)) = watermark {
-        mark.paint(&clipped, at, Color32::from_white_alpha(alpha));
-    }
 }

@@ -41,7 +41,7 @@ pub struct Release {
 impl Release {
     /// A made-up release to draw the update window with (`--screenshot --view update`); it cannot be installed.
     pub fn sample() -> Release {
-        let version = Version::parse("0.6.0").unwrap_or(Version::current());
+        let version = Version::current().next_minor();
         Release {
             version,
             notes: t!(

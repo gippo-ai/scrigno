@@ -1,9 +1,10 @@
 //! Drawing helpers shared by screens, pages and windows.
 //!
 //! - `buttons`: primary, tonal, danger and icon buttons, status pills
-//! - `cards`: card, glass and panel frames, the item tile, the strength bar
-//! - `fields`: the search field
+//! - `cards`: the frosted card and panel, the white group, the row-card, the item tile, the strength bar
+//! - `fields`: the search field, the checkbox, the drop-down
 //! - `score`: the security score ring
+//! - `well`: the recessed area with rings and its raised chip
 
 use eframe::egui;
 
@@ -11,17 +12,19 @@ mod buttons;
 mod cards;
 mod fields;
 mod score;
+mod well;
 
 pub(super) use buttons::{
-    Tone, danger_button, focus_color, icon_button, icon_button_badged, icon_button_tinted, pill, primary_button,
+    Tone, chip_button, danger_button, focus_color, icon_button, icon_button_tinted, pill, primary_button,
     primary_button_full, primary_icon_button, primary_icon_button_full, segmented, text_button, tonal_button,
 };
 pub(super) use cards::{
-    CARD_RADIUS, PANEL_RADIUS, card_frame, glass_frame, group_frame, item_icon, paint_category_tile, paint_hero_tile,
-    paint_icon, panel_frame, strength_bar,
+    CARD_RADIUS, PANEL_RADIUS, ROW_RADIUS, RowState, card_frame, group_frame, item_icon, paint_card,
+    paint_category_tile, paint_icon, paint_row_card, panel_frame, strength_bar,
 };
 pub(super) use fields::{check_box, combo_box, language_combo, search_field};
 pub(super) use score::{paint_score_ring, score_tone};
+pub(super) use well::{paint_chip, paint_tinted_chip, paint_well, paint_well_icon};
 
 /// A shortcut written the macOS way ("⌘⇧L") as this platform names it: unchanged on macOS, "Ctrl+Shift+L" elsewhere
 /// ("Ctrl+Maiusc+L" in Italian; egui's `command` modifier is Cmd on macOS and Ctrl on Linux and Windows).

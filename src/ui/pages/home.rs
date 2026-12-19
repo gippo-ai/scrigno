@@ -1,5 +1,5 @@
-//! Home: where things stand (the item count, the security score) and the way into everything else (the items changed
-//! last, the categories).
+//! Home: how the vault stands (the score and the problems by name, in one tile), then the way back to work: the items
+//! changed last as row-cards with their one-click copy, and the categories.
 
 use super::home_facts::{plural, quick_copy};
 use super::home_list::{Action, activity};
@@ -10,7 +10,7 @@ use crate::ui::paint;
 use crate::ui::state::Nav;
 use crate::ui::theme::{ink, medium, muted, pal, semibold};
 use crate::ui::widgets::{
-    CARD_RADIUS, card_frame, focus_color, paint_category_tile, primary_icon_button, tonal_button,
+    CARD_RADIUS, card_frame, focus_color, paint_card, paint_category_tile, primary_icon_button, tonal_button,
 };
 use eframe::egui::{self, Align2, FontId, Margin, RichText, Sense, Stroke, StrokeKind, Vec2};
 
@@ -83,7 +83,9 @@ impl App {
                     return;
                 }
 
-                if let Some(nav)=overview(ui,&f,&self.brand.symbol){go=Some(nav);}
+                if let Some(nav) = overview(ui, &f) {
+                    go = Some(nav);
+                }
                 ui.add_space(14.0);
                 match activity(ui,&f.recent,&mut self.home_favorites){
                     Some(Action::SeeAll)=>go=Some(if self.home_favorites{Nav::Favorites}else{Nav::All}),
@@ -112,20 +114,14 @@ impl App {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 14.0;
                         for (c, n) in chunk {
-                            let (rect, resp) = ui.allocate_exact_size(Vec2::new(cw, 68.0), Sense::click());
+                            let (rect, resp) = ui.allocate_exact_size(Vec2::new(cw, 72.0), Sense::click());
                             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, c.plural()));
                             let p = ui.painter();
-                            p.rect(
-                                rect,
-                                CARD_RADIUS,
-                                if resp.hovered() { pal().panel } else { pal().glass },
-                                Stroke::new(1.0, pal().glass_edge),
-                                StrokeKind::Inside,
-                            );
+                            paint_card(p, rect, f32::from(CARD_RADIUS), resp.hovered());
                             if resp.has_focus() {
                                 p.rect_stroke(rect, CARD_RADIUS, Stroke::new(2.0, focus_color()), StrokeKind::Inside);
                             }
-                            let tile = egui::Rect::from_min_size(rect.min + Vec2::new(14.0, 14.0), Vec2::splat(40.0));
+                            let tile = egui::Rect::from_min_size(rect.min + Vec2::new(16.0, 16.0), Vec2::splat(40.0));
                             paint_category_tile(p, tile, *c);
                             let tx = tile.right() + 13.0;
                             paint::text_clipped(
@@ -149,7 +145,7 @@ impl App {
                             }
                         }
                     });
-                    ui.add_space(2.0);
+                    ui.add_space(6.0);
                 }
             });
 

@@ -1,5 +1,5 @@
-//! Main screen: the navy sidebar, then on the backdrop a top bar and either the item list with the detail pane, or
-//! one full page (Home, Security, SSH agent, Settings).
+//! Main screen, all of it on the grey ground: the sidebar, a top bar, and either the item list with the frosted detail
+//! pane, or one full page (Home, Security, SSH agent, Settings).
 
 mod item_list;
 mod sidebar;
@@ -13,7 +13,7 @@ use eframe::egui::{self, Margin};
 
 /// Width of the item list column: the search box above it takes the same width.
 pub(super) fn list_width(available: f32) -> f32 {
-    (available * 0.385).round().clamp(300.0, 400.0)
+    (available * 0.385).round().clamp(300.0, 404.0)
 }
 
 /// Widest a full page grows: lines of cards stay readable on a large window.
@@ -22,9 +22,10 @@ const PAGE_MAX: f32 = 1040.0;
 impl App {
     pub(in crate::ui) fn main_screen(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
+        // one ground under the sidebar and the work area alike
+        paint::backdrop(ui.painter(), ui.max_rect());
         self.sidebar(ui);
         egui::CentralPanel::default().frame(egui::Frame::new()).show(ui, |ui| {
-            paint::backdrop(ui.painter(), ui.max_rect());
             self.toolbar(ui);
             let full_page = matches!(self.nav, Nav::Home | Nav::Watchtower | Nav::SshAgent | Nav::Settings);
             if !full_page {
@@ -32,9 +33,9 @@ impl App {
             }
             egui::CentralPanel::default()
                 .frame(egui::Frame::new().inner_margin(Margin {
-                    left: if full_page { 28 } else { 12 },
+                    left: if full_page { 24 } else { 12 },
                     right: 28,
-                    top: 4,
+                    top: 2,
                     bottom: if full_page { 0 } else { 24 },
                 }))
                 .show(ui, |ui| {

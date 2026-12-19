@@ -1,5 +1,5 @@
-//! Whole-window screens. Lock, create account, emergency kit and "already open" share one frame: a deep brand panel
-//! on the left, and the form in a card on the right.
+//! Whole-window screens. Lock, create account, emergency kit and "already open" share one frame: the brand well on
+//! the left (rings around the symbol on its raised chip), and the form in a frosted card on the right.
 
 mod busy;
 mod create;
@@ -12,69 +12,48 @@ pub(in crate::ui) use emergency_kit::{export_dir, save_kit};
 use crate::ui::App;
 use crate::ui::brand::Brand;
 use crate::ui::icons::Icon;
-use crate::ui::paint::{self, Stop};
-use crate::ui::theme::{CYAN, ELECTRIC, NAVY, VIOLET, bold};
-use crate::ui::widgets::{card_frame, language_combo};
+use crate::ui::paint;
+use crate::ui::theme::{accent_text, bold, ink, muted, pal};
+use crate::ui::widgets::{PANEL_RADIUS, card_frame, language_combo, paint_chip, paint_well};
 use eframe::egui::{self, Align, Align2, Color32, FontId, Layout, Margin, Rect, UiBuilder, Vec2};
 
-/// A vault dial built around the original mark. Keep the form clear of decoration.
+/// Room between the window's edge and the brand well.
+const WELL_INSET: f32 = 16.0;
+
+/// The brand side of the frame: one large well with its rings, the symbol on the raised chip, the name and what the
+/// program is in one line. Keep the form clear of decoration.
 fn brand_panel(ui: &mut egui::Ui, rect: Rect, brand: &Brand) {
-    let p = ui.painter().with_clip_rect(rect);
-    let midnight = Color32::from_rgb(5, 13, 39);
-    paint::gradient_rrect(
-        &p,
-        rect,
-        0.0,
-        155.0,
-        &[Stop(0.0, midnight), Stop(0.56, NAVY), Stop(1.0, midnight)],
+    let well = Rect::from_min_max(
+        rect.min + Vec2::splat(WELL_INSET),
+        rect.max - Vec2::new(0.0, WELL_INSET),
     );
-    let w = rect.width();
-    let c = rect.center() - Vec2::new(0.0, rect.height() * 0.103);
-    let radius = (w * 0.32).min(rect.height() * 0.213);
-    paint::glow(&p, c, radius * 2.15, ELECTRIC.gamma_multiply(0.42));
-    paint::glow(&p, rect.right_bottom(), w * 0.9, VIOLET.gamma_multiply(0.28));
-    for (scale, alpha) in [(0.84, 36), (1.0, 84), (1.18, 30), (1.48, 16), (1.86, 10)] {
-        p.circle_stroke(
-            c,
-            radius * scale,
-            egui::Stroke::new(1.0, Color32::from_white_alpha(alpha)),
-        );
-    }
-    for i in 0..96 {
-        let v = Vec2::angled(std::f32::consts::TAU * i as f32 / 96.0);
-        let (length, color) = if i % 8 == 0 {
-            (12.0, CYAN)
-        } else {
-            (5.0, Color32::from_white_alpha(110))
-        };
-        let start = c + v * (radius - 6.0);
-        p.line_segment([start, start - v * length], egui::Stroke::new(1.5, color));
-    }
-    paint::glow(&p, c, radius * 0.87, CYAN.gamma_multiply(0.21));
-    brand.symbol.paint(
-        &p,
-        Rect::from_center_size(c, Vec2::splat(radius * 1.24)),
-        Color32::WHITE,
-    );
-    let text_y = c.y + radius * 1.28;
+    let p = ui.painter().with_clip_rect(well);
+    let c = well.center() - Vec2::new(0.0, well.height() * 0.105);
+    let chip = (well.width() * 0.2).min(well.height() * 0.13).round();
+    paint_well(&p, well, PANEL_RADIUS as f32, c, chip);
+    paint_chip(&p, c, chip);
+    brand
+        .symbol
+        .paint(&p, Rect::from_center_size(c, Vec2::splat(chip * 1.24)), Color32::WHITE);
+    let text_y = c.y + chip + 44.0;
     p.text(
         egui::pos2(c.x, text_y),
         Align2::CENTER_TOP,
         "Scrigno",
-        FontId::new(38.0, bold()),
-        Color32::WHITE,
+        FontId::new(34.0, bold()),
+        ink(),
     );
     p.text(
-        egui::pos2(c.x, text_y + 57.0),
+        egui::pos2(c.x, text_y + 52.0),
         Align2::CENTER_TOP,
         t!(
             "Your passwords, encrypted on this device.",
             "Le tue password, cifrate su questo dispositivo."
         ),
         FontId::proportional(15.0),
-        Color32::from_white_alpha(225),
+        muted(),
     );
-    let foot = rect.center_bottom() - Vec2::new(0.0, 38.0);
+    let foot = well.center_bottom() - Vec2::new(0.0, 34.0);
     let galley = p.layout_no_wrap(
         t!(
             "Local vault   ·   No cloud sync",
@@ -82,14 +61,18 @@ fn brand_panel(ui: &mut egui::Ui, rect: Rect, brand: &Brand) {
         )
         .into(),
         FontId::proportional(13.0),
-        Color32::from_white_alpha(215),
+        muted(),
     );
-    Icon::CloudOff.paint(&p, foot - Vec2::new(galley.size().x / 2.0 + 6.0, 0.0), 18.0, CYAN);
-    p.galley(
-        foot - galley.size() / 2.0 + Vec2::new(10.0, 0.0),
-        galley,
-        Color32::WHITE,
+    let pill = Rect::from_center_size(foot, galley.size() + Vec2::new(58.0, 18.0));
+    paint::drop_shadow(&p, pill, pill.height() / 2.0, 3, 10, pal().shadow.gamma_multiply(0.7));
+    p.rect_filled(pill, pill.height() / 2.0, pal().raised);
+    Icon::CloudOff.paint(
+        &p,
+        foot - Vec2::new(galley.size().x / 2.0 + 6.0, 0.0),
+        17.0,
+        accent_text(),
     );
+    p.galley(foot - galley.size() / 2.0 + Vec2::new(10.0, 0.0), galley, muted());
 }
 
 impl App {

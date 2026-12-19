@@ -14,3 +14,9 @@ scrigno-backup-*.scrigno
 # release tooling and packaging output
 node_modules/
 dist/
+# design working files (renders, sketches, caches); the surface brief and design.json are kept
+/.impeccable/review/
+/.impeccable/mocks/
+/.impeccable/questions/
+/.impeccable/hook.cache.json
+/.impeccable/decision-payload.json

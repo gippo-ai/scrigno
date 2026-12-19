@@ -5,15 +5,15 @@ use crate::generator;
 use crate::ssh::agent;
 use crate::time::{fmt_time, now};
 use crate::ui::App;
-use crate::ui::detail::field_row::{field_group, row_ends};
+use crate::ui::detail::field_row::{LABEL_W, field_group, labelled_row};
 use crate::ui::icons::Icon;
 use crate::ui::paint::{self, Stop};
 use crate::ui::secret::SecretText;
 use crate::ui::state::ExportState;
 use crate::ui::theme::{accent, danger, good, ink, line, muted, pal, semibold, strength_color};
 use crate::ui::widgets::{
-    Tone, danger_button, group_frame, icon_button, icon_button_tinted, item_icon, masked, pill, strength_bar,
-    tonal_button,
+    ROW_RADIUS, Tone, danger_button, group_frame, icon_button, icon_button_tinted, masked, paint_chip, paint_well,
+    paint_well_icon, pill, strength_bar, tonal_button,
 };
 use crate::ui::widgets::{check_box, shortcut};
 use crate::vault::{Category, FieldKind, new_id};
@@ -37,14 +37,11 @@ impl App {
         }
         let Some(id) = self.selected.clone() else {
             ui.vertical_centered(|ui| {
-                ui.add_space(ui.available_height() * 0.32);
-                Icon::Shield.art(
-                    ui.painter(),
-                    ui.cursor().min + Vec2::new(ui.available_width() / 2.0, 24.0),
-                    44.0,
-                    false,
-                );
-                ui.add_space(64.0);
+                let side = (ui.available_height() * 0.5).clamp(140.0, 280.0);
+                ui.add_space(((ui.available_height() - side - 70.0) * 0.42).max(0.0));
+                let (well, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), side), Sense::hover());
+                paint_well_icon(ui.painter(), well, ROW_RADIUS + 4.0, side * 0.17, Icon::Shield);
+                ui.add_space(18.0);
                 ui.label(
                     RichText::new(t!("Select an item", "Seleziona un elemento"))
                         .size(18.0)
@@ -86,9 +83,7 @@ impl App {
 
         let mut act = None;
         let avail = ui.available_width();
-        // on a narrow pane the actions go on a row of their own under the title
         let trashed = item.trashed_at.is_some();
-        let narrow = avail < if trashed { 560.0 } else { 380.0 };
         let issues = self.item_issues(&id);
         let mut actions = |ui: &mut egui::Ui| {
             ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
@@ -143,31 +138,36 @@ impl App {
                 }
             });
         };
-        ui.horizontal(|ui| {
-            let actions_w = if trashed { 350.0 } else { 150.0 };
-            let left_w = if narrow { avail } else { (avail - actions_w).max(120.0) };
-            ui.allocate_ui_with_layout(Vec2::new(left_w, 62.0), Layout::left_to_right(Align::Min), |ui| {
-                item_icon(ui, item.category, &item.title, 58.0);
-                ui.add_space(8.0);
-                ui.vertical(|ui| {
-                    ui.add_space(2.0);
-                    ui.add(
-                        egui::Label::new(RichText::new(&item.title).size(24.0).family(semibold()).color(ink()))
-                            .truncate(),
-                    );
-                    ui.horizontal(|ui| {
-                        pill(ui, Tone::Neutral, item.category.label());
-                        ui.label(RichText::new(&vault_name).color(muted()));
-                    });
-                });
-            });
-            if !narrow {
-                actions(ui);
-            }
+        // the head of the item: a well with the item's tile on a raised chip, the actions in its corner, and under it
+        // the title with what kind of thing this is and where it is kept
+        // (in a low window the well is a band: the fields are what the person came for, and must not start half-way down)
+        let low = ui.ctx().content_rect().height() < 700.0;
+        let (height, chip) = if low { (64.0, 23.0) } else { (116.0, 34.0) };
+        let (well, _) = ui.allocate_exact_size(Vec2::new(avail, height), Sense::hover());
+        paint_well(ui.painter(), well, ROW_RADIUS + 4.0, well.center(), chip);
+        paint_chip(ui.painter(), well.center(), chip);
+        let tile = egui::Rect::from_center_size(well.center(), Vec2::splat(if low { 28.0 } else { 40.0 }));
+        crate::ui::widgets::paint_icon(ui.painter(), tile, item.category, &item.title);
+        if !trashed {
+            let corner = egui::Rect::from_min_max(
+                egui::pos2(well.right() - 140.0, well.top() + 8.0),
+                egui::pos2(well.right() - 8.0, well.top() + 46.0),
+            );
+            actions(&mut ui.new_child(egui::UiBuilder::new().max_rect(corner)));
+        }
+        ui.add_space(8.0);
+        ui.vertical_centered(|ui| {
+            let size = if low { 19.0 } else { 22.0 };
+            ui.add(egui::Label::new(RichText::new(&item.title).size(size).family(semibold()).color(ink())).truncate());
+            let kind = format!("{}  ·  {vault_name}", item.category.label());
+            ui.label(RichText::new(kind).size(13.0).color(muted()));
         });
-        if narrow {
-            ui.add_space(4.0);
-            actions(ui);
+        if trashed {
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                ui.add_space(((ui.available_width() - 360.0) / 2.0).max(0.0));
+                actions(ui);
+            });
         }
         match act {
             Some(Act::Restore) => {
@@ -216,7 +216,7 @@ impl App {
             }
             None => {}
         }
-        ui.add_space(14.0);
+        ui.add_space(if low { 10.0 } else { 16.0 });
 
         let mut edit_now = false;
         let scroll = egui::ScrollArea::vertical().id_salt("detail").show(ui, |ui| {
@@ -232,7 +232,9 @@ impl App {
                     if !item.password.is_empty() {
                         let (st, pct) = generator::strength_of(&item.password);
                         ui.horizontal(|ui| {
-                            ui.add_space(18.0);
+                            // under the value: in the value's column where there is one
+                            let wide = ui.available_width() >= 380.0;
+                            ui.add_space(if wide { 16.0 + LABEL_W + 8.0 } else { 16.0 });
                             strength_bar(ui, st, pct, 140.0);
                             ui.label(RichText::new(st.label()).size(12.0).family(semibold()).color(strength_color(st)));
                         });
@@ -242,36 +244,32 @@ impl App {
                 if let Some(t) = crate::totp::Totp::parse(&item.otp) {
                     let (code, left) = t.now();
                     let mut copy = false;
-                    let row = egui::Frame::new().inner_margin(Margin::symmetric(18, 10)).show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.horizontal(|ui| {
-                            ui.vertical(|ui| {
-                                ui.add_space(2.0);
-                                ui.label(RichText::new(t!("One-time code", "Codice monouso")).size(12.0).family(semibold()).color(muted()));
-                                ui.label(RichText::new(crate::totp::group(&code)).monospace().size(20.0).color(ink()));
-                                ui.add_space(2.0);
-                            });
-                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                if icon_button(ui, Icon::Copy, t!("Copy one-time code", "Copia codice monouso")).clicked() {
-                                    copy = true;
-                                }
-                                // the code changes every period: the ring is the time left, and turns red at the end
-                                let (rect, _) = ui.allocate_exact_size(Vec2::splat(36.0), Sense::hover());
-                                let color = if left <= 5 { danger() } else { accent() };
-                                let share = left as f32 / t.period as f32;
-                                let stops = [Stop(0.0, color), Stop(1.0, color)];
-                                paint::ring(ui.painter(), rect.center(), 15.0, 3.5, share, line(), &stops);
-                                ui.painter().text(
-                                    rect.center(),
-                                    egui::Align2::CENTER_CENTER,
-                                    left.to_string(),
-                                    egui::FontId::new(11.0, semibold()),
-                                    muted(),
-                                );
-                            });
-                        });
-                    });
-                    row_ends(ui, row.response.rect.bottom());
+                    labelled_row(
+                        ui,
+                        t!("One-time code", "Codice monouso"),
+                        80.0,
+                        |ui| {
+                            ui.label(RichText::new(crate::totp::group(&code)).monospace().size(18.0).color(ink()));
+                        },
+                        |ui| {
+                            if icon_button(ui, Icon::Copy, t!("Copy one-time code", "Copia codice monouso")).clicked() {
+                                copy = true;
+                            }
+                            // the code changes every period: the ring is the time left, and turns red at the end
+                            let (rect, _) = ui.allocate_exact_size(Vec2::splat(36.0), Sense::hover());
+                            let color = if left <= 5 { danger() } else { accent() };
+                            let share = left as f32 / t.period as f32;
+                            let stops = [Stop(0.0, color), Stop(1.0, color)];
+                            paint::ring(ui.painter(), rect.center(), 14.0, 3.0, share, line(), &stops);
+                            ui.painter().text(
+                                rect.center(),
+                                egui::Align2::CENTER_CENTER,
+                                left.to_string(),
+                                egui::FontId::new(11.0, semibold()),
+                                muted(),
+                            );
+                        },
+                    );
                     if copy {
                         let ctx = ui.ctx().clone();
                         self.copy(&ctx, &code, t!("One-time code", "Codice monouso"));
@@ -321,29 +319,27 @@ impl App {
                     self.copy(&ctx, &ssh.public_key, t!("Public key", "Chiave pubblica"));
                 }
                 ui.add_space(6.0);
-                group_frame().inner_margin(Margin::symmetric(18, 14)).show(ui, |ui| {
+                group_frame().inner_margin(Margin::symmetric(16, 14)).show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.horizontal(|ui| match in_agent {
+                    ui.horizontal_top(|ui| match in_agent {
                         Some(pos) => {
                             Icon::CircleCheck.show(ui, 17.0, good());
-                            ui.label(
-                                RichText::new(tf!(
-                                    "Available in the SSH agent (number {} in the key order)",
-                                    "Disponibile nell'agente SSH (posizione {} nell'ordine delle chiavi)",
-                                    pos + 1
-                                ))
-                                    .color(good()),
+                            let text = tf!(
+                                "Available in the SSH agent (number {} in the key order)",
+                                "Disponibile nell'agente SSH (posizione {} nell'ordine delle chiavi)",
+                                pos + 1
                             );
+                            ui.add(egui::Label::new(RichText::new(text).color(good())).wrap());
                         }
                         None => {
                             Icon::CircleAlert.show(ui, 17.0, muted());
-                            ui.label(
-                                RichText::new(t!(
-                                    "Not offered by the SSH agent: enable it in the agent's configuration file (SSH agent page).",
-                                    "Non offerta dall'agente SSH: abilitala nel file di configurazione dell'agente (sezione Agente SSH)."
-                                ))
-                                    .color(muted()),
+                            let text = t!(
+                                "Not offered by the SSH agent: enable it in the agent's configuration file (SSH agent \
+                                 page).",
+                                "Non offerta dall'agente SSH: abilitala nel file di configurazione dell'agente (sezione \
+                                 Agente SSH)."
                             );
+                            ui.add(egui::Label::new(RichText::new(text).color(muted())).wrap());
                         }
                     });
                     let mut confirm = ssh.confirm_each_use;
@@ -382,7 +378,7 @@ impl App {
             }
             if !item.notes.is_empty() {
                 ui.add_space(12.0);
-                group_frame().inner_margin(Margin::symmetric(18, 14)).show(ui, |ui| {
+                group_frame().inner_margin(Margin::symmetric(16, 14)).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.label(RichText::new(t!("Notes", "Note")).size(12.0).family(semibold()).color(muted()));
                     ui.label(RichText::new(&item.notes).color(ink()));
@@ -439,7 +435,7 @@ impl App {
             );
             ui.label(RichText::new(dates).size(12.0).color(muted()));
         });
-        paint::scroll_fade(ui.painter(), &scroll, pal().panel);
+        paint::scroll_fade(ui, &scroll);
         if edit_now {
             self.edit_item(&id);
         }

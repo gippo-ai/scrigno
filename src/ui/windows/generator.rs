@@ -6,7 +6,7 @@ use crate::ui::icons::Icon;
 use crate::ui::state::GenTarget;
 use crate::ui::theme::{accent_text, code_bg, ink, strength_color, warn};
 use crate::ui::widgets::check_box;
-use crate::ui::widgets::{combo_box, primary_button, primary_icon_button, strength_bar, tonal_button};
+use crate::ui::widgets::{ROW_RADIUS, combo_box, primary_button, primary_icon_button, strength_bar, tonal_button};
 use eframe::egui::{self, CornerRadius, Margin, RichText};
 
 impl App {
@@ -33,8 +33,8 @@ impl App {
                 ui.set_width(440.0);
                 egui::Frame::new()
                     .fill(code_bg())
-                    .corner_radius(CornerRadius::same(8))
-                    .inner_margin(Margin::same(14))
+                    .corner_radius(CornerRadius::same(ROW_RADIUS as u8))
+                    .inner_margin(Margin::symmetric(16, 14))
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         let mut job = egui::text::LayoutJob::default();
@@ -131,20 +131,21 @@ impl App {
                     GenType::Pin => {}
                 }
                 ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    if tonal_button(ui, Some(Icon::Refresh), t!("Regenerate", "Rigenera")).clicked() {
-                        regen = true;
-                    }
+                // the answers end the window at its far side, the action last: as in every window that asks something
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     // the main action depends on where the password is going
                     if target == GenTarget::DraftPassword {
-                        if tonal_button(ui, Some(Icon::Copy), t!("Copy", "Copia")).clicked() {
-                            copy = true;
-                        }
                         if primary_button(ui, t!("Use this password", "Usa questa password")).clicked() {
                             use_it = true;
                         }
+                        if tonal_button(ui, Some(Icon::Copy), t!("Copy", "Copia")).clicked() {
+                            copy = true;
+                        }
                     } else if primary_icon_button(ui, Icon::Copy, t!("Copy", "Copia")).clicked() {
                         copy = true;
+                    }
+                    if tonal_button(ui, Some(Icon::Refresh), t!("Regenerate", "Rigenera")).clicked() {
+                        regen = true;
                     }
                 });
             });

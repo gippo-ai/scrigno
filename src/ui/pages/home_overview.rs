@@ -1,127 +1,135 @@
-//! Vault summary and security review. Each entire panel is one keyboard stop.
+//! The tile at the head of Home: how the vault stands. One frosted card with the score on its ringed chip in a well,
+//! the problems named beside it and, where there is room, what the vault holds. The entire tile is one keyboard stop
+//! and leads to the Security page, where each problem is fixed.
 use super::home_facts::{Facts, plural};
-use crate::ui::brand::Picture;
 use crate::ui::icons::Icon;
-use crate::ui::paint::{self, Stop};
+use crate::ui::paint;
 use crate::ui::state::Nav;
-use crate::ui::theme::{CYAN, accent_text, bold, ink, medium, muted, pal, rgb, semibold};
-use crate::ui::widgets::{PANEL_RADIUS, focus_color, paint_hero_tile, paint_score_ring, pill, score_tone};
-use eframe::egui::{self, Align2, Color32, FontId, Painter, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2, pos2, vec2};
-use std::f32::consts::TAU;
+use crate::ui::theme::{accent_text, ink, medium, muted, pal, semibold};
+use crate::ui::widgets::{
+    CARD_RADIUS, ROW_RADIUS, Tone, focus_color, paint_card, paint_score_ring, paint_well, pill, score_tone,
+};
+use eframe::egui::{self, Align2, FontId, Painter, Rect, Sense, Stroke, StrokeKind, Vec2, pos2, vec2};
 
-/// The lock screen's combination dial, drawn at the current display scale.
-fn dial(p: &Painter, center: Pos2, r: f32, symbol: &Picture) {
-    let light = Color32::from_white_alpha;
-    let face = |radius: f32, top, bottom| {
-        let rect = Rect::from_center_size(center, Vec2::splat(2.0 * radius));
-        paint::gradient_rrect(p, rect, radius, 148.0, &[Stop(0.0, top), Stop(1.0, bottom)]);
-    };
-    paint::glow(p, center, r * 1.95, CYAN.gamma_multiply(0.22));
-    for n in 1..=4 {
-        p.circle_stroke(center, r * (1.0 + 0.18 * n as f32), Stroke::new(1.0, light(42 - 8 * n)));
-    }
-    p.circle_filled(center + vec2(0.0, 5.0), r, rgb([18, 48, 135]));
-    face(r, rgb([131, 231, 255]), rgb([39, 103, 230]));
-    face(r - 2.0, rgb([44, 118, 230]), rgb([13, 39, 113]));
-    p.circle_stroke(center, r * 0.93, Stroke::new(1.0, light(75)));
-    for i in 0..60 {
-        let dir = Vec2::angled(TAU * (i as f32 / 60.0 - 0.25));
-        let major = i % 5 == 0;
-        let (inner, width, color) = if major {
-            (0.76, 1.8, light(235))
-        } else {
-            (0.83, 1.0, light(130))
-        };
-        p.line_segment(
-            [center + dir * r * inner, center + dir * r * 0.89],
-            Stroke::new(width, color),
-        );
-    }
-    face(r * 0.70, rgb([6, 36, 101]), rgb([86, 173, 255]));
-    face(r * 0.66, rgb([28, 79, 177]), rgb([9, 23, 71]));
-    p.circle_stroke(center, r * 0.62, Stroke::new(1.0, light(55)));
-    symbol.paint(p, Rect::from_center_size(center, Vec2::splat(r * 1.04)), Color32::WHITE);
-}
+const RADIUS: f32 = CARD_RADIUS as f32;
+/// Room between a tile's edge and the well inside it.
+const INSET: f32 = 12.0;
 
-fn panel_action(ui: &egui::Ui, rect: Rect, key: &str, name: &str) -> egui::Response {
+/// The whole tile as one button, drawn as a frosted card that lifts under the pointer.
+fn tile(ui: &egui::Ui, rect: Rect, key: &str, name: &str) -> egui::Response {
     let r = ui.interact(rect, ui.scope_id().with(key), Sense::click());
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+    paint_card(ui.painter(), rect, RADIUS, r.hovered());
     r.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-fn feedback(p: &Painter, r: &egui::Response, blue: bool) {
+fn feedback(p: &Painter, r: &egui::Response) {
     if r.is_pointer_button_down_on() {
-        p.rect_filled(r.rect, PANEL_RADIUS, Color32::from_black_alpha(20));
-    } else if r.hovered() {
-        p.rect_stroke(
-            r.rect,
-            PANEL_RADIUS,
-            Stroke::new(1.5, if blue { CYAN } else { pal().accent_text }),
-            StrokeKind::Inside,
-        );
+        p.rect_filled(r.rect, RADIUS, pal().accent_soft);
     }
     if r.has_focus() {
-        p.rect_stroke(
-            r.rect.shrink(3.0),
-            PANEL_RADIUS - 2,
-            Stroke::new(2.0, if blue { CYAN } else { focus_color() }),
-            StrokeKind::Inside,
+        p.rect_stroke(r.rect, RADIUS, Stroke::new(2.0, focus_color()), StrokeKind::Inside);
+    }
+}
+
+/// The words that say where a tile leads, with an arrow: the last line of the tile.
+fn way_in(p: &Painter, at: egui::Pos2, text: &str, room: f32) {
+    let w = paint::text_clipped(
+        p,
+        at,
+        Align2::LEFT_CENTER,
+        text,
+        FontId::new(14.0, semibold()),
+        accent_text(),
+        room - 24.0,
+    );
+    Icon::ArrowRight.paint(p, at + vec2(w + 14.0, 0.0), 16.0, accent_text());
+}
+
+/// Window of the tile under which the vault's facts no longer fit beside the problems.
+const FACTS_FROM: f32 = 740.0;
+const FACTS_W: f32 = 250.0;
+
+/// What the vault holds, as three quiet lines at the end of the tile.
+fn holdings(p: &Painter, rect: Rect, f: &Facts) {
+    let x = rect.right() - FACTS_W;
+    p.vline(x, rect.y_range().shrink(22.0), Stroke::new(1.0, pal().line));
+    let lines = [
+        (
+            Icon::Layers,
+            plural(f.total, t!("item", "elemento"), t!("items", "elementi")),
+        ),
+        (
+            Icon::Archive,
+            plural(f.vaults, t!("vault", "archivio"), t!("vaults", "archivi")),
+        ),
+        (
+            Icon::CloudOff,
+            t!("Encrypted on this device", "Cifrati su questo dispositivo").to_string(),
+        ),
+    ];
+    let step = 28.0;
+    let top = rect.center().y - step;
+    for (i, (icon, text)) in lines.iter().enumerate() {
+        let at = pos2(x + 30.0, top + step * i as f32);
+        icon.paint(p, at, 16.0, muted());
+        paint::text_clipped(
+            p,
+            at + vec2(18.0, 0.0),
+            Align2::LEFT_CENTER,
+            text,
+            FontId::proportional(13.5),
+            muted(),
+            FACTS_W - 66.0,
         );
     }
 }
 
-fn totals(ui: &egui::Ui, rect: Rect, f: &Facts, symbol: &Picture) -> bool {
-    let label = t!("All items", "Tutti gli elementi");
-    let summary = format!(
-        "{}   ·   {}",
-        plural(f.vaults, t!("vault", "archivio"), t!("vaults", "archivi")),
-        plural(f.favs, t!("favorite", "preferito"), t!("favorites", "preferiti"))
-    );
-    let response = panel_action(ui, rect, "vault-total", &format!("{label}, {}, {summary}", f.total));
-    paint_hero_tile(ui.painter(), rect, None);
-    let p = ui.painter().with_clip_rect(rect);
-    let r = (rect.width() * 0.16).min(65.0);
-    let c = pos2(rect.right() - r - 24.0, rect.center().y - 3.0);
-    let x = rect.left() + 23.0;
-    let width = c.x - r - x - 6.0;
-    let font = FontId::new(13.0, medium());
-    let summary_w = p.layout_no_wrap(summary.clone(), font.clone(), Color32::WHITE).size().x;
-    if width > summary_w && width > 142.0 {
-        dial(&p, c, r, symbol);
+/// The problems by name, each on its own amber chip, as many as fit before `limit`.
+fn problems(p: &Painter, at: egui::Pos2, limit: f32, f: &Facts) {
+    if f.problems.is_empty() {
+        Icon::CircleCheck.paint(p, at + vec2(8.0, 13.0), 16.0, pal().ok);
+        paint::text_clipped(
+            p,
+            at + vec2(24.0, 13.0),
+            Align2::LEFT_CENTER,
+            t!("No problems found", "Nessun problema rilevato"),
+            FontId::proportional(14.0),
+            muted(),
+            limit - at.x - 24.0,
+        );
+        return;
     }
-    p.text(
-        pos2(x, rect.top() + 32.0),
-        Align2::LEFT_CENTER,
-        label,
-        FontId::new(16.0, semibold()),
-        Color32::WHITE,
-    );
-    let count = f.total.to_string();
-    let size = if count.len() > 5 { 32.0 } else { 48.0 };
-    paint::text_clipped(
-        &p,
-        pos2(x, rect.center().y - 1.0),
-        Align2::LEFT_CENTER,
-        &count,
-        FontId::new(size, bold()),
-        Color32::WHITE,
-        width.max(132.0),
-    );
-    paint::text_clipped(
-        &p,
-        pos2(x, rect.bottom() - 29.0),
-        Align2::LEFT_CENTER,
-        &summary,
-        font,
-        Color32::WHITE,
-        rect.width() - 42.0,
-    );
-    feedback(&p, &response, true);
-    response.clicked()
+    let (fg, bg) = Tone::Warn.colors();
+    let mut x = at.x;
+    for (i, (title, n)) in f.problems.iter().enumerate() {
+        let galley = p.layout_no_wrap(format!("{title} · {n}"), FontId::new(13.0, medium()), fg);
+        let chip = Rect::from_min_size(pos2(x, at.y), galley.size() + vec2(24.0, 10.0));
+        if chip.right() > limit {
+            if i == 0 {
+                // not even one fits: say it as plain words, cut where the room ends
+                let text = format!("{title} · {n}");
+                let font = FontId::new(13.0, medium());
+                paint::text_clipped(
+                    p,
+                    at + vec2(0.0, 13.0),
+                    Align2::LEFT_CENTER,
+                    &text,
+                    font,
+                    fg,
+                    limit - at.x,
+                );
+            }
+            break;
+        }
+        p.rect_filled(chip, chip.height() / 2.0, bg);
+        p.galley(chip.min + vec2(12.0, 5.0), galley, fg);
+        x = chip.right() + 8.0;
+    }
 }
 
-fn review(ui: &mut egui::Ui, rect: Rect, f: &Facts) -> bool {
-    let title = t!("Security score", "Punteggio sicurezza");
+fn standing(ui: &mut egui::Ui, rect: Rect, f: &Facts) -> bool {
+    let title = t!("Security", "Sicurezza");
     let action = if f.flagged == 0 {
         t!("View report", "Vedi rapporto").to_string()
     } else {
@@ -129,95 +137,40 @@ fn review(ui: &mut egui::Ui, rect: Rect, f: &Facts) -> bool {
         tf!("Review {n}", "Controlla {n}")
     };
     let score = f.score.unwrap_or_default();
-    let response = panel_action(ui, rect, "security-summary", &format!("{title}, {score}/100. {action}"));
-    let p = ui.painter();
-    p.rect(
-        rect,
-        PANEL_RADIUS,
-        pal().panel,
-        Stroke::new(1.0, pal().line),
-        StrokeKind::Inside,
-    );
-    let diameter = (rect.width() * 0.225).clamp(72.0, 108.0);
-    let c = pos2(rect.left() + 22.0 + diameter / 2.0, rect.center().y);
-    paint_score_ring(p, c, diameter, score, false, pal().line, ink());
-    let x = rect.left() + diameter + 44.0;
-    let right = rect.right() - 18.0;
-    let w = right - x;
+    let response = tile(ui, rect, "security-summary", &format!("{title}, {score}/100. {action}"));
+    let p = ui.painter().with_clip_rect(rect);
+    let side = rect.height() - 2.0 * INSET;
+    let well = Rect::from_min_size(rect.min + Vec2::splat(INSET), Vec2::splat(side));
+    let diameter = side * 0.58;
+    paint_well(&p, well, ROW_RADIUS, well.center(), diameter / 2.0);
+    paint_score_ring(&p, well.center(), diameter, score);
+    let with_facts = rect.width() >= FACTS_FROM;
+    if with_facts {
+        holdings(&p, rect, f);
+    }
+    let x = well.right() + 22.0;
+    let right = rect.right() - if with_facts { FACTS_W + 20.0 } else { 18.0 };
     let y = rect.top();
-    let label = if w < 248.0 { t!("Security", "Sicurezza") } else { title };
     let heading = p.text(
-        pos2(x, y + 31.0),
+        pos2(x, y + 32.0),
         Align2::LEFT_CENTER,
-        label,
-        FontId::new(16.0, semibold()),
+        title,
+        FontId::new(17.0, semibold()),
         ink(),
     );
     let st = crate::watchtower::score_strength(score);
     let mut tag = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(
-        pos2(heading.right() + 10.0, y + 19.0),
-        pos2(right, y + 44.0),
+        pos2(heading.right() + 10.0, y + 20.0),
+        pos2(right, y + 45.0),
     )));
     pill(&mut tag, score_tone(score), st.label());
-    let p = ui.painter();
-    let issue = |i: usize, text: &str, ok: bool| {
-        let at = pos2(x + 8.0, y + 66.0 + 25.0 * i as f32);
-        let (icon, color) = if ok {
-            (Icon::CircleCheck, pal().ok)
-        } else {
-            (Icon::CircleAlert, pal().warn)
-        };
-        icon.paint(p, at, 15.0, color);
-        paint::text_clipped(
-            p,
-            at + vec2(16.0, 0.0),
-            Align2::LEFT_CENTER,
-            text,
-            FontId::proportional(14.0),
-            muted(),
-            w - 24.0,
-        );
-    };
-    if f.problems.is_empty() {
-        issue(0, t!("No problems found", "Nessun problema rilevato"), true);
-    }
-    for (i, (title, n)) in f.problems.iter().take(2).enumerate() {
-        issue(i, &format!("{title} · {n}"), false);
-    }
-    let link = p.text(
-        pos2(x, rect.bottom() - 29.0),
-        Align2::LEFT_CENTER,
-        &action,
-        FontId::new(14.0, semibold()),
-        accent_text(),
-    );
-    Icon::ArrowRight.paint(p, link.right_center() + vec2(16.0, 0.0), 16.0, accent_text());
-    feedback(p, &response, false);
+    problems(&p, pos2(x, y + 56.0), right, f);
+    way_in(&p, pos2(x, rect.bottom() - 28.0), &action, right - x);
+    feedback(&p, &response);
     response.clicked()
 }
 
-pub(super) fn overview(ui: &mut egui::Ui, f: &Facts, symbol: &Picture) -> Option<Nav> {
-    let w = ui.available_width();
-    let gap = 16.0;
-    let stacked = w < 660.0;
-    let h = 162.0;
-    let (row, _) = ui.allocate_exact_size(vec2(w, if stacked { 2.0 * h + gap } else { h }), Sense::hover());
-    let mut left = row;
-    let mut right = row;
-    if stacked {
-        left.set_height(h);
-        right.min.y = left.bottom() + gap;
-    } else {
-        left.set_width(((w - gap) * 0.43).round());
-        right.min.x = left.right() + gap;
-    }
-    let all = totals(ui, left, f, symbol);
-    let security = review(ui, right, f);
-    if all {
-        Some(Nav::All)
-    } else if security {
-        Some(Nav::Watchtower)
-    } else {
-        None
-    }
+pub(super) fn overview(ui: &mut egui::Ui, f: &Facts) -> Option<Nav> {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 144.0), Sense::hover());
+    standing(ui, rect, f).then_some(Nav::Watchtower)
 }

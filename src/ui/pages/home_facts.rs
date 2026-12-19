@@ -8,7 +8,6 @@ pub(super) struct Facts {
     pub(super) name: String,
     pub(super) total: usize,
     pub(super) vaults: usize,
-    pub(super) favs: usize,
     pub(super) cats: Vec<(Category, usize)>,
     pub(super) recent: Vec<Recent>,
     pub(super) score: Option<u32>,
@@ -117,7 +116,6 @@ impl App {
             name: first_name(&d.account_name),
             total: active.len(),
             vaults: d.vaults.len(),
-            favs: active.iter().filter(|i| i.favorite).count(),
             cats: Category::ALL
                 .iter()
                 .map(|c| (*c, active.iter().filter(|i| i.category == *c).count()))

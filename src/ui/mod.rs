@@ -37,7 +37,7 @@ use crate::idle::{Activity, SleepWatch};
 use crate::ssh::agent::Agent;
 use crate::vault::{ApprovalDuration, Location, Session, stored_account_name, vault_exists};
 pub use brand::window_icon;
-use eframe::egui::{self, Color32, CornerRadius, Margin, RichText};
+use eframe::egui::{self, CornerRadius, Margin, RichText};
 use secret::SecretText;
 pub use state::ShotArgs;
 use state::{Draft, ExportState, GenTarget, Nav, RecoveryUi, RestoreUi, Screen, Screenshot, Sort};
@@ -301,21 +301,23 @@ impl eframe::App for App {
             egui::Area::new(egui::Id::unique("toast"))
                 .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -28.0])
                 .show(&ctx, |ui| {
+                    // a raised white pill, like every control: the check says it worked, in the colour of "fine"
+                    let pal = theme::pal();
                     egui::Frame::new()
-                        .fill(theme::NAVY)
-                        .stroke(egui::Stroke::new(1.0, Color32::from_white_alpha(38)))
-                        .corner_radius(CornerRadius::same(14))
+                        .fill(pal.raised)
+                        .stroke(egui::Stroke::new(1.0, pal.glass_edge))
+                        .corner_radius(CornerRadius::same(22))
                         .shadow(egui::Shadow {
                             offset: [0, 10],
                             blur: 30,
                             spread: 0,
-                            color: Color32::from_black_alpha(70),
+                            color: pal.shadow.gamma_multiply(1.6),
                         })
                         .inner_margin(Margin::symmetric(18, 12))
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
-                                icons::Icon::CircleCheck.show(ui, 18.0, theme::CYAN);
-                                ui.label(RichText::new(msg).color(Color32::WHITE));
+                                icons::Icon::CircleCheck.show(ui, 18.0, pal.ok);
+                                ui.label(RichText::new(msg).color(pal.text));
                             });
                         });
                 });

@@ -1,12 +1,13 @@
 //! Approve or refuse a request from the command line for one or more secrets.
 
+use super::decision;
 use crate::cli::broker::Grant;
-use crate::ui::App;
-use crate::ui::theme::{danger, ink, muted};
-use crate::ui::widgets::{combo_box, primary_button, prompt_armed, tonal_button};
-use eframe::egui::{self, RichText};
-
 use crate::peer::display_name as name_of;
+use crate::ui::App;
+use crate::ui::icons::Icon;
+use crate::ui::theme::ink;
+use crate::ui::widgets::{combo_box, prompt_armed};
+use eframe::egui::{self, RichText};
 
 impl App {
     pub(in crate::ui) fn cli_approval_window(&mut self, ctx: &egui::Context) {
@@ -27,120 +28,98 @@ impl App {
         let grant = &mut self.cli_grant;
         egui::Modal::new(egui::Id::unique(("cli-approve", serial))).show(ctx, |ui| {
             ui.set_width(480.0);
-            ui.heading(RichText::new(t!("Command line request", "Richiesta da riga di comando")).color(ink()));
-            ui.add_space(6.0);
-            ui.label(
-                RichText::new(t!(
-                    "A program is asking for these secrets:",
-                    "Un programma chiede questi segreti:"
-                ))
-                .color(ink()),
-            );
-            for s in &secrets {
-                ui.label(
-                    RichText::new(tf!(
-                        "  “{}” › {}   ·   vault {}",
-                        "  «{}» › {}   ·   archivio {}",
-                        s.item,
-                        s.field,
-                        s.vault
-                    ))
-                    .family(crate::ui::theme::semibold())
-                    .color(ink()),
-                );
-            }
-            ui.add_space(6.0);
-            ui.label(
-                RichText::new(tf!(
-                    "Requested by: {}",
-                    "Richiesto da: {}",
-                    name_of(&peer.requester_path)
-                ))
-                .size(15.0)
-                .color(ink()),
-            );
-            if !peer.requester_path.is_empty() {
-                ui.label(
-                    RichText::new(crate::textsafe::printable(&peer.requester_path))
-                        .size(11.0)
-                        .color(muted()),
-                );
-            }
-            let mut chain = vec![format!("{} ({})", name_of(&peer.path), peer.pid)];
-            chain.extend(peer.chain.iter().map(|(pid, p)| format!("{} ({pid})", name_of(p))));
-            ui.label(
-                RichText::new(tf!("Process chain: {}", "Catena dei processi: {}", chain.join(" ← ")))
-                    .size(11.0)
-                    .color(muted()),
-            );
-            if !purpose.is_empty() {
-                ui.label(
-                    RichText::new(t!("The program says:", "Il programma dichiara:"))
-                        .size(11.0)
-                        .color(muted()),
-                );
-                // whole, however long: the command is what the person is approving
-                egui::ScrollArea::vertical()
-                    .id_salt("cli-purpose")
-                    .max_height(120.0)
-                    .show(ui, |ui| {
-                        ui.add(egui::Label::new(RichText::new(&purpose).monospace().size(11.0).color(ink())).wrap());
-                    });
-            }
-            if !peer.is_scrigno {
-                ui.label(
-                    RichText::new(t!(
-                        "Warning: what is talking to Scrigno is not the “scrigno” command but another program. \
-                         The approval is for this time only.",
-                        "Attenzione: chi parla con Scrigno non è il comando «scrigno» ma un altro programma. \
-                         L'autorizzazione vale solo per questa volta.",
-                    ))
-                    .size(12.0)
-                    .color(danger()),
-                );
-            }
-            ui.add_space(8.0);
-            if peer.is_scrigno && peer.requester_exe.is_some() {
-                ui.horizontal(|ui| {
-                    ui.label(t!("Remember the approval", "Ricorda l'autorizzazione"));
-                    combo_box("cli-grant").selected_text(grant.label()).show_ui(ui, |ui| {
-                        for g in Grant::ALL {
-                            ui.selectable_value(grant, g, g.label());
+            decision::padded(ui, |ui| {
+                let who = name_of(&peer.requester_path);
+                let sentence = if secrets.len() == 1 {
+                    tf!("“{}” is asking for a secret", "«{}» chiede un segreto", who)
+                } else {
+                    tf!(
+                        "“{}” is asking for {} secrets",
+                        "«{}» chiede {} segreti",
+                        who,
+                        secrets.len()
+                    )
+                };
+                let title = t!("Command line request", "Richiesta da riga di comando");
+                decision::head(ui, Icon::Terminal, !peer.is_scrigno, title, &sentence);
+                let mut chain = vec![format!("{} ({})", name_of(&peer.path), peer.pid)];
+                chain.extend(peer.chain.iter().map(|(pid, p)| format!("{} ({pid})", name_of(p))));
+                decision::facts(ui, |f| {
+                    f.row(t!("Secrets", "Segreti"), |ui| {
+                        for s in &secrets {
+                            let what = tf!("“{}” › {}", "«{}» › {}", s.item, s.field);
+                            ui.add(egui::Label::new(decision::value(what)).wrap());
+                            ui.label(decision::detail(tf!("Vault {}", "Archivio {}", s.vault)));
                         }
                     });
+                    f.row(t!("Requested by", "Richiesto da"), |ui| {
+                        ui.label(decision::value(who.clone()));
+                        if !peer.requester_path.is_empty() {
+                            let path = crate::textsafe::printable(&peer.requester_path);
+                            ui.add(egui::Label::new(decision::detail(path)).wrap());
+                        }
+                        let chain = tf!("Process chain: {}", "Catena dei processi: {}", chain.join(" ← "));
+                        ui.add(egui::Label::new(decision::detail(chain)).wrap());
+                    });
+                    if !purpose.is_empty() {
+                        f.row(t!("It says", "Dichiara"), |ui| {
+                            // whole, however long: the command is what the person is approving
+                            egui::ScrollArea::vertical()
+                                .id_salt("cli-purpose")
+                                .max_height(120.0)
+                                .show(ui, |ui| {
+                                    let text = RichText::new(&purpose).monospace().size(11.5).color(ink());
+                                    ui.add(egui::Label::new(text).wrap());
+                                });
+                        });
+                    }
                 });
-                if *grant != Grant::Once {
-                    ui.label(
-                        RichText::new(t!(
-                            "Until then this exact command runs again without asking, whatever the scripts or files it \
-                             uses contain by then.",
-                            "Fino ad allora questo stesso comando viene eseguito di nuovo senza chiedere, qualunque cosa \
-                             contengano a quel punto gli script o i file che usa.",
-                        ))
-                        .size(11.0)
-                        .color(muted()),
+                if !peer.is_scrigno {
+                    decision::warning(
+                        ui,
+                        t!(
+                            "Warning: what is talking to Scrigno is not the “scrigno” command but another program. \
+                             The approval is for this time only.",
+                            "Attenzione: chi parla con Scrigno non è il comando «scrigno» ma un altro programma. \
+                             L'autorizzazione vale solo per questa volta.",
+                        ),
                     );
                 }
-            } else {
-                ui.label(
-                    RichText::new(t!(
-                        "The program could not be identified: the approval is for this time only.",
-                        "Non è stato possibile identificare il programma: l'autorizzazione vale solo per questa volta.",
-                    ))
-                    .size(12.0)
-                    .color(muted()),
-                );
-            }
-            ui.add_space(8.0);
-            ui.add_enabled_ui(armed, |ui| {
-                ui.horizontal(|ui| {
-                    if primary_button(ui, t!("Allow", "Consenti")).clicked() {
-                        decision = Some(Some(*grant));
+                ui.add_space(12.0);
+                if peer.is_scrigno && peer.requester_exe.is_some() {
+                    ui.horizontal(|ui| {
+                        ui.label(t!("Remember the approval", "Ricorda l'autorizzazione"));
+                        combo_box("cli-grant").selected_text(grant.label()).show_ui(ui, |ui| {
+                            for g in Grant::ALL {
+                                ui.selectable_value(grant, g, g.label());
+                            }
+                        });
+                    });
+                    if *grant != Grant::Once {
+                        decision::note(
+                            ui,
+                            t!(
+                                "Until then this exact command runs again without asking, whatever the scripts or \
+                                 files it uses contain by then.",
+                                "Fino ad allora questo stesso comando viene eseguito di nuovo senza chiedere, \
+                                 qualunque cosa contengano a quel punto gli script o i file che usa.",
+                            ),
+                        );
                     }
-                    if tonal_button(ui, None, t!("Deny", "Rifiuta")).clicked() {
-                        decision = Some(None);
-                    }
-                });
+                } else {
+                    decision::note(
+                        ui,
+                        t!(
+                            "The program could not be identified: the approval is for this time only.",
+                            "Non è stato possibile identificare il programma: l'autorizzazione vale solo per questa \
+                             volta.",
+                        ),
+                    );
+                }
+                let answer = decision::answers(ui, armed, t!("Allow", "Consenti"), t!("Deny", "Rifiuta"));
+                if let Some(allow) = answer {
+                    decision = Some(allow.then_some(*grant));
+                }
             });
         });
         if let Some(choice) = decision {

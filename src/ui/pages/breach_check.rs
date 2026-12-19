@@ -2,7 +2,7 @@
 
 use crate::ui::icons::Icon;
 use crate::ui::theme::{danger, good, ink, muted, pal, semibold};
-use crate::ui::widgets::{glass_frame, tonal_button};
+use crate::ui::widgets::{card_frame, tonal_button};
 use eframe::egui::{self, RichText};
 
 /// What the offline breach check card asks the page to do.
@@ -21,7 +21,7 @@ pub(super) fn breach_card(
     state: Option<&(bool, String)>,
 ) -> BreachAction {
     let mut act = BreachAction::default();
-    glass_frame().show(ui, |ui| {
+    card_frame().show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
             Icon::ShieldCheck.show(ui, 20.0, pal().accent_text);

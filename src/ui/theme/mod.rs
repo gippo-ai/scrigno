@@ -1,5 +1,5 @@
-//! Look of the whole app: two palettes (light and dark) derived from the brand kit in `brand/`, the fonts, and the
-//! global egui style.
+//! Look of the whole app: two palettes (light and dark), the brand colours from the kit in `brand/`, the fonts, and
+//! the global egui style. The ground is a quiet grey; cards are frosted white over it; violet is the one action.
 //!
 //! - `mod`: the palettes, which one is active, and the colours that do not change with the theme
 //! - `fonts`: Inter, the brand typeface, in four weights
@@ -28,19 +28,20 @@ const fn c4(r: u8, g: u8, b: u8, a: u8) -> Color32 {
 /// Every colour the interface is drawn with, for one theme.
 pub(super) struct Palette {
     pub dark: bool,
-    /// Top-left and bottom-right of the window backdrop gradient.
+    /// Top-left and bottom-right of the window ground: the quiet grey everything floats on.
     pub bg_top: Color32,
     pub bg_bottom: Color32,
-    /// The always-dark navigation column.
-    pub sidebar: Color32,
-    /// Opaque surface of panels, pages and windows.
+    /// Opaque surface of windows, menus and pop-ups (what a frosted card looks like with nothing behind it).
     pub panel: Color32,
-    /// Translucent card laid over the backdrop, and its edge.
+    /// The frosted card laid over the ground, and its bright rim.
     pub glass: Color32,
     pub glass_edge: Color32,
-    /// A quiet surface inside a panel (field rows, chips, secondary buttons).
+    /// The lifted surface inside a card: list rows, groups of fields, text fields, secondary buttons, round chips.
     pub raised: Color32,
     pub raised_hover: Color32,
+    /// A recessed area inside a card (a "well"), and the concentric rings drawn in it.
+    pub well: Color32,
+    pub ring: Color32,
     pub code: Color32,
     pub line: Color32,
     pub line_strong: Color32,
@@ -49,7 +50,7 @@ pub(super) struct Palette {
     pub text: Color32,
     pub muted: Color32,
     pub accent: Color32,
-    /// The accent as text or an icon on `panel` (lighter in the dark theme to keep its contrast).
+    /// The accent as text or an icon on a surface (lighter in the dark theme to keep its contrast).
     pub accent_text: Color32,
     pub accent_soft: Color32,
     pub ok: Color32,
@@ -63,58 +64,60 @@ pub(super) struct Palette {
 
 static LIGHT: Palette = Palette {
     dark: false,
-    bg_top: c3(0xf8, 0xfa, 0xfd),
-    bg_bottom: c3(0xf0, 0xf4, 0xfa),
-    sidebar: c3(0x0d, 0x19, 0x31),
-    panel: c3(0xff, 0xff, 0xff),
-    glass: c4(0xff, 0xff, 0xff, 0xb8),
-    glass_edge: c4(0x0b, 0x1f, 0x5b, 0x14),
-    raised: c3(0xf4, 0xf7, 0xfb),
-    raised_hover: c3(0xe9, 0xef, 0xf8),
-    code: c3(0xee, 0xf2, 0xf8),
-    line: c3(0xe3, 0xe9, 0xf1),
-    line_strong: c3(0xcf, 0xd9, 0xe7),
-    control_edge: c3(0x6f, 0x7f, 0xa3),
-    text: c3(0x13, 0x23, 0x41),
-    muted: c3(0x52, 0x65, 0x81),
-    accent: c3(0x22, 0x5a, 0xdd),
-    accent_text: c3(0x1b, 0x52, 0xcd),
-    accent_soft: c4(0x00, 0x66, 0xff, 0x17),
-    ok: c3(0x06, 0x78, 0x52),
+    bg_top: c3(0xe9, 0xe7, 0xe6),
+    bg_bottom: c3(0xd7, 0xd3, 0xd2),
+    panel: c3(0xf4, 0xf3, 0xf2),
+    glass: c4(0xff, 0xff, 0xff, 0xb3),
+    glass_edge: c4(0xff, 0xff, 0xff, 0xf0),
+    raised: c3(0xff, 0xff, 0xff),
+    raised_hover: c3(0xf6, 0xf3, 0xff),
+    well: c4(0x2a, 0x26, 0x28, 0x12),
+    ring: c4(0xff, 0xff, 0xff, 0xb4),
+    code: c3(0xee, 0xec, 0xeb),
+    line: c3(0xe6, 0xe3, 0xe2),
+    line_strong: c3(0xcf, 0xcb, 0xca),
+    control_edge: c3(0x74, 0x72, 0x8a),
+    text: c3(0x17, 0x1c, 0x36),
+    muted: c3(0x4e, 0x54, 0x6e),
+    accent: c3(0x6e, 0x3a, 0xf2),
+    accent_text: c3(0x5a, 0x2d, 0xd9),
+    accent_soft: c4(0x7a, 0x3d, 0xff, 0x1c),
+    ok: c3(0x05, 0x66, 0x47),
     ok_soft: c3(0xe1, 0xf5, 0xec),
-    warn: c3(0x9a, 0x52, 0x04),
+    warn: c3(0x84, 0x43, 0x03),
     warn_soft: c3(0xfe, 0xf0, 0xd8),
-    danger: c3(0xc2, 0x25, 0x35),
+    danger: c3(0xad, 0x1b, 0x2b),
     danger_soft: c3(0xfd, 0xe9, 0xeb),
-    shadow: c4(0x12, 0x26, 0x47, 0x10),
+    shadow: c4(0x22, 0x1e, 0x46, 0x1f),
 };
 
 static DARK: Palette = Palette {
     dark: true,
-    bg_top: c3(0x11, 0x19, 0x26),
-    bg_bottom: c3(0x0d, 0x14, 0x21),
-    sidebar: c3(0x08, 0x0f, 0x1c),
-    panel: c3(0x18, 0x23, 0x34),
-    glass: c4(0xff, 0xff, 0xff, 0x0f),
-    glass_edge: c4(0xff, 0xff, 0xff, 0x1c),
-    raised: c3(0x20, 0x2f, 0x44),
-    raised_hover: c3(0x29, 0x3b, 0x55),
-    code: c3(0x12, 0x1b, 0x2c),
-    line: c3(0x2c, 0x3b, 0x50),
-    line_strong: c3(0x40, 0x54, 0x72),
-    control_edge: c3(0x74, 0x88, 0xbc),
-    text: c3(0xed, 0xf3, 0xfc),
-    muted: c3(0xa9, 0xbb, 0xd4),
-    accent: c3(0x28, 0x61, 0xdc),
-    accent_text: c3(0x8b, 0xb8, 0xff),
-    accent_soft: c4(0x4d, 0x94, 0xff, 0x2a),
+    bg_top: c3(0x1c, 0x1b, 0x24),
+    bg_bottom: c3(0x13, 0x12, 0x19),
+    panel: c3(0x23, 0x22, 0x2d),
+    glass: c3(0x22, 0x21, 0x2c),
+    glass_edge: c4(0xff, 0xff, 0xff, 0x20),
+    raised: c3(0x2d, 0x2c, 0x3a),
+    raised_hover: c3(0x38, 0x36, 0x4a),
+    well: c4(0x00, 0x00, 0x00, 0x42),
+    ring: c4(0xff, 0xff, 0xff, 0x16),
+    code: c3(0x18, 0x17, 0x20),
+    line: c3(0x3a, 0x39, 0x48),
+    line_strong: c3(0x4e, 0x4c, 0x62),
+    control_edge: c3(0x8c, 0x8a, 0xac),
+    text: c3(0xef, 0xee, 0xf6),
+    muted: c3(0xae, 0xae, 0xc6),
+    accent: c3(0x6e, 0x3a, 0xf2),
+    accent_text: c3(0xbb, 0xa6, 0xff),
+    accent_soft: c4(0x9b, 0x7b, 0xff, 0x30),
     ok: c3(0x34, 0xd3, 0x99),
     ok_soft: c4(0x34, 0xd3, 0x99, 0x24),
     warn: c3(0xfb, 0xbf, 0x24),
     warn_soft: c4(0xfb, 0xbf, 0x24, 0x1a),
     danger: c3(0xff, 0x6b, 0x77),
     danger_soft: c4(0xff, 0x6b, 0x77, 0x26),
-    shadow: c4(0x00, 0x00, 0x08, 0x40),
+    shadow: c4(0x00, 0x00, 0x00, 0x55),
 };
 
 /// A colour stored as three bytes (the colour of a vault, chosen by the person).
@@ -145,21 +148,21 @@ pub(super) fn is_dark() -> bool {
 pub(super) const CYAN: Color32 = c3(0x00, 0xe5, 0xff);
 pub(super) const ELECTRIC: Color32 = c3(0x00, 0x66, 0xff);
 pub(super) const VIOLET: Color32 = c3(0x7a, 0x3d, 0xff);
-pub(super) const NAVY: Color32 = c3(0x0b, 0x1f, 0x5b);
-/// The blue-tinted shadow under a hero tile (the deep brand tiles on Home and Security).
-pub(super) const HERO_SHADOW: Color32 = c4(0x0a, 0x32, 0xa2, 0x1d);
-/// "Something needs a look" on the navy column and as the dot on the top bar's shield: one amber everywhere.
+/// Where the main action's fill starts: the brand's violet leaning to its electric blue. It ends in [`VIOLET`].
+pub(super) const ACTION_FROM: Color32 = c3(0x5b, 0x46, 0xf6);
+/// The violet-tinted shadow that lifts the main action off its surface.
+pub(super) const ACTION_SHADOW: Color32 = c4(0x5a, 0x2d, 0xd9, 0x4d);
+/// "Something needs a look": one amber wherever it appears (the sidebar's count, the dot on the top bar's shield).
 pub(super) const ATTENTION: Color32 = c3(0xfb, 0xbf, 0x24);
+/// The same amber, deep enough to tint a chip and to be its icon.
+pub(super) const ATTENTION_INK: Color32 = c3(0xb3, 0x6b, 0x00);
+/// Text on a fill of [`ATTENTION`] (the count in the sidebar's amber pill).
+pub(super) const ON_ATTENTION: Color32 = c3(0x3a, 0x26, 0x00);
 /// Fill of a destructive button: a red dark enough to carry white text in both themes.
-pub(super) const DANGER_FILL: Color32 = c3(0xc2, 0x25, 0x35);
-/// The score ring when the score is middling (amber) or poor (red): warm gradients that read on light and deep tiles.
+pub(super) const DANGER_FILL: Color32 = c3(0xad, 0x1b, 0x2b);
+/// The score ring when the score is middling (amber) or poor (red): warm gradients that read on light and dark wells.
 pub(super) const RING_WARN: [Color32; 2] = [c3(0xfb, 0xbf, 0x24), c3(0xf5, 0x8a, 0x1f)];
 pub(super) const RING_DANGER: [Color32; 2] = [c3(0xff, 0x8a, 0x6b), c3(0xe5, 0x39, 0x4a)];
-/// Fill of the selected row of a list: the brand blue, a step deeper so white text on it reads at 4.5:1.
-pub(super) const SELECTED: Color32 = c3(0x1e, 0x4f, 0xc3);
-/// Text and icons on the navigation column.
-pub(super) const SIDE_TEXT: Color32 = c3(0xe6, 0xec, 0xfa);
-pub(super) const SIDE_MUTED: Color32 = c3(0x93, 0xa3, 0xca);
 
 // --- short names for the active palette -------------------------------------------------------------------------
 pub(super) fn ink() -> Color32 {
@@ -193,6 +196,21 @@ pub(super) fn code_bg() -> Color32 {
     pal().code
 }
 
+/// A colour as the fill and the ink of a small tinted shape (a round chip, a letter tile): the colour at a faint
+/// strength under an icon or a letter in the colour itself, lightened on the dark theme so it still reads.
+pub(super) fn tinted(c: Color32) -> (Color32, Color32) {
+    tinted_for(c, is_dark())
+}
+
+fn tinted_for(c: Color32, dark: bool) -> (Color32, Color32) {
+    if dark {
+        (c.gamma_multiply(0.30), c.lerp_to_gamma(Color32::WHITE, 0.62))
+    } else {
+        // deepened towards the ink: a pure hue on its own pale tint is too faint to read as a letter or an icon
+        (c.gamma_multiply(0.15), c.lerp_to_gamma(LIGHT.text, 0.34))
+    }
+}
+
 /// Colour of a category's icon tile. Chosen to sit with the brand palette and to stay apart from each other.
 pub(super) fn category_color(c: Category) -> Color32 {
     match c {
@@ -206,23 +224,18 @@ pub(super) fn category_color(c: Category) -> Color32 {
     }
 }
 
-/// The tinted tile of a category: its colour at a faint strength, stronger on the dark theme.
-pub(super) fn category_tint(c: Category, dark: bool) -> Color32 {
-    category_color(c).gamma_multiply(if dark { 0.34 } else { 0.13 })
-}
-
 /// Colour of a password's strength: red through amber and green to teal. Dark enough on the light theme (and light
 /// enough on the dark one) to be read as text, not only seen as a fill.
 pub(super) fn strength_color(s: crate::generator::Strength) -> Color32 {
     use crate::generator::Strength::*;
     let (light, dark) = match s {
         None => (c3(0x6b, 0x77, 0x93), c3(0x9a, 0xa7, 0xc7)),
-        Terrible => (c3(0xc2, 0x25, 0x35), c3(0xff, 0x6b, 0x77)),
+        Terrible => (c3(0xad, 0x1b, 0x2b), c3(0xff, 0x6b, 0x77)),
         Weak => (c3(0xb8, 0x50, 0x08), c3(0xff, 0x9d, 0x4d)),
         Fair => (c3(0x94, 0x65, 0x00), c3(0xfb, 0xbf, 0x24)),
         Good => (c3(0x58, 0x78, 0x00), c3(0xb5, 0xdb, 0x4a)),
         VeryGood => (c3(0x2a, 0x82, 0x1a), c3(0x6f, 0xdb, 0x5c)),
-        Excellent => (c3(0x06, 0x78, 0x52), c3(0x34, 0xd3, 0x99)),
+        Excellent => (c3(0x05, 0x66, 0x47), c3(0x34, 0xd3, 0x99)),
         Fantastic => (c3(0x0a, 0x76, 0x80), c3(0x2d, 0xd4, 0xe0)),
     };
     if is_dark() { dark } else { light }
@@ -305,30 +318,48 @@ mod tests {
             for surface in [p.panel, p.raised, p.bg_bottom] {
                 assert!(contrast(ring, surface) >= 3.0);
             }
-            assert!(contrast(CYAN, p.sidebar) >= 3.0);
         }
     }
 
     #[test]
-    fn white_text_reads_on_the_selected_row() {
-        assert!(contrast(Color32::WHITE, SELECTED) >= 4.5);
-        // the second line of a row is white at 90 %
-        assert!(contrast(over(Color32::from_white_alpha(230), SELECTED), SELECTED) >= 4.5);
-    }
-
-    #[test]
-    fn sidebar_text_is_readable_on_the_navigation_column() {
+    fn text_on_the_ground_and_on_a_frosted_card_keeps_its_contrast() {
+        // the sidebar and the page titles sit on the bare ground; cards are a translucent white over it
         for p in [&LIGHT, &DARK] {
-            assert!(contrast(SIDE_TEXT, p.sidebar) >= 7.0);
-            assert!(contrast(SIDE_MUTED, p.sidebar) >= 4.5);
+            for ground in [p.bg_top, p.bg_bottom] {
+                let card = over(p.glass, ground);
+                for surface in [ground, card, over(p.well, card)] {
+                    assert!(contrast(p.text, surface) >= 7.0);
+                    assert!(contrast(p.muted, surface) >= 4.5);
+                    assert!(contrast(p.accent_text, surface) >= 4.5);
+                    assert!(contrast(p.danger, surface) >= 4.5);
+                    assert!(contrast(p.ok, surface) >= 4.5);
+                    assert!(contrast(p.warn, surface) >= 4.5);
+                }
+            }
         }
     }
 
     #[test]
-    fn an_avatar_colour_is_stable_and_carries_white_text() {
-        assert_eq!(avatar_color("Netflix"), avatar_color("netflix"));
-        for t in ["Google", "GitHub", "Microsoft", "Netflix", "Banca", "Posta", "x", ""] {
-            assert!(contrast(Color32::WHITE, avatar_color(t)) >= 4.5, "{t}");
+    fn a_tinted_chip_or_letter_reads_on_its_own_tint_in_both_themes() {
+        let colours = Category::ALL.iter().map(|c| category_color(*c));
+        let avatars = ["Google", "GitHub", "Microsoft", "Netflix", "Banca", "Posta", "x", ""].map(avatar_color);
+        for base in colours.chain(avatars).chain([ATTENTION_INK, VIOLET, ELECTRIC]) {
+            for p in [&LIGHT, &DARK] {
+                let (fill, fg) = tinted_for(base, p.dark);
+                for surface in [p.raised, over(p.glass, p.bg_bottom), p.bg_bottom] {
+                    let c = contrast(fg, over(fill, surface));
+                    assert!(
+                        c >= 3.0,
+                        "{base:?} on its tint ({}) is {c:.2}:1",
+                        if p.dark { "dark" } else { "light" }
+                    );
+                }
+            }
         }
+    }
+
+    #[test]
+    fn an_avatar_colour_is_stable() {
+        assert_eq!(avatar_color("Netflix"), avatar_color("netflix"));
     }
 }

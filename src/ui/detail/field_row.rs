@@ -1,14 +1,14 @@
-//! One labelled value with copy and show/hide.
+//! One labelled value with copy and show/hide: the label in a column of its own, the value beside it.
 
 use crate::ui::App;
 use crate::ui::icons::Icon;
-use crate::ui::theme::{ink, line, muted, semibold};
+use crate::ui::theme::{ink, line, muted};
 use crate::ui::widgets::{icon_button, masked};
 use eframe::egui::{self, Align, Layout, Margin, RichText, Stroke, Vec2};
 
 const SEPARATORS: &str = "field-row-separators";
 
-/// A tinted group of rows. Each row reports where its divider goes; the group draws all of them but the last, so no
+/// A white group of rows. Each row reports where its divider goes; the group draws all of them but the last, so no
 /// line dangles under the final row.
 pub(super) fn field_group(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
     let id = egui::Id::unique(SEPARATORS);
@@ -28,7 +28,7 @@ pub(super) fn field_group(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
 
 /// Where the divider under a row goes (see [`field_group`]).
 pub(super) fn row_ends(ui: &egui::Ui, bottom: f32) {
-    let x = ui.min_rect().x_range().shrink(18.0);
+    let x = ui.min_rect().x_range().shrink(16.0);
     ui.data_mut(|d| {
         d.get_temp_mut_or_default::<Vec<(f32, egui::Rangef)>>(egui::Id::unique(SEPARATORS))
             .push((bottom, x))
@@ -41,6 +41,58 @@ pub(super) fn sentence_case(s: &str) -> String {
     c.next()
         .map(|f| f.to_uppercase().chain(c).collect())
         .unwrap_or_default()
+}
+
+/// Width of the label column: every row of every item puts its value at the same place, so two items read alike.
+pub(super) const LABEL_W: f32 = 136.0;
+/// Under this width of row the label goes above its value.
+const STACK_BELOW: f32 = 380.0;
+
+/// Lays out one row of a group: the label in its column (or above, on a narrow pane), then `value` in the room that
+/// is left before `actions`, which sit at the row's end. `actions_w` is the room the actions take.
+pub(super) fn labelled_row(
+    ui: &mut egui::Ui,
+    name: &str,
+    actions_w: f32,
+    value: impl FnOnce(&mut egui::Ui),
+    actions: impl FnOnce(&mut egui::Ui),
+) {
+    let row = egui::Frame::new()
+        .inner_margin(Margin::symmetric(16, 5))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let stacked = ui.available_width() < STACK_BELOW;
+            let label = RichText::new(name).size(13.0).color(muted());
+            // from the top, so the label, the first line of the value and the actions share one line however many
+            // lines the value takes
+            ui.horizontal_top(|ui| {
+                ui.set_min_height(36.0);
+                if !stacked {
+                    ui.allocate_ui_with_layout(Vec2::new(LABEL_W, 36.0), Layout::top_down(Align::Min), |ui| {
+                        ui.set_width(LABEL_W);
+                        ui.add_space(10.0);
+                        ui.add(egui::Label::new(label.clone()).truncate());
+                    });
+                }
+                let text_w = (ui.available_width() - actions_w - 8.0).max(100.0);
+                ui.allocate_ui_with_layout(Vec2::new(text_w, 0.0), Layout::top_down(Align::Min), |ui| {
+                    ui.set_width(text_w);
+                    if stacked {
+                        ui.add_space(3.0);
+                        ui.label(label.clone());
+                    } else {
+                        ui.add_space(8.0);
+                    }
+                    value(ui);
+                    ui.add_space(if stacked { 3.0 } else { 8.0 });
+                });
+                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                    ui.spacing_mut().item_spacing.x = 2.0;
+                    actions(ui);
+                });
+            });
+        });
+    row_ends(ui, row.response.rect.bottom());
 }
 
 impl App {
@@ -62,54 +114,44 @@ impl App {
         let mut copy = false;
         let mut toggle = false;
         let name = sentence_case(label);
-        let row = egui::Frame::new()
-            .inner_margin(Margin::symmetric(18, 8))
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    let buttons = if can_toggle { 80.0 } else { 40.0 };
-                    let text_w = (ui.available_width() - buttons - 8.0).max(120.0);
-                    ui.allocate_ui_with_layout(Vec2::new(text_w, 0.0), Layout::top_down(Align::Min), |ui| {
-                        ui.set_width(text_w);
-                        ui.add_space(2.0);
-                        ui.label(RichText::new(&name).size(12.0).family(semibold()).color(muted()));
-                        ui.add_space(3.0);
-                        let text = if shown { value.to_string() } else { masked(value) };
-                        let size = if !shown {
-                            20.0
-                        } else if mono {
-                            13.0
-                        } else {
-                            15.0
-                        };
-                        let rt = RichText::new(text).color(ink()).size(size);
-                        let label = egui::Label::new(if mono || (concealed && shown) {
-                            rt.monospace()
-                        } else {
-                            rt
-                        });
-                        // a hidden value is only dots: it is cut, never wrapped
-                        ui.add(if shown { label.wrap() } else { label.truncate() });
-                        ui.add_space(2.0);
-                    });
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if icon_button(ui, Icon::Copy, &tf!("Copy {}", "Copia {}", label.to_lowercase())).clicked() {
-                            copy = true;
-                        }
-                        if can_toggle {
-                            let (icon, tip) = if shown {
-                                (Icon::EyeOff, t!("Hide", "Nascondi"))
-                            } else {
-                                (Icon::Eye, t!("Show", "Mostra"))
-                            };
-                            if icon_button(ui, icon, tip).clicked() {
-                                toggle = true;
-                            }
-                        }
-                    });
+        labelled_row(
+            ui,
+            &name,
+            if can_toggle { 78.0 } else { 38.0 },
+            |ui| {
+                let text = if shown { value.to_string() } else { masked(value) };
+                let size = if !shown {
+                    17.0
+                } else if mono {
+                    13.0
+                } else {
+                    14.5
+                };
+                let rt = RichText::new(text).color(ink()).size(size);
+                let label = egui::Label::new(if mono || (concealed && shown) {
+                    rt.monospace()
+                } else {
+                    rt
                 });
-            });
-        row_ends(ui, row.response.rect.bottom());
+                // a hidden value is only dots: it is cut, never wrapped
+                ui.add(if shown { label.wrap() } else { label.truncate() });
+            },
+            |ui| {
+                if icon_button(ui, Icon::Copy, &tf!("Copy {}", "Copia {}", label.to_lowercase())).clicked() {
+                    copy = true;
+                }
+                if can_toggle {
+                    let (icon, tip) = if shown {
+                        (Icon::EyeOff, t!("Hide", "Nascondi"))
+                    } else {
+                        (Icon::Eye, t!("Show", "Mostra"))
+                    };
+                    if icon_button(ui, icon, tip).clicked() {
+                        toggle = true;
+                    }
+                }
+            },
+        );
         if copy {
             let ctx = ui.ctx().clone();
             self.copy(&ctx, value, label);

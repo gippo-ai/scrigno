@@ -1,6 +1,7 @@
 //! Pop-up windows, one per file.
 
 mod cli_approval;
+mod decision;
 mod delete_item;
 mod generator;
 mod git_signing;
@@ -15,7 +16,7 @@ pub(crate) mod update;
 
 use crate::ui::App;
 use crate::ui::state::Screen;
-use crate::ui::theme::{NAVY, is_dark};
+use crate::ui::theme::is_dark;
 use eframe::egui::{self, Color32};
 
 impl App {
@@ -49,11 +50,8 @@ impl App {
             return;
         }
         let screen = ctx.content_rect();
-        let color = if is_dark() {
-            Color32::from_black_alpha(110)
-        } else {
-            NAVY.gamma_multiply(0.34)
-        };
+        // neutral, like the veil behind a decision window: the page dims, it does not change colour
+        let color = Color32::from_black_alpha(if is_dark() { 110 } else { 96 });
         ctx.layer_painter(page).rect_filled(screen, 0.0, color);
     }
 }

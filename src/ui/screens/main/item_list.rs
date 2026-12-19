@@ -1,19 +1,90 @@
-//! Middle column: the items of the current destination, as rows on the backdrop. The selected row is filled with the
-//! brand blue; a star on a row's tile marks a favourite, and a shield at its end an item with a problem.
+//! Middle column: the items of the current destination, each a white row-card on the ground. Under the title a thin
+//! bar says how the items shown stand (fine, to review, critical), with the same three counts in words. The selected
+//! row is lifted and edged with the accent; a star at a row's end marks a favourite, a shield an item with a problem.
 
 use crate::ui::App;
 use crate::ui::icons::Icon;
 use crate::ui::paint::text_clipped;
 use crate::ui::state::{Nav, Sort};
-use crate::ui::theme::{SELECTED, ink, medium, muted, pal, semibold};
-use crate::ui::widgets::{combo_box, focus_color, paint_icon, primary_icon_button};
-use eframe::egui::{self, Align, Align2, Color32, FontId, Layout, Margin, RichText, Sense, Vec2};
+use crate::ui::theme::{ATTENTION, ink, medium, muted, pal, semibold};
+use crate::ui::widgets::{RowState, combo_box, focus_color, paint_icon, paint_row_card, primary_icon_button};
+use crate::watchtower::Issue;
+use eframe::egui::{self, Align, Align2, FontId, Layout, Margin, RichText, Sense, Stroke, Vec2};
 
-const ROW: f32 = 70.0;
+const ROW: f32 = 60.0;
+
+/// Room the list keeps at its right end (its scroll bar's): the title row and the health bar stop there too, so the
+/// column has one right edge.
+const EDGE: f32 = 4.0;
+
+/// How the items shown stand, as the bar under the title: a segment for each state, as long as its share, and each
+/// state again in words with its count (the colour is never the only signal).
+fn health_bar(ui: &mut egui::Ui, fine: usize, review: usize, critical: usize) {
+    let total = fine + review + critical;
+    if total == 0 {
+        return;
+    }
+    let states = [
+        (fine, pal().ok, t!("Fine", "A posto")),
+        (review, ATTENTION, t!("To review", "Da rivedere")),
+        (critical, pal().danger, t!("Critical", "Critici")),
+    ];
+    // as wide as the cards under it (`EDGE` is the room the list keeps at its end)
+    let width = ui.available_width() - EDGE;
+    let (bar, _) = ui.allocate_exact_size(Vec2::new(width, 6.0), Sense::hover());
+    // the cards start `EDGE` in: so does the bar
+    let bar = bar.with_min_x(bar.left() + EDGE);
+    let p = ui.painter();
+    let gap = 4.0;
+    let shown = states.iter().filter(|(n, ..)| *n > 0).count() as f32;
+    let room = bar.width() - gap * (shown - 1.0);
+    let mut x = bar.left();
+    for (n, color, _) in states.iter().filter(|(n, ..)| *n > 0) {
+        let w = (room * *n as f32 / total as f32).max(6.0);
+        let seg = egui::Rect::from_min_size(egui::pos2(x, bar.top()), Vec2::new(w, 6.0));
+        p.rect_filled(seg, 3.0, *color);
+        x += w + gap;
+    }
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        ui.add_space(EDGE);
+        for (n, color, label) in states.iter().filter(|(n, ..)| *n > 0) {
+            let galley = ui
+                .painter()
+                .layout_no_wrap(format!("{label} {n}"), FontId::new(12.0, medium()), ink());
+            let size = Vec2::new(galley.size().x + 28.0, 24.0);
+            let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{label}: {n}")));
+            let p = ui.painter();
+            p.rect(
+                rect,
+                12.0,
+                pal().raised,
+                Stroke::new(1.0, pal().glass_edge),
+                egui::StrokeKind::Inside,
+            );
+            p.circle_filled(egui::pos2(rect.left() + 11.0, rect.center().y), 3.5, *color);
+            p.galley(
+                egui::pos2(rect.left() + 20.0, rect.center().y - galley.size().y / 2.0),
+                galley,
+                ink(),
+            );
+        }
+    });
+}
 
 impl App {
     pub(super) fn item_list(&mut self, ui: &mut egui::Ui) {
         let flagged = self.flagged_ids();
+        let critical: std::collections::HashSet<String> = self
+            .review()
+            .map(|r| {
+                let grave = |i: &Issue| matches!(i, Issue::Breached | Issue::Expired);
+                let ids = r.by_issue.into_iter().filter(|(i, _)| grave(i));
+                ids.flat_map(|(_, ids)| ids).collect()
+            })
+            .unwrap_or_default();
         let Some(s) = &self.session else { return };
         let items = Self::visible_items(&s.data.items, &self.nav, &self.search, self.sort);
         let title = match &self.nav {
@@ -84,6 +155,12 @@ impl App {
             ),
         };
         let list_w = super::list_width(ui.available_width());
+        // how the items shown stand: only where a review means something (not the archive, not the bin)
+        let health = (!matches!(self.nav, Nav::Archive | Nav::Trash)).then(|| {
+            let critical = items.iter().filter(|i| critical.contains(&i.id)).count();
+            let review = items.iter().filter(|i| flagged.contains(&i.id)).count() - critical;
+            (items.len() - review - critical, review, critical)
+        });
         let mut new_item = false;
         let sort = &mut self.sort;
         egui::Panel::left("list")
@@ -91,8 +168,8 @@ impl App {
             .resizable(false)
             .show_separator_line(false)
             .frame(egui::Frame::new().inner_margin(Margin {
-                left: 24,
-                right: 6,
+                left: 20,
+                right: 2,
                 top: 2,
                 bottom: 0,
             }))
@@ -101,13 +178,13 @@ impl App {
                     let narrow = ui.available_width() < 335.0;
                     let width = (ui.available_width() - if narrow { 104.0 } else { 124.0 }).max(60.0);
                     let count = items.len().to_string();
-                    let font = FontId::new(if narrow { 15.0 } else { 17.0 }, semibold());
+                    let font = FontId::new(if narrow { 17.0 } else { 20.0 }, semibold());
                     let count_width = ui
                         .painter()
                         .layout_no_wrap(count.clone(), FontId::proportional(13.0), muted())
                         .size()
                         .x;
-                    let (rect, label) = ui.allocate_exact_size(Vec2::new(width, 36.0), Sense::hover());
+                    let (rect, label) = ui.allocate_exact_size(Vec2::new(width, 38.0), Sense::hover());
                     let heading = format!("{title} ({count})");
                     label.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Heading, true, &heading));
                     label.on_hover_text(heading);
@@ -122,13 +199,14 @@ impl App {
                         width - count_width - 15.0,
                     );
                     ui.painter().text(
-                        start + Vec2::new(used + 7.0, 0.0),
+                        start + Vec2::new(used + 8.0, 1.5),
                         Align2::LEFT_CENTER,
                         count,
                         FontId::proportional(13.0),
                         muted(),
                     );
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.add_space(EDGE);
                         combo_box("sort")
                             .selected_text(match *sort {
                                 Sort::Title => t!("Title", "Titolo"),
@@ -143,7 +221,13 @@ impl App {
                             });
                     });
                 });
-                ui.add_space(4.0);
+                ui.add_space(6.0);
+                if let Some((fine, review, critical)) = health
+                    && review + critical > 0
+                {
+                    health_bar(ui, fine, review, critical);
+                    ui.add_space(6.0);
+                }
                 if trash && !items.is_empty() {
                     ui.horizontal(|ui| {
                         ui.add_space(8.0);
@@ -167,9 +251,9 @@ impl App {
                     })
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        ui.spacing_mut().item_spacing.y = 2.0;
+                        ui.spacing_mut().item_spacing.y = 6.0;
                         if items.is_empty() {
-                            ui.add_space(56.0);
+                            ui.add_space(40.0);
                             ui.vertical_centered(|ui| {
                                 let (icon, head, hint) = if searching {
                                     (
@@ -187,13 +271,10 @@ impl App {
                                         empty_hint,
                                     )
                                 };
-                                icon.art(
-                                    ui.painter(),
-                                    ui.cursor().min + Vec2::new(ui.available_width() / 2.0, 16.0),
-                                    32.0,
-                                    false,
-                                );
-                                ui.add_space(40.0);
+                                let (well, _) = ui
+                                    .allocate_exact_size(Vec2::new(ui.available_width() - 14.0, 132.0), Sense::hover());
+                                crate::ui::widgets::paint_well_icon(ui.painter(), well, 18.0, 26.0, icon);
+                                ui.add_space(10.0);
                                 ui.label(RichText::new(head).family(semibold()).color(ink()));
                                 ui.label(RichText::new(hint).size(12.5).color(muted()));
                                 if !searching && !trash && self.nav != Nav::Archive {
@@ -218,50 +299,47 @@ impl App {
                                 continue;
                             }
                             let p = ui.painter();
-                            if selected {
-                                p.rect_filled(rect, 14.0, SELECTED);
+                            let rect = rect.shrink2(Vec2::new(4.0, 0.0));
+                            let state = if selected {
+                                RowState::Selected
                             } else if resp.hovered() {
-                                p.rect_filled(rect, 14.0, pal().panel);
-                            }
+                                RowState::Hovered
+                            } else {
+                                RowState::Rest
+                            };
+                            paint_row_card(p, rect, state);
                             if resp.has_focus() {
                                 p.rect_stroke(
                                     rect,
-                                    14.0,
-                                    egui::Stroke::new(2.0, if selected { Color32::WHITE } else { focus_color() }),
+                                    crate::ui::widgets::ROW_RADIUS,
+                                    Stroke::new(2.0, focus_color()),
                                     egui::StrokeKind::Inside,
                                 );
                             }
-                            let (title_c, sub_c) = if selected {
-                                (Color32::WHITE, Color32::from_white_alpha(230))
-                            } else {
-                                (ink(), muted())
-                            };
-                            let tile = egui::Rect::from_min_size(rect.min + Vec2::new(12.0, 12.0), Vec2::splat(46.0));
+                            let tile = egui::Rect::from_min_size(rect.min + Vec2::new(11.0, 11.0), Vec2::splat(38.0));
                             paint_icon(p, tile, item.category, &item.title);
-                            if selected {
-                                // a tile of the same blue as the row keeps its edge
-                                p.rect_stroke(
-                                    tile,
-                                    14.0,
-                                    egui::Stroke::new(1.5, Color32::from_white_alpha(150)),
-                                    egui::StrokeKind::Outside,
-                                );
-                            }
-                            if item.favorite {
-                                let c = tile.right_top() + Vec2::new(-1.0, 1.0);
-                                p.circle_filled(c, 9.0, if selected { Color32::WHITE } else { pal().panel });
-                                Icon::Star.paint(p, c, 12.0, if selected { SELECTED } else { pal().warn });
-                            }
-                            let tx = tile.right() + 14.0;
+                            let tx = tile.right() + 12.0;
+                            // what the end of the row says: a problem first, else that it is a favourite
                             let has_issue = flagged.contains(&item.id);
-                            let max_w = rect.right() - tx - if has_issue { 44.0 } else { 16.0 };
+                            let mark = egui::pos2(rect.right() - 22.0, rect.center().y);
+                            if has_issue {
+                                let color = if critical.contains(&item.id) {
+                                    pal().danger
+                                } else {
+                                    pal().warn
+                                };
+                                Icon::ShieldAlert.paint(p, mark, 18.0, color);
+                            } else if item.favorite {
+                                Icon::Star.paint(p, mark, 15.0, pal().warn);
+                            }
+                            let max_w = rect.right() - tx - if has_issue || item.favorite { 42.0 } else { 14.0 };
                             text_clipped(
                                 p,
-                                egui::pos2(tx, rect.top() + 25.0),
+                                egui::pos2(tx, rect.top() + 21.0),
                                 Align2::LEFT_CENTER,
                                 &item.title,
-                                FontId::new(15.0, medium()),
-                                title_c,
+                                FontId::new(14.5, if selected { semibold() } else { medium() }),
+                                ink(),
                                 max_w,
                             );
                             let mut sub = item.subtitle();
@@ -271,17 +349,13 @@ impl App {
                             }
                             text_clipped(
                                 p,
-                                egui::pos2(tx, rect.top() + 46.0),
+                                egui::pos2(tx, rect.top() + 40.0),
                                 Align2::LEFT_CENTER,
                                 &sub,
                                 FontId::proportional(12.5),
-                                sub_c,
+                                muted(),
                                 max_w,
                             );
-                            if has_issue {
-                                let c = egui::pos2(rect.right() - 24.0, rect.center().y);
-                                Icon::ShieldAlert.paint(p, c, 19.0, if selected { Color32::WHITE } else { pal().warn });
-                            }
                             if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                                 clicked = Some(item.id.clone());
                             }

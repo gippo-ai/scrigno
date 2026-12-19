@@ -246,7 +246,7 @@ impl App {
             self.gen_target = GenTarget::DraftPassword;
             self.regenerate();
         }
-        crate::ui::paint::scroll_fade(ui.painter(), &scroll, crate::ui::theme::pal().panel);
+        crate::ui::paint::scroll_fade(ui, &scroll);
         if toggle_pw && !self.revealed.remove("edit-pw") {
             self.revealed.insert("edit-pw".into());
         }

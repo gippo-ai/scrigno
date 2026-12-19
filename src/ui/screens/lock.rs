@@ -44,16 +44,12 @@ impl App {
             if busy || blocked {
                 ui.disable();
             }
-            ui.horizontal(|ui| {
-                Icon::LockKeyhole.art(ui.painter(), ui.cursor().min + egui::vec2(16.0, 18.0), 30.0, false);
-                ui.add_space(38.0);
-                ui.label(
-                    RichText::new(t!("Unlock Scrigno", "Sblocca Scrigno"))
-                        .size(26.0)
-                        .family(semibold())
-                        .color(ink()),
-                );
-            });
+            ui.label(
+                RichText::new(t!("Unlock Scrigno", "Sblocca Scrigno"))
+                    .size(26.0)
+                    .family(semibold())
+                    .color(ink()),
+            );
             if !hint.is_empty() {
                 ui.add(egui::Label::new(RichText::new(crate::textsafe::short(&hint, 100)).color(muted())).truncate());
             }

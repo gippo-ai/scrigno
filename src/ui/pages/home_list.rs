@@ -1,10 +1,11 @@
-//! Home activity. The row opens the item, with separate targets for favorite and quick copy.
+//! Home activity: the items changed last (or the favourites) as white row-cards on the ground. The row opens the
+//! item, with separate targets for favorite and quick copy.
 use super::home_facts::Recent;
 use crate::ui::icons::Icon;
 use crate::ui::paint::text_clipped;
 use crate::ui::theme::{accent_text, ink, medium, muted, pal, rgb, semibold};
-use crate::ui::widgets::{card_frame, focus_color, paint_icon};
-use eframe::egui::{self, Align2, FontId, Margin, Rect, Sense, Stroke, StrokeKind, pos2, vec2};
+use crate::ui::widgets::{ROW_RADIUS, RowState, card_frame, focus_color, paint_icon, paint_row_card};
+use eframe::egui::{self, Align2, FontId, Rect, Sense, Stroke, StrokeKind, pos2, vec2};
 
 pub(super) enum Action {
     Open(String),
@@ -29,45 +30,35 @@ fn elapsed(now: i64, updated: i64) -> String {
     }
 }
 
+/// One of the two tabs of the list: the chosen one is the raised white pill.
 fn filter(ui: &mut egui::Ui, icon: Icon, label: &str, selected: bool) -> bool {
-    let color = if selected { accent_text() } else { muted() };
+    let color = if selected { ink() } else { muted() };
     let galley = ui
         .painter()
         .layout_no_wrap(label.to_string(), FontId::new(14.0, semibold()), color);
-    let (rect, r) = ui.allocate_exact_size(vec2(galley.size().x + 44.0, 48.0), Sense::click());
+    let (rect, r) = ui.allocate_exact_size(vec2(galley.size().x + 50.0, 48.0), Sense::click());
     r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, label));
     let p = ui.painter();
-    if r.hovered() || r.is_pointer_button_down_on() {
-        p.rect_filled(
-            rect.shrink2(vec2(0.0, 6.0)),
-            8.0,
-            if r.is_pointer_button_down_on() {
-                pal().accent_soft
-            } else {
-                pal().raised
-            },
-        );
-    }
-    if r.has_focus() {
-        p.rect_stroke(
-            rect.shrink(3.0),
-            7.0,
-            Stroke::new(2.0, focus_color()),
+    let pill = rect.shrink2(vec2(0.0, 6.0));
+    let radius = pill.height() / 2.0;
+    if selected {
+        crate::ui::paint::drop_shadow(p, pill, radius, 3, 8, pal().shadow.gamma_multiply(0.9));
+        p.rect(
+            pill,
+            radius,
+            pal().raised,
+            Stroke::new(1.0, pal().glass_edge),
             StrokeKind::Inside,
         );
+    } else if r.hovered() || r.is_pointer_button_down_on() {
+        p.rect_filled(pill, radius, pal().well);
     }
-    icon.paint(p, rect.left_center() + vec2(17.0, 0.0), 16.0, color);
-    p.galley(rect.left_center() + vec2(34.0, -galley.size().y / 2.0), galley, color);
-    if selected {
-        p.rect_filled(
-            Rect::from_min_max(
-                rect.left_bottom() + vec2(6.0, -3.0),
-                rect.right_bottom() - vec2(6.0, 0.0),
-            ),
-            2.0,
-            color,
-        );
+    if r.has_focus() {
+        p.rect_stroke(pill, radius, Stroke::new(2.0, focus_color()), StrokeKind::Inside);
     }
+    let icon_color = if selected { accent_text() } else { color };
+    icon.paint(p, rect.left_center() + vec2(22.0, 0.0), 16.0, icon_color);
+    p.galley(rect.left_center() + vec2(38.0, -galley.size().y / 2.0), galley, color);
     r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
 }
 
@@ -82,19 +73,18 @@ fn action_button(ui: &egui::Ui, area: Rect, item: &Recent, icon: Icon, label: &s
         }
     });
     let p = ui.painter();
-    if r.hovered() || r.is_pointer_button_down_on() {
-        p.rect_filled(
-            area,
-            9.0,
-            if r.is_pointer_button_down_on() {
-                pal().accent_soft
-            } else {
-                pal().raised_hover
-            },
-        );
+    // the labelled action is a pill of its own on the card; the star is a bare round target
+    let wide = area.width() > 60.0;
+    let radius = area.height() / 2.0;
+    if r.is_pointer_button_down_on() {
+        p.rect_filled(area, radius, pal().accent_soft);
+    } else if r.hovered() {
+        p.rect_filled(area, radius, pal().raised_hover);
+    } else if wide {
+        p.rect_stroke(area, radius, Stroke::new(1.0, pal().line_strong), StrokeKind::Inside);
     }
     if r.has_focus() {
-        p.rect_stroke(area, 9.0, Stroke::new(2.0, focus_color()), StrokeKind::Inside);
+        p.rect_stroke(area, radius, Stroke::new(2.0, focus_color()), StrokeKind::Inside);
     }
     let color = if selected {
         pal().warn
@@ -104,14 +94,17 @@ fn action_button(ui: &egui::Ui, area: Rect, item: &Recent, icon: Icon, label: &s
         muted()
     };
     if selected {
-        p.rect_filled(area.shrink(3.0), 9.0, pal().warn_soft);
+        p.rect_filled(area.shrink(3.0), radius - 3.0, pal().warn_soft);
     }
-    if area.width() > 60.0 {
+    if wide {
+        // icon and label centred together in the pill, so it reads as one button, not a label pushed to one end
         let font = FontId::new(13.0, medium());
         let g = p.layout_no_wrap(label.to_string(), font, color);
-        let start = area.right_center() - vec2(g.size().x + 10.0, 0.0);
-        icon.paint(p, start - vec2(17.0, 0.0), 16.0, color);
-        p.galley(start - vec2(0.0, g.size().y / 2.0), g, color);
+        // a 16 icon, an 8 gap, the label
+        let whole = 24.0 + g.size().x;
+        let start = area.center() - vec2(whole / 2.0, 0.0);
+        icon.paint(p, start + vec2(8.0, 0.0), 16.0, color);
+        p.galley(start + vec2(24.0, -g.size().y / 2.0), g, color);
     } else {
         icon.paint(p, area.center(), 17.0, color);
     }
@@ -123,11 +116,11 @@ fn action_button(ui: &egui::Ui, area: Rect, item: &Recent, icon: Icon, label: &s
         .clicked()
 }
 
-fn row(ui: &mut egui::Ui, item: &Recent, first: bool, now: i64) -> Option<Action> {
+fn row(ui: &mut egui::Ui, item: &Recent, now: i64) -> Option<Action> {
     let w = ui.available_width();
-    let (rect, _) = ui.allocate_exact_size(vec2(w, 64.0), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(vec2(w, 66.0), Sense::hover());
     let mut body = rect;
-    let action_width = if w >= 650.0 { 186.0 } else { 36.0 };
+    let action_width = if w >= 650.0 { 168.0 } else { 36.0 };
     body.max.x -= action_width + 60.0;
     let r = ui.interact(body, ui.scope_id().with(("open-item", &item.id)), Sense::click());
     if r.gained_focus() {
@@ -142,31 +135,19 @@ fn row(ui: &mut egui::Ui, item: &Recent, first: bool, now: i64) -> Option<Action
         )
     });
     let p = ui.painter();
-    if !first {
-        p.hline(
-            rect.left() + 66.0..=rect.right() - 12.0,
-            rect.top(),
-            Stroke::new(1.0, pal().line),
-        );
-    }
-    if r.is_pointer_button_down_on() || r.hovered() {
-        p.rect_filled(
-            body.shrink(1.0),
-            10.0,
-            if r.is_pointer_button_down_on() {
-                pal().accent_soft
-            } else {
-                pal().raised
-            },
-        );
+    // the same white card an item is in the list, so "an item" looks one way everywhere
+    let card = rect.shrink2(vec2(0.0, 3.0));
+    let state = if r.hovered() || r.is_pointer_button_down_on() {
+        RowState::Hovered
+    } else {
+        RowState::Rest
+    };
+    paint_row_card(p, card, state);
+    if r.is_pointer_button_down_on() {
+        p.rect_filled(card, ROW_RADIUS, pal().accent_soft);
     }
     if r.has_focus() {
-        p.rect_stroke(
-            body.shrink(1.0),
-            10.0,
-            Stroke::new(2.0, focus_color()),
-            StrokeKind::Inside,
-        );
+        p.rect_stroke(card, ROW_RADIUS, Stroke::new(2.0, focus_color()), StrokeKind::Inside);
     }
     let y = rect.center().y;
     let tile = Rect::from_center_size(rect.left_center() + vec2(32.0, 0.0), vec2(38.0, 38.0));
@@ -266,37 +247,31 @@ fn row(ui: &mut egui::Ui, item: &Recent, first: bool, now: i64) -> Option<Action
 pub(super) fn activity(ui: &mut egui::Ui, items: &[Recent], favorites: &mut bool) -> Option<Action> {
     let mut action = None;
     let now = crate::time::now();
-    card_frame().inner_margin(Margin::symmetric(10, 6)).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.spacing_mut().item_spacing.y = 0.0;
-        ui.horizontal(|ui| {
-            ui.add_space(3.0);
-            let recent = if ui.available_width() < 570.0 {
-                t!("Recent", "Recenti")
-            } else {
-                t!("Recently changed", "Modificati di recente")
-            };
-            if filter(ui, Icon::Clock, recent, !*favorites) {
-                *favorites = false;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 2.0;
+        let recent = if ui.available_width() < 570.0 {
+            t!("Recent", "Recenti")
+        } else {
+            t!("Recently changed", "Modificati di recente")
+        };
+        if filter(ui, Icon::Clock, recent, !*favorites) {
+            *favorites = false;
+        }
+        if filter(ui, Icon::Star, t!("Favorites", "Preferiti"), *favorites) {
+            *favorites = true;
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.add_space(6.0);
+            if crate::ui::widgets::text_button(ui, t!("See all", "Vedi tutti")).clicked() {
+                action = Some(Action::SeeAll);
             }
-            if filter(ui, Icon::Star, t!("Favorites", "Preferiti"), *favorites) {
-                *favorites = true;
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add_space(10.0);
-                if crate::ui::widgets::text_button(ui, t!("See all", "Vedi tutti")).clicked() {
-                    action = Some(Action::SeeAll);
-                }
-            });
         });
-        let at = ui.cursor().min;
-        ui.painter()
-            .hline(at.x..=at.x + ui.available_width(), at.y, Stroke::new(1.0, pal().line));
-        ui.add_space(4.0);
-        if items.is_empty() {
-            ui.add_space(22.0);
+    });
+    ui.add_space(2.0);
+    if items.is_empty() {
+        card_frame().show(ui, |ui| {
+            ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
-                ui.add_space(12.0);
                 Icon::Star.show(ui, 20.0, muted());
                 ui.label(
                     egui::RichText::new(t!(
@@ -306,10 +281,12 @@ pub(super) fn activity(ui: &mut egui::Ui, items: &[Recent], favorites: &mut bool
                     .color(muted()),
                 );
             });
-            ui.add_space(22.0);
-        }
-        for (index, item) in items.iter().enumerate() {
-            if let Some(a) = row(ui, item, index == 0, now) {
+        });
+    }
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        for item in items {
+            if let Some(a) = row(ui, item, now) {
                 action = Some(a);
             }
         }
@@ -348,7 +325,7 @@ mod tests {
                     |ui| {
                         ui.set_width(width);
                         start = ui.cursor().min;
-                        action = row(ui, &item, true, 2);
+                        action = row(ui, &item, 2);
                     },
                 );
                 output.textures_delta.clear();
@@ -356,7 +333,7 @@ mod tests {
             };
             let (origin, _) = render(vec![]);
             let mut click = |x| {
-                let pos = origin + vec2(x, 32.0);
+                let pos = origin + vec2(x, 33.0);
                 let pointer = |pressed| Event::PointerButton {
                     pos,
                     button: PointerButton::Primary,

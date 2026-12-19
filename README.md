@@ -20,7 +20,7 @@ No cloud, no online account, no telemetry.
 [Security model](docs/THREAT_MODEL.md) ·
 [Contributing](CONTRIBUTING.md)
 
-<img src="docs/screenshot.png" alt="Scrigno home page: item count, security score, recently changed items and the sidebar with categories and vaults" width="880">
+<img src="docs/screenshot.png" alt="Scrigno home page: the security score with the problems by name, what the vault holds, recently changed items and the sidebar with categories and vaults" width="880">
 
 <img src="docs/screenshot-detail-dark.png" alt="An item with a weak password open in the dark theme" width="432"> <img src="docs/screenshot-lock.png" alt="The lock screen" width="432">
 

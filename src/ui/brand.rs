@@ -1,4 +1,5 @@
-//! Brand images from `brand/` (kit v2.4): the symbol, a white watermark of it, the horizontal lockup for the navy column, and the window icon.
+//! Brand images from `brand/` (kit v2.4): the symbol, the horizontal lockup for a light and for a dark ground, and the
+//! window icon.
 //!
 //! The marks are the kit's SVGs, rasterised for the exact pixels they cover (see `vector`), so they stay sharp on a 1x
 //! monitor and on a Retina one alike. The window icon is the kit's PNG, which the OS scales itself.
@@ -8,8 +9,8 @@ use eframe::egui::{self, Color32, Painter, Rect, Vec2};
 use image::ImageFormat;
 
 const SYMBOL: &str = include_str!("../../brand/logo/svg/scrigno-symbol-gradient.svg");
-const SYMBOL_WHITE: &str = include_str!("../../brand/logo/svg/scrigno-symbol-mono-white.svg");
-const LOCKUP_ON_NAVY: &str = include_str!("../../brand/logo/svg/scrigno-horizontal-dark.svg");
+const LOCKUP_ON_DARK: &str = include_str!("../../brand/logo/svg/scrigno-horizontal-dark.svg");
+const LOCKUP_ON_LIGHT: &str = include_str!("../../brand/logo/svg/scrigno-horizontal-light.svg");
 const APP_ICON: &[u8] = include_bytes!("../../brand/app-icon/scrigno-app-dark-256.png");
 
 /// A vector mark and the size (in points) it is usually drawn at.
@@ -63,10 +64,9 @@ pub(super) struct Brand {
     /// The coloured symbol, large (hero) and small (headers, forms).
     pub symbol: Picture,
     pub symbol_small: Picture,
-    /// The symbol in one white ink, for a faint watermark on a coloured surface.
-    pub watermark: Picture,
-    /// Symbol plus wordmark, for the navigation column (navy).
-    pub lockup_on_navy: Picture,
+    /// Symbol plus wordmark, for the head of the sidebar: one for each theme's ground.
+    lockup_on_light: Picture,
+    lockup_on_dark: Picture,
 }
 
 impl Brand {
@@ -74,8 +74,17 @@ impl Brand {
         Brand {
             symbol: Picture::new("brand-symbol", SYMBOL, 360.0),
             symbol_small: Picture::new("brand-symbol", SYMBOL, 64.0),
-            watermark: Picture::new("brand-watermark", SYMBOL_WHITE, 240.0),
-            lockup_on_navy: Picture::new("brand-lockup-navy", LOCKUP_ON_NAVY, 156.0),
+            lockup_on_light: Picture::new("brand-lockup-light", LOCKUP_ON_LIGHT, 150.0),
+            lockup_on_dark: Picture::new("brand-lockup-dark", LOCKUP_ON_DARK, 150.0),
+        }
+    }
+
+    /// The lockup that reads on the ground of the active theme.
+    pub(super) fn lockup(&self) -> Picture {
+        if super::theme::is_dark() {
+            self.lockup_on_dark
+        } else {
+            self.lockup_on_light
         }
     }
 }
@@ -101,8 +110,8 @@ mod tests {
     fn every_embedded_brand_image_renders() {
         for (name, svg) in [
             ("symbol", SYMBOL),
-            ("symbol white", SYMBOL_WHITE),
-            ("lockup on navy", LOCKUP_ON_NAVY),
+            ("lockup on light", LOCKUP_ON_LIGHT),
+            ("lockup on dark", LOCKUP_ON_DARK),
         ] {
             let (w, h) = view_box(svg).unwrap_or_else(|| panic!("{name} has no viewBox"));
             let px = [120, (120.0 * h / w).round() as u32];
@@ -115,9 +124,11 @@ mod tests {
 
     #[test]
     fn the_lockup_keeps_the_kit_proportions() {
-        let lockup = Brand::load().lockup_on_navy;
-        assert_eq!(lockup.size.x, 156.0);
-        assert!((lockup.size.y - 156.0 * 305.0 / 1340.0).abs() < 0.01);
+        let brand = Brand::load();
+        for lockup in [brand.lockup_on_light, brand.lockup_on_dark] {
+            assert_eq!(lockup.size.x, 150.0);
+            assert!((lockup.size.y - 150.0 * 305.0 / 1340.0).abs() < 0.01);
+        }
     }
 
     #[test]

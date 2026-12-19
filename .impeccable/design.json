@@ -1,0 +1,610 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-19T00:00:00Z",
+  "title": "Design System: Scrigno",
+  "source": {
+    "note": "Scrigno is a native egui app: there is no CSS and DESIGN.md keeps the project's own format (palette tables, no YAML frontmatter). Token values therefore live here as `canonical` (light) and `dark`, read from LIGHT and DARK in src/ui/theme/mod.rs. No tonal ramps: the code defines none and none were synthesised. The html/css of the components are a CSS rendering of what the Rust code paints, light theme, for the panel only.",
+    "files": [
+      "src/ui/theme/mod.rs",
+      "src/ui/theme/style.rs",
+      "src/ui/paint.rs",
+      "src/ui/widgets/cards.rs",
+      "src/ui/widgets/well.rs",
+      "src/ui/widgets/buttons.rs",
+      "src/ui/widgets/fields.rs",
+      "src/ui/widgets/score.rs",
+      "src/ui/windows/decision.rs"
+    ]
+  },
+  "extensions": {
+    "colorMeta": {
+      "accent": {
+        "role": "primary",
+        "displayName": "Action violet",
+        "canonical": "#6E3AF2",
+        "dark": "#6E3AF2"
+      },
+      "accent_text": {
+        "role": "primary",
+        "displayName": "Violet as text",
+        "canonical": "#5A2DD9",
+        "dark": "#BBA6FF"
+      },
+      "accent_soft": {
+        "role": "primary",
+        "displayName": "Violet tint",
+        "canonical": "rgba(122, 61, 255, 0.11)",
+        "dark": "rgba(155, 123, 255, 0.19)"
+      },
+      "action_from": {
+        "role": "primary",
+        "displayName": "Main action, start of the fill",
+        "canonical": "#5B46F6"
+      },
+      "violet": {
+        "role": "primary",
+        "displayName": "Brand violet",
+        "canonical": "#7A3DFF"
+      },
+      "electric": {
+        "role": "secondary",
+        "displayName": "Brand electric",
+        "canonical": "#0066FF"
+      },
+      "cyan": {
+        "role": "secondary",
+        "displayName": "Brand cyan",
+        "canonical": "#00E5FF"
+      },
+      "attention": {
+        "role": "tertiary",
+        "displayName": "Needs-a-look amber",
+        "canonical": "#FBBF24"
+      },
+      "attention_ink": {
+        "role": "tertiary",
+        "displayName": "Amber ink",
+        "canonical": "#B36B00"
+      },
+      "on_attention": {
+        "role": "tertiary",
+        "displayName": "Text on amber",
+        "canonical": "#3A2600"
+      },
+      "ok": {
+        "role": "tertiary",
+        "displayName": "Good",
+        "canonical": "#056647",
+        "dark": "#34D399"
+      },
+      "ok_soft": {
+        "role": "tertiary",
+        "displayName": "Good tint",
+        "canonical": "#E1F5EC",
+        "dark": "rgba(52, 211, 153, 0.14)"
+      },
+      "warn": {
+        "role": "tertiary",
+        "displayName": "Warning",
+        "canonical": "#844303",
+        "dark": "#FBBF24"
+      },
+      "warn_soft": {
+        "role": "tertiary",
+        "displayName": "Warning tint",
+        "canonical": "#FEF0D8",
+        "dark": "rgba(251, 191, 36, 0.10)"
+      },
+      "danger": {
+        "role": "tertiary",
+        "displayName": "Danger",
+        "canonical": "#AD1B2B",
+        "dark": "#FF6B77"
+      },
+      "danger_soft": {
+        "role": "tertiary",
+        "displayName": "Danger tint",
+        "canonical": "#FDE9EB",
+        "dark": "rgba(255, 107, 119, 0.15)"
+      },
+      "danger_fill": {
+        "role": "tertiary",
+        "displayName": "Destructive fill",
+        "canonical": "#AD1B2B"
+      },
+      "bg_top": {
+        "role": "neutral",
+        "displayName": "Ground, top-left",
+        "canonical": "#E9E7E6",
+        "dark": "#1C1B24"
+      },
+      "bg_bottom": {
+        "role": "neutral",
+        "displayName": "Ground, bottom-right",
+        "canonical": "#D7D3D2",
+        "dark": "#131219"
+      },
+      "glass": {
+        "role": "neutral",
+        "displayName": "Frosted card",
+        "canonical": "rgba(255, 255, 255, 0.70)",
+        "dark": "#22212C"
+      },
+      "glass_edge": {
+        "role": "neutral",
+        "displayName": "Bright rim",
+        "canonical": "rgba(255, 255, 255, 0.94)",
+        "dark": "rgba(255, 255, 255, 0.13)"
+      },
+      "panel": {
+        "role": "neutral",
+        "displayName": "Opaque panel (windows, menus)",
+        "canonical": "#F4F3F2",
+        "dark": "#23222D"
+      },
+      "raised": {
+        "role": "neutral",
+        "displayName": "Raised white",
+        "canonical": "#FFFFFF",
+        "dark": "#2D2C3A"
+      },
+      "raised_hover": {
+        "role": "neutral",
+        "displayName": "Raised, hovered",
+        "canonical": "#F6F3FF",
+        "dark": "#38364A"
+      },
+      "well": {
+        "role": "neutral",
+        "displayName": "Well",
+        "canonical": "rgba(42, 38, 40, 0.07)",
+        "dark": "rgba(0, 0, 0, 0.26)"
+      },
+      "ring": {
+        "role": "neutral",
+        "displayName": "Rings of a well",
+        "canonical": "rgba(255, 255, 255, 0.71)",
+        "dark": "rgba(255, 255, 255, 0.09)"
+      },
+      "code": {
+        "role": "neutral",
+        "displayName": "Code sheet",
+        "canonical": "#EEECEB",
+        "dark": "#181720"
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#E6E3E2",
+        "dark": "#3A3948"
+      },
+      "line_strong": {
+        "role": "neutral",
+        "displayName": "Strong hairline",
+        "canonical": "#CFCBCA",
+        "dark": "#4E4C62"
+      },
+      "control_edge": {
+        "role": "neutral",
+        "displayName": "Control edge (3:1)",
+        "canonical": "#74728A",
+        "dark": "#8C8AAC"
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "Navy ink",
+        "canonical": "#171C36",
+        "dark": "#EFEEF6"
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted text",
+        "canonical": "#4E546E",
+        "dark": "#AEAEC6"
+      },
+      "shadow": {
+        "role": "neutral",
+        "displayName": "Shadow",
+        "canonical": "rgba(34, 30, 70, 0.12)",
+        "dark": "rgba(0, 0, 0, 0.33)"
+      }
+    },
+    "typographyMeta": {
+      "brand-name": {
+        "displayName": "Brand name",
+        "purpose": "Inter Bold 34, on the lock screen's well."
+      },
+      "greeting": {
+        "displayName": "Greeting",
+        "purpose": "Inter SemiBold 29, the head of Home."
+      },
+      "page-title": {
+        "displayName": "Page title",
+        "purpose": "Inter SemiBold 28, letter spacing -0.5."
+      },
+      "item-title": {
+        "displayName": "Item title",
+        "purpose": "Inter SemiBold 22 in the detail (19 in a low window)."
+      },
+      "list-title": {
+        "displayName": "List title",
+        "purpose": "Inter SemiBold 20 (17 in a narrow column)."
+      },
+      "heading": {
+        "displayName": "Window heading",
+        "purpose": "Inter SemiBold 19: egui's Heading style and the title of a decision window."
+      },
+      "section": {
+        "displayName": "Section and card heading",
+        "purpose": "Inter SemiBold 17 for a section of a page, 16 for a card."
+      },
+      "row-title": {
+        "displayName": "Row title",
+        "purpose": "Inter Medium 14.5; SemiBold when selected and on Home's rows."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Inter Regular 14."
+      },
+      "button": {
+        "displayName": "Button and tab",
+        "purpose": "Inter SemiBold 14; a text action is 13.5."
+      },
+      "secondary": {
+        "displayName": "Secondary text",
+        "purpose": "Inter Regular 12.5 to 13, muted: second lines, the label column of a field."
+      },
+      "pill": {
+        "displayName": "Pill",
+        "purpose": "Inter SemiBold 12 on a state's tint; a legend chip is Medium 12."
+      },
+      "mono": {
+        "displayName": "Monospace",
+        "purpose": "13 for secrets, keys and code; 11.5 to 12 for fingerprints and commands."
+      }
+    },
+    "rounded": [
+      {
+        "name": "checkbox",
+        "value": "7px"
+      },
+      {
+        "name": "control",
+        "value": "12px",
+        "purpose": "Fields and drop-downs (CONTROL_RADIUS)."
+      },
+      {
+        "name": "nav-row",
+        "value": "13px",
+        "purpose": "The current place in the sidebar."
+      },
+      {
+        "name": "row",
+        "value": "14px",
+        "purpose": "Row-card, white sheet, well (ROW_RADIUS)."
+      },
+      {
+        "name": "menu",
+        "value": "16px"
+      },
+      {
+        "name": "card",
+        "value": "20px",
+        "purpose": "Frosted card and tiles (CARD_RADIUS)."
+      },
+      {
+        "name": "panel",
+        "value": "24px",
+        "purpose": "Detail panel, pop-up windows, the lock screen's well (PANEL_RADIUS)."
+      },
+      {
+        "name": "pill",
+        "value": "half the height",
+        "purpose": "Buttons, search field, tabs, pills."
+      }
+    ],
+    "sizes": [
+      {
+        "name": "control-height",
+        "value": "38px",
+        "purpose": "Buttons and fields (CONTROL_HEIGHT)."
+      },
+      {
+        "name": "search-height",
+        "value": "46px"
+      },
+      {
+        "name": "chip-button",
+        "value": "42px",
+        "purpose": "Round raised controls of the top bar, the account button."
+      },
+      {
+        "name": "list-row",
+        "value": "60px",
+        "purpose": "A row-card of the item list, with a 38px tile."
+      },
+      {
+        "name": "nav-row",
+        "value": "38px",
+        "purpose": "A sidebar row (46px in the rail)."
+      },
+      {
+        "name": "sidebar",
+        "value": "248px",
+        "purpose": "76px as a rail."
+      },
+      {
+        "name": "page-max",
+        "value": "1040px"
+      },
+      {
+        "name": "field-label-column",
+        "value": "136px",
+        "purpose": "Detail fields; 104px in a decision window, 236px in settings."
+      },
+      {
+        "name": "item-spacing",
+        "value": "8px",
+        "purpose": "egui item spacing, both axes."
+      }
+    ],
+    "shadows": [
+      {
+        "name": "frosted-card",
+        "value": "0 10px 30px rgba(34, 30, 70, 0.067)",
+        "purpose": "Frosted card and panel: the palette shadow at 0.55 (0.85 for a tile under the pointer)."
+      },
+      {
+        "name": "row-card-lifted",
+        "value": "0 6px 18px rgba(34, 30, 70, 0.073)",
+        "purpose": "A row-card hovered or selected (0.6); at rest it has none."
+      },
+      {
+        "name": "raised-chip",
+        "value": "0 0.28r 0.8r rgba(34, 30, 70, 0.18)",
+        "purpose": "The chip of a well: offset and blur follow its radius r (offset 2 to 12, blur 6 to 34), at 1.5."
+      },
+      {
+        "name": "chip-button",
+        "value": "0 4px 12px rgba(34, 30, 70, 0.11)",
+        "purpose": "Round controls of the top bar (0.9; 1.3 under the pointer; none pressed)."
+      },
+      {
+        "name": "search-pill",
+        "value": "0 4px 14px rgba(34, 30, 70, 0.085)",
+        "purpose": "The search field (0.7)."
+      },
+      {
+        "name": "current-place",
+        "value": "0 4px 12px rgba(34, 30, 70, 0.085)",
+        "purpose": "The white pill of the current place in the sidebar (0.7)."
+      },
+      {
+        "name": "chosen-tab",
+        "value": "0 3px 8px rgba(34, 30, 70, 0.11)",
+        "purpose": "The chosen pill of the tabs (0.9)."
+      },
+      {
+        "name": "tonal-button",
+        "value": "0 2px 6px rgba(34, 30, 70, 0.06)",
+        "purpose": "White pill buttons (0.5; none pressed)."
+      },
+      {
+        "name": "main-action",
+        "value": "0 6px 16px rgba(90, 45, 217, 0.24)",
+        "purpose": "The violet shadow of the main action: ACTION_SHADOW at 0.8 (1.0 under the pointer; none pressed)."
+      },
+      {
+        "name": "window",
+        "value": "0 22px 60px rgba(34, 30, 70, 0.12)",
+        "purpose": "Pop-up windows."
+      },
+      {
+        "name": "menu",
+        "value": "0 10px 30px rgba(34, 30, 70, 0.12)",
+        "purpose": "Menus and pop-ups."
+      }
+    ],
+    "gradients": [
+      {
+        "name": "CTA",
+        "value": "linear-gradient(100deg, #5B46F6, #7A3DFF)",
+        "purpose": "The main action (135deg on the account button)."
+      },
+      {
+        "name": "BRAND",
+        "value": "#00E5FF 0%, #0066FF 48%, #7A3DFF 100%",
+        "purpose": "Along the arc of a healthy score ring."
+      },
+      {
+        "name": "ring-warn",
+        "value": "#FBBF24, #F58A1F",
+        "purpose": "A middling score (40 to 69)."
+      },
+      {
+        "name": "ring-danger",
+        "value": "#FF8A6B, #E5394A",
+        "purpose": "A poor score (under 40)."
+      },
+      {
+        "name": "ground",
+        "value": "linear-gradient(160deg, #E9E7E6, #D7D3D2)",
+        "purpose": "The window ground, with a soft white glow from the top-left; dark: #1C1B24 to #131219 plus a faint violet glow at the bottom-right."
+      }
+    ],
+    "motion": [
+      {
+        "name": "prompt-delay",
+        "value": "600ms",
+        "purpose": "A decision window's buttons ignore clicks until it has been on screen this long. Not an animation."
+      },
+      {
+        "name": "state-change",
+        "value": "instant",
+        "purpose": "Hover, pressed and focus states change at once; lift is a stronger shadow, nothing moves. Windows keep egui's short fade."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "window-default",
+        "value": "1280x800"
+      },
+      {
+        "name": "window-min",
+        "value": "960x600"
+      },
+      {
+        "name": "sidebar-rail-below",
+        "value": "1000 (window width)"
+      },
+      {
+        "name": "low-window-below",
+        "value": "700 (window height): the wells at the head of an item and of a decision window become bands"
+      },
+      {
+        "name": "lock-brand-well-below",
+        "value": "910 (window width): the brand well goes"
+      },
+      {
+        "name": "field-label-stacks-below",
+        "value": "380 (row width)"
+      },
+      {
+        "name": "notice-stacks-below",
+        "value": "440 (width)"
+      },
+      {
+        "name": "home-facts-from",
+        "value": "740 (tile width)"
+      },
+      {
+        "name": "home-category-columns",
+        "value": "2 under 600, 3 under 760 or with six categories or fewer, else 4"
+      },
+      {
+        "name": "security-stacks-below",
+        "value": "640 (page width)"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Main action",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The violet pill: the main action of a view. White text, violet shadow, 38 high.",
+      "html": "<button class=\"ds-btn-primary\">New item</button>",
+      "css": ".ds-btn-primary { height: 38px; padding: 0 18px; border: none; border-radius: 19px; background: linear-gradient(100deg, #5B46F6, #7A3DFF); color: #fff; font: 600 14px Inter, sans-serif; box-shadow: 0 6px 16px rgba(90, 45, 217, 0.24); cursor: pointer; } .ds-btn-primary:hover { box-shadow: 0 6px 16px rgba(90, 45, 217, 0.30); filter: brightness(1.04); } .ds-btn-primary:active { box-shadow: none; filter: brightness(0.84); } .ds-btn-primary:focus-visible { outline: 2px solid #6E3AF2; outline-offset: 2.5px; }"
+    },
+    {
+      "name": "White pill button",
+      "kind": "button",
+      "refersTo": "button-tonal",
+      "description": "Every other action: a white pill with a strong hairline and a small shadow.",
+      "html": "<button class=\"ds-btn-tonal\">Export</button>",
+      "css": ".ds-btn-tonal { height: 38px; padding: 0 18px; border: 1px solid #CFCBCA; border-radius: 19px; background: #FFFFFF; color: #171C36; font: 600 14px Inter, sans-serif; box-shadow: 0 2px 6px rgba(34, 30, 70, 0.06); cursor: pointer; } .ds-btn-tonal:hover { background: #F6F3FF; } .ds-btn-tonal:active { background: rgba(122, 61, 255, 0.11); box-shadow: none; } .ds-btn-tonal:focus-visible { outline: 2px solid #6E3AF2; outline-offset: 2.5px; }"
+    },
+    {
+      "name": "Search pill",
+      "kind": "input",
+      "refersTo": "search-field",
+      "description": "The search field of the top bar: a white pill 46 high, lifted off the ground; focus is a 2px ring in place of the rim.",
+      "html": "<input class=\"ds-search\" placeholder=\"Search Scrigno\">",
+      "css": ".ds-search { height: 46px; width: 360px; padding: 0 22px; border: 1px solid rgba(255, 255, 255, 0.94); border-radius: 23px; background: #FFFFFF; color: #171C36; font: 400 14px Inter, sans-serif; box-shadow: 0 4px 14px rgba(34, 30, 70, 0.085); } .ds-search::placeholder { color: #4E546E; } .ds-search:focus-visible { outline: none; border: 2px solid #6E3AF2; }"
+    },
+    {
+      "name": "Current place",
+      "kind": "nav",
+      "refersTo": "nav-row",
+      "description": "A sidebar row on the bare ground: a round chip with the icon, the name, a count. The current place is a raised white pill with its chip tinted violet.",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-row ds-nav-current\" href=\"#\"><span class=\"ds-nav-chip\"></span>All items<span class=\"ds-nav-count\">12</span></a><a class=\"ds-nav-row\" href=\"#\"><span class=\"ds-nav-chip\"></span>Favourites<span class=\"ds-nav-count\">4</span></a></nav>",
+      "css": ".ds-nav { width: 226px; padding: 8px; background: linear-gradient(160deg, #E9E7E6, #D7D3D2); } .ds-nav-row { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 12px 0 8px; border-radius: 13px; color: #171C36; font: 400 14px Inter, sans-serif; text-decoration: none; } .ds-nav-row:hover { background: rgba(255, 255, 255, 0.45); } .ds-nav-row:focus-visible { outline: none; box-shadow: inset 0 0 0 2px #6E3AF2; } .ds-nav-chip { width: 28px; height: 28px; border-radius: 50%; background: rgba(42, 38, 40, 0.07); } .ds-nav-count { margin-left: auto; color: #4E546E; font-size: 12.5px; } .ds-nav-current { background: #FFFFFF; border: 1px solid rgba(255, 255, 255, 0.94); font-weight: 600; box-shadow: 0 4px 12px rgba(34, 30, 70, 0.085); } .ds-nav-current .ds-nav-chip { background: rgba(122, 61, 255, 0.15); }"
+    },
+    {
+      "name": "State pill",
+      "kind": "chip",
+      "refersTo": "pill",
+      "description": "A small rounded label for a state: the state's text colour on its tint. The words carry the meaning.",
+      "html": "<span class=\"ds-pill ds-pill-warn\">Unverified server</span> <span class=\"ds-pill ds-pill-danger\">Weak</span> <span class=\"ds-pill ds-pill-ok\">Fine</span>",
+      "css": ".ds-pill { display: inline-block; padding: 4px 9px; border-radius: 999px; font: 600 12px Inter, sans-serif; } .ds-pill-warn { color: #844303; background: #FEF0D8; } .ds-pill-danger { color: #AD1B2B; background: #FDE9EB; } .ds-pill-ok { color: #056647; background: #E1F5EC; }"
+    },
+    {
+      "name": "Row-card",
+      "kind": "card",
+      "refersTo": "row-card",
+      "description": "One item of a list: flat on the ground at rest, solid and lifted under the pointer, edged with the accent when selected.",
+      "html": "<div class=\"ds-ground\"><div class=\"ds-row\"><span class=\"ds-row-tile\">B</span><span><b>Online bank</b><br><small>anna.rossi · Personal</small></span></div><div class=\"ds-row ds-row-selected\"><span class=\"ds-row-tile\">G</span><span><b>GitHub</b><br><small>anna-dev · Work</small></span></div></div>",
+      "css": ".ds-ground { padding: 12px; display: grid; gap: 6px; background: linear-gradient(160deg, #E9E7E6, #D7D3D2); } .ds-row { display: flex; align-items: center; gap: 12px; height: 60px; padding: 0 11px; border: 1px solid rgba(255, 255, 255, 0.94); border-radius: 14px; background: rgba(255, 255, 255, 0.84); color: #171C36; font: 400 14.5px Inter, sans-serif; } .ds-row b { font-weight: 500; } .ds-row small { color: #4E546E; font-size: 12.5px; } .ds-row:hover { background: #FFFFFF; box-shadow: 0 6px 18px rgba(34, 30, 70, 0.073); } .ds-row-selected { background: #FFFFFF; border: 1.5px solid #6E3AF2; box-shadow: 0 6px 18px rgba(34, 30, 70, 0.073); } .ds-row-selected b { font-weight: 600; } .ds-row-tile { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; background: rgba(38, 85, 184, 0.15); color: #171C36; font-weight: 600; }"
+    },
+    {
+      "name": "Frosted card with a white sheet",
+      "kind": "card",
+      "refersTo": "card-frosted",
+      "description": "The container of a group of facts: a translucent white fill, a bright rim and a dropped shadow (no blur). Rows of facts sit on a white sheet inside it, parted by hairlines, with a label column.",
+      "html": "<div class=\"ds-ground2\"><div class=\"ds-card\"><div class=\"ds-sheet\"><div class=\"ds-fact\"><span>Username</span><b>anna.rossi</b></div><div class=\"ds-fact\"><span>Website</span><b>example.com</b></div></div></div></div>",
+      "css": ".ds-ground2 { padding: 24px; background: linear-gradient(160deg, #E9E7E6, #D7D3D2); } .ds-card { padding: 20px; border: 1px solid rgba(255, 255, 255, 0.94); border-radius: 20px; background: rgba(255, 255, 255, 0.70); box-shadow: 0 10px 30px rgba(34, 30, 70, 0.067); } .ds-sheet { padding: 4px 0; border: 1px solid #E6E3E2; border-radius: 14px; background: #FFFFFF; } .ds-fact { display: flex; padding: 10px 16px; font: 400 14px Inter, sans-serif; color: #171C36; } .ds-fact + .ds-fact { border-top: 1px solid #E6E3E2; } .ds-fact span { width: 136px; color: #4E546E; font-size: 13px; } .ds-fact b { font-weight: 400; }"
+    },
+    {
+      "name": "Ringed well with a raised chip",
+      "kind": "custom",
+      "refersTo": "well",
+      "description": "The signature: a recessed area with concentric 1px rings and one raised white chip holding an icon, a mark or the score. An amber tint under it marks a request that needs care.",
+      "html": "<div class=\"ds-card2\"><div class=\"ds-well\"><span class=\"ds-well-chip\"></span></div><div class=\"ds-well ds-well-caution\"><span class=\"ds-well-chip\"></span></div></div>",
+      "css": ".ds-card2 { display: grid; gap: 12px; padding: 20px; border-radius: 24px; background: #F4F3F2; } .ds-well { position: relative; height: 92px; border-radius: 16px; overflow: hidden; display: grid; place-items: center; background-color: rgba(42, 38, 40, 0.07); background-image: repeating-radial-gradient(circle at center, transparent 0, transparent 16px, rgba(255, 255, 255, 0.71) 16px, rgba(255, 255, 255, 0.71) 17px); } .ds-well-caution { background-color: #FEF0D8; } .ds-well-chip { width: 54px; height: 54px; border-radius: 50%; background: #FFFFFF; border: 1px solid rgba(255, 255, 255, 0.94); box-shadow: 0 7px 21px rgba(34, 30, 70, 0.18); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Soft to the touch, exact to read",
+    "overview": "A vault that feels soft to the touch and exact to read: frosted, generously rounded surfaces on a quiet warm-grey ground, navy ink, and the brand violet as the one colour of action. Everything is built from four layers, always in this order: the ground (the grey wash the whole window shares, sidebar included), a frosted card floating on it, a white sheet or a recessed well inside the card, and a raised chip on top. A white row-card is the one thing that lies on the ground directly. egui has no backdrop blur: frost is a translucent white fill, a bright 1 px rim and a soft dropped shadow; in the dark theme the card is opaque.",
+    "keyCharacteristics": [
+      "One ground under everything; no column has a colour of its own",
+      "Four layers in a fixed order: ground, frosted card, white sheet or well, raised chip",
+      "The ringed well with its raised chip means \"this is the thing in question\"",
+      "Anything pressed is fully round; surfaces get rounder as they get larger (14, 20, 24)",
+      "Violet is action, selection and focus; amber is \"needs a look\"; every state colour comes with words",
+      "Inter in four weights, each its own font family",
+      "Almost no motion: lift is a stronger shadow, nothing moves"
+    ],
+    "rules": [
+      {
+        "name": "One violet",
+        "body": "Violet is action, selection and keyboard focus: the main button, the account button, the edge of the selected row, the chip of the current place, a ticked checkbox, text actions and links, the focus ring on the light theme (cyan on the dark one). It is never decoration and never a state.",
+        "section": "colors"
+      },
+      {
+        "name": "A word with every colour",
+        "body": "Good, amber and red always come with words or a count (the health bar repeats itself as legend chips, the score has its label, a pill is its text).",
+        "section": "colors"
+      },
+      {
+        "name": "Tints, not fills, for kinds",
+        "body": "tinted() turns a colour into a faint fill and a readable ink (15% and deepened towards the ink in light; 30% and lightened in dark). Categories, letter tiles and sidebar chips use it.",
+        "section": "colors"
+      },
+      {
+        "name": "Four layers, in order",
+        "body": "Ground, frosted card, white sheet or well, raised chip. A white sheet inside a card has a hairline and no shadow; a well has no edge at all.",
+        "section": "elevation"
+      },
+      {
+        "name": "Shadows fall straight down",
+        "body": "Depth is a dropped shadow in the palette's shadow colour, never offset sideways; lift on hover is a stronger shadow, not movement.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do read colours through the active palette (ink(), muted(), pal()), never as literals in a screen.",
+      "Do use the ringed well with its raised chip where one thing is in question: an item, the score, an empty state, a request.",
+      "Do put rows of facts on a white sheet with a label column and hairlines between rows, none under the last.",
+      "Do change structure, not text size, when the window or a part gets small.",
+      "Do add a contrast test for a new pair of text and surface colours."
+    ],
+    "donts": [
+      "Don't use violet for decoration or for a state.",
+      "Don't let a colour be the only signal of a state.",
+      "Don't use egui's .strong() for emphasis: it changes only the colour. Use the weight families.",
+      "Don't draw a bitmap scaled by the GPU for an icon or a brand mark.",
+      "Don't describe frost as blur: egui has none."
+    ]
+  }
+}

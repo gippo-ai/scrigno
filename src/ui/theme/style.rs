@@ -32,10 +32,10 @@ pub(in crate::ui) fn fit_text_to_screen(ctx: &egui::Context) {
     }
 }
 
-/// Controls (buttons, fields, combo boxes) are this round; cards and panels are rounder (see `widgets`).
-const CONTROL_RADIUS: u8 = 10;
+/// Fields and combo boxes are this round; buttons are pills and cards are rounder still (see `widgets`).
+const CONTROL_RADIUS: u8 = 12;
 /// Height of a button or a field: comfortable for a pointer, and above the 24 px minimum target size.
-const CONTROL_HEIGHT: f32 = 36.0;
+const CONTROL_HEIGHT: f32 = 38.0;
 
 pub(in crate::ui) fn setup_style(ctx: &egui::Context) {
     fonts::install(ctx);
@@ -82,8 +82,8 @@ fn visuals(p: &Palette) -> egui::Visuals {
     v.text_options.subpixel_binning = false;
     v.panel_fill = p.panel;
     v.window_fill = p.panel;
-    v.window_stroke = Stroke::new(1.0, p.line_strong);
-    v.window_corner_radius = CornerRadius::same(18);
+    v.window_stroke = Stroke::new(1.0, p.glass_edge);
+    v.window_corner_radius = CornerRadius::same(24);
     v.window_shadow = Shadow {
         offset: [0, 22],
         blur: 60,
@@ -96,8 +96,9 @@ fn visuals(p: &Palette) -> egui::Visuals {
         spread: 0,
         color: p.shadow,
     };
-    v.menu_corner_radius = CornerRadius::same(12);
+    v.menu_corner_radius = CornerRadius::same(16);
     v.faint_bg_color = p.raised;
+    // text fields: the lifted white surface, with a hairline
     v.extreme_bg_color = p.raised;
     v.code_bg_color = p.code;
     v.hyperlink_color = p.accent_text;
@@ -112,7 +113,7 @@ fn visuals(p: &Palette) -> egui::Visuals {
     v.widgets.noninteractive = widget(p.panel, p.line, p.text);
     v.widgets.noninteractive.corner_radius = CornerRadius::same(12);
     // controls at rest: a quiet surface with a hairline
-    v.widgets.inactive = widget(p.raised, p.line, p.text);
+    v.widgets.inactive = widget(p.raised, p.line_strong, p.text);
     // the rail of a slider and the box of a checkbox use the strong fill: a step darker than a button
     v.widgets.inactive.bg_fill = p.line_strong;
     v.handle_shape = HandleShape::Circle;

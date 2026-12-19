@@ -1,20 +1,22 @@
-//! Top bar of the main screen: search over the list column, and on the right the generator, the security status,
-//! the lock button and the account menu (settings, archive, trash).
+//! Top bar of the main screen: the search pill over the list column, and on the right a row of raised round chips (the
+//! generator, the security status, the lock) with the auto-lock pill and the account menu (settings, archive, trash).
 
 use crate::ui::App;
 use crate::ui::icons::Icon;
 use crate::ui::paint::{self, CTA};
 use crate::ui::state::{GenTarget, Nav};
+use crate::ui::theme::ACTION_SHADOW;
 use crate::ui::theme::{ink, muted, pal, semibold};
-use crate::ui::widgets::{focus_color, icon_button, icon_button_badged, search_field, shortcut, tonal_button};
+use crate::ui::widgets::{chip_button, focus_color, search_field, shortcut, tonal_button};
 use eframe::egui::{self, Align, Color32, CursorIcon, FontId, Layout, Margin, Sense, Stroke, StrokeKind, Vec2};
 
 /// The round button with the account's initial: it opens the account menu.
 fn account_button(ui: &mut egui::Ui, name: &str) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(40.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(42.0), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, account_tip()));
     let p = ui.painter();
-    paint::gradient_rrect(p, rect, 20.0, 135.0, &CTA);
+    paint::drop_shadow(p, rect, 21.0, 5, 14, ACTION_SHADOW.gamma_multiply(0.8));
+    paint::gradient_rrect(p, rect, 21.0, 135.0, &CTA);
     p.text(
         rect.center(),
         egui::Align2::CENTER_CENTER,
@@ -25,7 +27,7 @@ fn account_button(ui: &mut egui::Ui, name: &str) -> egui::Response {
     if resp.hovered() {
         p.rect_stroke(
             rect.expand(2.0),
-            22.0,
+            23.0,
             Stroke::new(2.0, pal().accent.gamma_multiply(0.45)),
             StrokeKind::Outside,
         );
@@ -33,7 +35,7 @@ fn account_button(ui: &mut egui::Ui, name: &str) -> egui::Response {
     if resp.has_focus() {
         p.rect_stroke(
             rect.expand(3.0),
-            23.0,
+            24.0,
             Stroke::new(2.0, focus_color()),
             StrokeKind::Outside,
         );
@@ -57,7 +59,7 @@ fn menu_row(ui: &mut egui::Ui, icon: Icon, label: &str, tail: &str) -> bool {
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::MenuItem, true, label));
     let p = ui.painter();
     if resp.hovered() || resp.has_focus() {
-        p.rect_filled(rect, 10.0, pal().raised_hover);
+        p.rect_filled(rect, 11.0, pal().raised_hover);
     }
     icon.paint(p, egui::pos2(rect.left() + 20.0, rect.center().y), 17.0, muted());
     p.text(
@@ -95,24 +97,25 @@ impl App {
         let flagged = self.flagged_ids().len();
         let list_w = super::list_width(ui.available_width());
         let page = matches!(self.nav, Nav::Home | Nav::Watchtower | Nav::Settings | Nav::SshAgent);
-        let margin = if page { 28 } else { 24 };
+        let margin = 24;
         let available = ui.available_width();
         let search_width = if page {
             (available * 0.43).clamp(270.0, 460.0)
         } else {
+            // ends where the list's cards end
             list_w - 30.0
         };
         let mut go: Option<Nav> = None;
         let mut lock = false;
         egui::Panel::top("toolbar")
-            .exact_size(84.0)
+            .exact_size(86.0)
             .resizable(false)
             .show_separator_line(false)
             .frame(egui::Frame::new().inner_margin(Margin {
                 left: margin,
                 right: 28,
                 top: 22,
-                bottom: 8,
+                bottom: 10,
             }))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
@@ -145,6 +148,7 @@ impl App {
                         self.nav = Nav::All;
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.spacing_mut().item_spacing.x = 10.0;
                         let account = account_button(ui, &name);
                         let mut menu = egui::Popup::menu(&account)
                             .align(egui::RectAlign::BOTTOM_END)
@@ -183,12 +187,7 @@ impl App {
                             }
                         });
                         let lock_tip = shortcut(t!("Lock Scrigno (⌘⇧L)", "Blocca Scrigno (⌘⇧L)"));
-                        let lock_button = if ui.available_width() >= 320.0 {
-                            tonal_button(ui, Some(Icon::Lock), t!("Lock", "Blocca")).on_hover_text(lock_tip)
-                        } else {
-                            icon_button(ui, Icon::Lock, &lock_tip)
-                        };
-                        lock = lock || lock_button.clicked();
+                        lock = lock || chip_button(ui, Icon::Lock, &lock_tip, false).clicked();
                         let (icon, tip) = if flagged > 0 {
                             let tip = tf!("Security: {flagged} to review", "Sicurezza: {flagged} da controllare");
                             (Icon::ShieldAlert, tip)
@@ -196,15 +195,17 @@ impl App {
                             let tip = t!("Security: no problems found", "Sicurezza: nessun problema rilevato");
                             (Icon::ShieldCheck, tip.to_string())
                         };
-                        if icon_button_badged(ui, icon, &tip, flagged > 0).clicked() {
+                        if chip_button(ui, icon, &tip, flagged > 0).clicked() {
                             go = Some(Nav::Watchtower);
                         }
-                        if icon_button(ui, Icon::Dices, t!("Password generator", "Generatore di password")).clicked() {
+                        let generator = t!("Password generator", "Generatore di password");
+                        if chip_button(ui, Icon::Dices, generator, false).clicked() {
                             self.gen_open = true;
                             self.gen_target = GenTarget::None;
                             self.regenerate();
                         }
-                        if ui.available_width() >= 196.0 {
+                        if ui.available_width() >= 200.0 {
+                            ui.spacing_mut().interact_size.y = 42.0;
                             let text = match autolock {
                                 Some(0) => t!("Immediate lock", "Blocco immediato").into(),
                                 Some(secs) if secs < 60 => tf!("Auto-lock · {secs} s", "Blocco · {secs} s"),

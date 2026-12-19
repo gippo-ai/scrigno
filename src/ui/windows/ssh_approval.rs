@@ -1,11 +1,13 @@
 //! Approve or refuse an SSH signing request, with what is being asked spelled out.
 
+use super::decision;
 use crate::ssh::agent::SignKind;
 use crate::ssh::agent::{PendingKind, SignRequest};
 use crate::ui::App;
-use crate::ui::theme::{danger, ink, muted, warn};
+use crate::ui::icons::Icon;
+use crate::ui::theme::warn;
 use crate::ui::widgets::check_box;
-use crate::ui::widgets::{combo_box, primary_button, prompt_armed, tonal_button};
+use crate::ui::widgets::{combo_box, prompt_armed};
 use crate::vault::ApprovalDuration;
 use eframe::egui::{self, RichText};
 
@@ -30,89 +32,67 @@ impl App {
         let all = &mut self.approve_all_apps;
         egui::Modal::new(egui::Id::unique(("ssh-approve", req.id))).show(ctx, |ui| {
             ui.set_width(460.0);
-            ui.heading(RichText::new(t!("SSH request", "Richiesta SSH")).color(ink()));
-            ui.add_space(6.0);
-            ui.label(
-                RichText::new(tf!(
+            decision::padded(ui, |ui| {
+                let sentence = tf!(
                     "“{}” wants to use the key “{}”",
                     "«{}» vuole usare la chiave «{}»",
                     crate::textsafe::printable(&req.process),
                     sign.key_title
-                ))
-                .size(15.0)
-                .color(ink()),
-            );
-            ui.label(
-                RichText::new(tf!(
-                    "Vault {} · {}",
-                    "Archivio {} · {}",
-                    sign.vault,
-                    crate::vault::short_fp(&sign.fingerprint)
-                ))
-                .size(12.0)
-                .color(muted()),
-            );
-            ui.add_space(6.0);
-            what_is_asked(ui, sign);
-            ui.add_space(4.0);
-            if !req.process_path.is_empty() {
-                ui.label(
-                    RichText::new(format!(
-                        "{} (pid {})",
-                        crate::textsafe::printable(&req.process_path),
-                        req.pid
-                    ))
-                    .size(11.0)
-                    .color(muted()),
                 );
-            }
-            match &req.exe_sha256 {
-                Some(h) => ui.label(
-                    RichText::new(tf!(
-                        "program SHA-256 {}…",
-                        "programma SHA-256 {}…",
-                        h.get(..16).unwrap_or(h)
-                    ))
-                    .size(11.0)
-                    .color(muted()),
-                ),
-                None => ui.label(
-                    RichText::new(t!(
-                        "The program could not be identified: the approval will not be remembered.",
-                        "Non è stato possibile identificare il programma: l'autorizzazione non verrà ricordata.",
-                    ))
-                    .size(11.0)
-                    .color(warn()),
-                ),
-            };
-            ui.add_space(10.0);
-            if sign.always_ask {
-                ui.label(RichText::new(sign.ask_reason).size(12.0).color(muted()));
-            } else {
-                ui.horizontal(|ui| {
-                    ui.label(t!("Remember the approval", "Ricorda l'autorizzazione"));
-                    combo_box("dur").selected_text(dur.label()).show_ui(ui, |ui| {
-                        for d in ApprovalDuration::ALL {
-                            ui.selectable_value(dur, d, d.label());
+                decision::head(
+                    ui,
+                    Icon::Key,
+                    needs_care(sign),
+                    t!("SSH request", "Richiesta SSH"),
+                    &sentence,
+                );
+                decision::facts(ui, |f| {
+                    f.row(t!("Request", "Richiesta"), |ui| what_is_asked(ui, sign));
+                    f.row(t!("Key", "Chiave"), |ui| {
+                        ui.label(decision::value(sign.key_title.clone()));
+                        ui.label(decision::detail(tf!("Vault {}", "Archivio {}", sign.vault)));
+                        ui.label(decision::code(crate::vault::short_fp(&sign.fingerprint)));
+                    });
+                    f.row(t!("Program", "Programma"), |ui| {
+                        ui.label(decision::value(crate::textsafe::printable(&req.process)));
+                        if !req.process_path.is_empty() {
+                            let path = crate::textsafe::printable(&req.process_path);
+                            ui.label(decision::detail(format!("{path} (pid {})", req.pid)));
                         }
+                        match &req.exe_sha256 {
+                            Some(h) => ui.label(decision::code(format!("SHA-256 {}…", h.get(..16).unwrap_or(h)))),
+                            None => ui.label(
+                                RichText::new(t!(
+                                    "The program could not be identified: the approval will not be remembered.",
+                                    "Non è stato possibile identificare il programma: l'autorizzazione non verrà \
+                                     ricordata.",
+                                ))
+                                .size(12.0)
+                                .color(warn()),
+                            ),
+                        };
                     });
                 });
-                check_box(
-                    ui,
-                    all,
-                    t!("Allow for all applications", "Autorizza per tutte le applicazioni"),
-                );
-            }
-            ui.add_space(10.0);
-            ui.add_enabled_ui(armed, |ui| {
-                ui.horizontal(|ui| {
-                    if primary_button(ui, t!("Allow", "Autorizza")).clicked() {
-                        decision = Some(true);
-                    }
-                    if tonal_button(ui, None, t!("Deny", "Rifiuta")).clicked() {
-                        decision = Some(false);
-                    }
-                });
+                warnings(ui, sign);
+                ui.add_space(12.0);
+                if sign.always_ask {
+                    decision::note(ui, sign.ask_reason);
+                } else {
+                    ui.horizontal(|ui| {
+                        ui.label(t!("Remember the approval", "Ricorda l'autorizzazione"));
+                        combo_box("dur").selected_text(dur.label()).show_ui(ui, |ui| {
+                            for d in ApprovalDuration::ALL {
+                                ui.selectable_value(dur, d, d.label());
+                            }
+                        });
+                    });
+                    check_box(
+                        ui,
+                        all,
+                        t!("Allow for all applications", "Autorizza per tutte le applicazioni"),
+                    );
+                }
+                decision = decision::answers(ui, armed, t!("Allow", "Autorizza"), t!("Deny", "Rifiuta"));
             });
         });
         if let Some(ok) = decision {
@@ -127,45 +107,49 @@ impl App {
     }
 }
 
-/// The part of the window that says what is being signed and for whom, with warnings where they apply.
+/// A login on a server nothing vouches for: no fingerprint came with the request, or `known_hosts` has no name for it.
+fn unknown_server(sign: &SignRequest) -> bool {
+    matches!(sign.what, SignKind::Login { .. }) && sign.host.as_ref().is_none_or(|h| h.names.is_empty())
+}
+
+/// Whether something about the request is out of the ordinary, so the window says so before it is read.
+fn needs_care(sign: &SignRequest) -> bool {
+    sign.forwarded || sign.what == SignKind::Other || unknown_server(sign)
+}
+
+/// What is being signed and for whom.
 fn what_is_asked(ui: &mut egui::Ui, sign: &SignRequest) {
-    ui.label(
-        RichText::new(capitalized(&sign.summary()))
-            .family(crate::ui::theme::semibold())
-            .color(ink()),
-    );
-    if let Some(host) = &sign.host {
-        ui.label(
-            RichText::new(tf!(
-                "Server fingerprint: {}",
-                "Impronta del server: {}",
-                host.fingerprint
-            ))
-            .monospace()
-            .size(11.0)
-            .color(muted()),
-        );
+    ui.add(egui::Label::new(decision::value(capitalized(&sign.summary()))).wrap());
+    if unknown_server(sign) {
+        decision::caution(ui, t!("Server not verified", "Server non verificato"));
     }
+    if let Some(host) = &sign.host {
+        ui.label(decision::detail(t!("Server fingerprint", "Impronta del server")));
+        ui.add(egui::Label::new(decision::code(host.fingerprint.clone())).wrap());
+    }
+}
+
+/// What the person must know before answering: a request that came from another computer, a signature of a kind the
+/// agent cannot name.
+fn warnings(ui: &mut egui::Ui, sign: &SignRequest) {
     if sign.forwarded {
-        ui.label(
-            RichText::new(t!(
+        decision::warning(
+            ui,
+            t!(
                 "Forwarded connection (agent forwarding): the request comes from another computer, which could use \
                  your key.",
                 "Connessione inoltrata (agent forwarding): la richiesta arriva da un altro computer, che potrebbe \
                  usare la tua chiave.",
-            ))
-            .size(12.0)
-            .color(danger()),
+            ),
         );
     }
     if sign.what == SignKind::Other {
-        ui.label(
-            RichText::new(t!(
+        decision::warning(
+            ui,
+            t!(
                 "Allow only if you know what you are signing.",
                 "Autorizza solo se sai cosa stai firmando."
-            ))
-            .size(12.0)
-            .color(danger()),
+            ),
         );
     }
 }

@@ -3,19 +3,24 @@
 use super::breach_check::{BreachAction, breach_card};
 use super::page_title;
 use crate::ui::App;
-use crate::ui::brand::Picture;
 use crate::ui::icons::Icon;
 use crate::ui::paint;
 use crate::ui::state::Nav;
 use crate::ui::theme::{good, ink, medium, muted, pal, semibold};
-use crate::ui::widgets::{PANEL_RADIUS, Tone, card_frame, item_icon, paint_hero_tile, paint_score_ring};
+use crate::ui::widgets::{
+    CARD_RADIUS, ROW_RADIUS, RowState, Tone, card_frame, item_icon, paint_card, paint_row_card, paint_score_ring,
+    paint_well,
+};
 use crate::vault::Category;
 use crate::watchtower::{self, Issue, Report};
-use eframe::egui::{self, Align2, Color32, FontId, Margin, RichText, Sense, Shadow, Stroke, StrokeKind, Vec2};
+use eframe::egui::{self, Align2, Color32, FontId, Margin, RichText, Sense, Stroke, StrokeKind, Vec2};
 use std::collections::{HashMap, HashSet};
 
-const TILE_H: f32 = 190.0;
+const TILE_H: f32 = 148.0;
 const GAP: f32 = 16.0;
+const RADIUS: f32 = CARD_RADIUS as f32;
+/// Room between the score tile's edge and the well inside it.
+const INSET: f32 = 12.0;
 
 fn issue_icon(i: Issue) -> Icon {
     match i {
@@ -52,7 +57,7 @@ struct Figures {
     with_otp: usize,
 }
 
-/// One of the three numbers beside the score.
+/// One of the three figures beside the score.
 struct Stat<'a> {
     icon: Icon,
     tone: Tone,
@@ -61,36 +66,29 @@ struct Stat<'a> {
     caption: &'a str,
 }
 
-fn stat_tile(ui: &mut egui::Ui, rect: egui::Rect, s: &Stat<'_>) {
-    let p = ui.painter();
-    let shadow = Shadow {
-        offset: [0, 12],
-        blur: 30,
-        spread: 0,
-        color: pal().shadow,
-    };
-    p.add(shadow.as_shape(rect, PANEL_RADIUS));
-    let edge = Stroke::new(1.0, pal().glass_edge);
-    p.rect(rect, PANEL_RADIUS, pal().glass, edge, StrokeKind::Inside);
+/// One figure in its column of the facts card: what it counts on a tinted chip, the number, and what it means.
+fn stat_cell(p: &egui::Painter, rect: egui::Rect, s: &Stat<'_>) {
     let x = rect.left() + 20.0;
+    let room = rect.width() - 32.0;
+    let (fg, bg) = s.tone.colors();
+    let chip = egui::Rect::from_min_size(egui::pos2(x, rect.top() + 20.0), Vec2::splat(30.0));
+    p.rect_filled(chip, 15.0, bg);
+    s.icon.paint(p, chip.center(), 15.0, fg);
+    let label_at = egui::pos2(chip.right() + 10.0, chip.center().y);
     let label_font = FontId::new(13.5, semibold());
-    p.text(
-        egui::pos2(x, rect.top() + 36.0),
+    paint::text_clipped(
+        p,
+        label_at,
         Align2::LEFT_CENTER,
         s.label,
         label_font,
         muted(),
+        room - 40.0,
     );
-    let value_size = if s.value.chars().count() > 4 { 28.0 } else { 40.0 };
-    let value_font = FontId::new(value_size, crate::ui::theme::bold());
-    p.text(
-        egui::pos2(x, rect.top() + 92.0),
-        Align2::LEFT_CENTER,
-        &s.value,
-        value_font,
-        ink(),
-    );
-    let caption_at = egui::pos2(x, rect.bottom() - 30.0);
+    let value_at = egui::pos2(x, rect.center().y + 12.0);
+    let value_font = FontId::new(24.0, semibold());
+    paint::text_clipped(p, value_at, Align2::LEFT_CENTER, &s.value, value_font, ink(), room);
+    let caption_at = egui::pos2(x, rect.bottom() - 26.0);
     let caption_font = FontId::proportional(12.5);
     paint::text_clipped(
         p,
@@ -99,12 +97,8 @@ fn stat_tile(ui: &mut egui::Ui, rect: egui::Rect, s: &Stat<'_>) {
         s.caption,
         caption_font,
         muted(),
-        rect.width() - 40.0,
+        room,
     );
-    let (fg, bg) = s.tone.colors();
-    let chip = egui::Rect::from_center_size(egui::pos2(rect.right() - 34.0, rect.top() + 36.0), Vec2::splat(32.0));
-    p.rect_filled(chip, 16.0, bg);
-    s.icon.paint(p, chip.center(), 16.0, fg);
 }
 
 fn stats(f: &Figures) -> [Stat<'static>; 3] {
@@ -161,31 +155,28 @@ fn stats(f: &Figures) -> [Stat<'static>; 3] {
     [breach, weak, otp]
 }
 
-/// The score on the brand tile, and the three numbers beside it (under it on a narrow window).
-fn score_row(ui: &mut egui::Ui, report: &Report, figures: &Figures, mark: Picture) {
+/// The score on its ringed chip inside a well, and the three figures on a card beside it (under it on a narrow window).
+fn score_row(ui: &mut egui::Ui, report: &Report, figures: &Figures) {
     let width = ui.available_width();
-    let (hero, rest, tile_h) = if width < 860.0 {
-        let (a, _) = ui.allocate_exact_size(Vec2::new(width, 168.0), Sense::hover());
+    let (hero, rest) = if width < 640.0 {
+        let (a, _) = ui.allocate_exact_size(Vec2::new(width, TILE_H), Sense::hover());
         ui.add_space(GAP);
-        let (b, _) = ui.allocate_exact_size(Vec2::new(width, 150.0), Sense::hover());
-        (a, b, 150.0)
+        let (b, _) = ui.allocate_exact_size(Vec2::new(width, TILE_H), Sense::hover());
+        (a, b)
     } else {
         let (row, _) = ui.allocate_exact_size(Vec2::new(width, TILE_H), Sense::hover());
-        let hero = egui::Rect::from_min_size(row.min, Vec2::new(((width - GAP) * 0.42).round(), TILE_H));
+        let hero = egui::Rect::from_min_size(row.min, Vec2::new(((width - GAP) * 0.4).round(), TILE_H));
         let rest = egui::Rect::from_min_max(egui::pos2(hero.right() + GAP, row.top()), row.max);
-        (hero, rest, TILE_H)
+        (hero, rest)
     };
     let p = ui.painter();
-    let mark_at = egui::pos2(hero.right() - 70.0, hero.center().y + 4.0);
-    paint_hero_tile(
-        p,
-        hero,
-        Some((&mark, egui::Rect::from_center_size(mark_at, mark.size * 0.52), 26)),
-    );
-    let ring_at = egui::pos2(hero.left() + 26.0 + 64.0, hero.center().y);
-    let track = Color32::from_white_alpha(46);
-    paint_score_ring(p, ring_at, 128.0, report.score, true, track, Color32::WHITE);
-    let tx = hero.left() + 26.0 + 128.0 + 22.0;
+    paint_card(p, hero, RADIUS, false);
+    let side = hero.height() - 2.0 * INSET;
+    let well = egui::Rect::from_min_size(hero.min + Vec2::splat(INSET), Vec2::splat(side));
+    let chip = (side * 0.34).round();
+    paint_well(p, well, ROW_RADIUS, well.center(), chip);
+    paint_score_ring(p, well.center(), chip * 2.0, report.score);
+    let tx = well.right() + 22.0;
     let tw = hero.right() - tx - 18.0;
     let line = |dy: f32, text: &str, font: FontId, color: Color32| {
         paint::text_clipped(
@@ -198,26 +189,20 @@ fn score_row(ui: &mut egui::Ui, report: &Report, figures: &Figures, mark: Pictur
             tw,
         );
     };
-    line(
-        -34.0,
-        t!("Score", "Punteggio"),
-        FontId::new(13.5, medium()),
-        Color32::from_white_alpha(220),
-    );
     let strength = watchtower::score_strength(report.score);
-    line(-6.0, strength.label(), FontId::new(24.0, semibold()), Color32::WHITE);
-    let counted = tf!("across {} passwords", "su {} password", report.counted);
-    line(
-        24.0,
-        &counted,
-        FontId::proportional(13.0),
-        Color32::from_white_alpha(215),
-    );
+    line(-22.0, strength.label(), FontId::new(24.0, semibold()), ink());
+    let counted = tf!("Score across {} passwords", "Punteggio su {} password", report.counted);
+    line(10.0, &counted, FontId::proportional(13.5), muted());
 
-    let tile_w = ((rest.width() - 2.0 * 14.0) / 3.0).floor();
+    // the three figures share one card, a column each: facts beside the score, not three scores of their own
+    paint_card(p, rest, RADIUS, false);
+    let column = (rest.width() / 3.0).floor();
     for (n, stat) in stats(figures).iter().enumerate() {
-        let at = egui::pos2(rest.left() + n as f32 * (tile_w + 14.0), rest.top());
-        stat_tile(ui, egui::Rect::from_min_size(at, Vec2::new(tile_w, tile_h)), stat);
+        let at = egui::pos2(rest.left() + n as f32 * column, rest.top());
+        if n > 0 {
+            p.vline(at.x, rest.y_range().shrink(20.0), Stroke::new(1.0, pal().line));
+        }
+        stat_cell(p, egui::Rect::from_min_size(at, Vec2::new(column, rest.height())), stat);
     }
 }
 
@@ -234,14 +219,15 @@ fn issue_row(
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, issue.title()));
     let p = ui.painter();
     if resp.hovered() {
-        p.rect_filled(rect, 13.0, pal().raised);
+        paint_row_card(p, rect.shrink2(Vec2::new(0.0, 2.0)), RowState::Hovered);
     }
     if resp.has_focus() {
-        p.rect_stroke(rect, 13.0, Stroke::new(2.0, pal().accent), StrokeKind::Inside);
+        let ring = Stroke::new(2.0, pal().accent);
+        p.rect_stroke(rect.shrink2(Vec2::new(0.0, 2.0)), ROW_RADIUS, ring, StrokeKind::Inside);
     }
     let (fg, bg) = issue_tone(issue).colors();
     let tile = egui::Rect::from_min_size(rect.min + Vec2::new(12.0, 15.0), Vec2::splat(40.0));
-    p.rect_filled(tile, 12.0, bg);
+    p.rect_filled(tile, 20.0, bg);
     issue_icon(issue).paint(p, tile.center(), 19.0, fg);
     let tx = tile.right() + 14.0;
     let max_w = rect.right() - tx - 110.0;
@@ -321,7 +307,6 @@ impl App {
             _ => None,
         };
         let running = self.breach_rx.is_some();
-        let mark = self.brand.watermark;
         let Some(d) = self.data() else { return };
         let Some(report) = review else { return };
         let mut path = d.settings.breach_file.clone();
@@ -366,7 +351,7 @@ impl App {
                         "Punteggio e problemi delle tue password e delle tue chiavi, calcolati sul tuo computer."
                     ),
                 );
-                score_row(ui, &report, &figures, mark);
+                score_row(ui, &report, &figures);
 
                 ui.add_space(28.0);
                 ui.label(

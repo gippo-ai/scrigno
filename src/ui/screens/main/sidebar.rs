@@ -1,29 +1,33 @@
-//! Left column (always navy): the brand, the places to go, and the main action pinned at the bottom.
+//! Left column, on the bare ground: the brand, the places to go, and the main action pinned at the bottom. A place is
+//! a round chip with its icon and a name; the current one is the white pill.
 //!
-//! Below `RAIL_BELOW` points of window width it shrinks to a rail of icons (names and counts move into tooltips), which
+//! Below `RAIL_BELOW` points of window width it shrinks to a rail of chips (names and counts move into tooltips), which
 //! gives the content the room a small window cannot spare.
 
 use crate::ui::App;
 use crate::ui::icons::Icon;
 use crate::ui::paint::{self, CTA};
 use crate::ui::state::Nav;
-use crate::ui::theme::{ATTENTION, CYAN, SIDE_MUTED, SIDE_TEXT, pal, rgb, semibold};
-use crate::ui::widgets::{focus_color, primary_icon_button_full, shortcut};
+use crate::ui::theme::{
+    ACTION_SHADOW, ATTENTION, ATTENTION_INK, ON_ATTENTION, VIOLET, ink, muted, pal, rgb, semibold, tinted,
+};
+use crate::ui::widgets::{focus_color, paint_tinted_chip, primary_icon_button_full, shortcut};
 use crate::vault::{Category, Item};
 use eframe::egui::{self, Color32, CursorIcon, FontId, Margin, Sense, Stroke, StrokeKind, Vec2};
 
-const WIDTH: f32 = 240.0;
+const WIDTH: f32 = 248.0;
 const RAIL_WIDTH: f32 = 76.0;
 /// Window width under which the sidebar is a rail of icons.
 const RAIL_BELOW: f32 = 1000.0;
-const ROW: f32 = 36.0;
-const RAIL_ROW: f32 = 42.0;
+const ROW: f32 = 38.0;
+const RAIL_ROW: f32 = 46.0;
+const RADIUS: f32 = 13.0;
 
 /// What a navigation row shows before its label.
 enum Lead {
     Icon(Icon),
-    /// An icon in its own colour (a warning).
-    Tinted(Icon, Color32),
+    /// An icon in the amber of "something needs a look".
+    Alert(Icon),
     /// A coloured dot: a vault, whose colour the person chose.
     Dot(Color32),
 }
@@ -32,8 +36,29 @@ enum Lead {
 enum Tail {
     None,
     Count(usize),
-    /// A count that needs attention (drawn in the warning colour).
+    /// A count that needs attention (drawn on the amber pill).
     Alert(usize),
+}
+
+/// The surface under a row of the column: the white pill of the current place, a lighter one under the pointer.
+fn row_surface(p: &egui::Painter, rect: egui::Rect, selected: bool, resp: &egui::Response) {
+    if selected {
+        paint::drop_shadow(p, rect, RADIUS, 4, 12, pal().shadow.gamma_multiply(0.7));
+        p.rect(
+            rect,
+            RADIUS,
+            pal().raised,
+            Stroke::new(1.0, pal().glass_edge),
+            StrokeKind::Inside,
+        );
+    } else if resp.is_pointer_button_down_on() {
+        p.rect_filled(rect, RADIUS, pal().raised.gamma_multiply(0.75));
+    } else if resp.hovered() {
+        p.rect_filled(rect, RADIUS, pal().raised.gamma_multiply(0.45));
+    }
+    if resp.has_focus() {
+        p.rect_stroke(rect, RADIUS, Stroke::new(2.0, focus_color()), StrokeKind::Inside);
+    }
 }
 
 impl App {
@@ -50,38 +75,24 @@ impl App {
         };
         resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, &full));
         let p = ui.painter();
-        if selected {
-            p.rect_filled(rect, 9.0, rgb([33, 57, 99]));
-            p.rect_filled(
-                egui::Rect::from_center_size(rect.left_center() + Vec2::new(2.0, 0.0), Vec2::new(3.0, 18.0)),
-                2.0,
-                CYAN,
-            );
-        } else if resp.hovered() {
-            p.rect_filled(rect, 11.0, Color32::from_white_alpha(14));
-        }
-        if resp.is_pointer_button_down_on() {
-            p.rect_filled(rect, 9.0, Color32::from_white_alpha(24));
-        }
-        if resp.has_focus() {
-            p.rect_stroke(rect, 11.0, Stroke::new(2.0, CYAN), StrokeKind::Inside);
-        }
+        row_surface(p, rect, selected, &resp);
         let at = if rail {
             rect.center()
         } else {
             egui::pos2(rect.left() + 22.0, rect.center().y)
         };
+        let chip = if rail { 17.0 } else { 14.0 };
         match &lead {
-            Lead::Icon(i) => i.paint(
-                p,
-                at,
-                if rail { 22.0 } else { 18.0 },
-                if selected { CYAN } else { rgb([173, 197, 231]) },
-            ),
-            Lead::Tinted(i, c) => i.paint(p, at, if rail { 22.0 } else { 19.0 }, *c),
+            Lead::Icon(i) if selected => paint_tinted_chip(p, at, chip, *i, VIOLET),
+            Lead::Icon(i) => {
+                p.circle_filled(at, chip, pal().well);
+                i.paint(p, at, chip * 1.12, muted());
+            }
+            Lead::Alert(i) => paint_tinted_chip(p, at, chip, *i, ATTENTION_INK),
             Lead::Dot(c) if rail => {
                 // a dot cannot be told from another in a rail: the vault's first letter goes in it
-                p.circle_filled(at, 12.0, *c);
+                let (fill, fg) = tinted(*c);
+                p.circle_filled(at, chip, fill);
                 let initial = label
                     .chars()
                     .next()
@@ -91,18 +102,19 @@ impl App {
                     at,
                     egui::Align2::CENTER_CENTER,
                     initial,
-                    FontId::new(12.0, semibold()),
-                    Color32::WHITE,
+                    FontId::new(13.0, semibold()),
+                    fg,
                 );
             }
             Lead::Dot(c) => {
-                p.circle_filled(at, 4.5, *c);
+                p.circle_filled(at, chip, pal().well);
+                p.circle_filled(at, 5.0, *c);
             }
         }
         if rail {
             if let Tail::Alert(_) = tail {
-                let c = at + Vec2::new(10.0, -10.0);
-                p.circle_filled(c, 6.5, pal().sidebar);
+                let c = at + Vec2::new(13.0, -13.0);
+                p.circle_filled(c, 6.5, pal().bg_top);
                 p.circle_filled(c, 4.5, ATTENTION);
             }
         } else {
@@ -112,39 +124,39 @@ impl App {
                 FontId::proportional(14.0)
             };
             let limit = rect.width()
-                - 54.0
+                - 62.0
                 - match tail {
                     Tail::None => 0.0,
                     Tail::Count(n) | Tail::Alert(n) => 16.0 + n.to_string().len() as f32 * 8.0,
                 };
             paint::text_clipped(
                 p,
-                egui::pos2(rect.left() + 42.0, rect.center().y),
+                egui::pos2(rect.left() + 46.0, rect.center().y),
                 egui::Align2::LEFT_CENTER,
                 label,
                 font,
-                if selected { Color32::WHITE } else { SIDE_TEXT },
+                ink(),
                 limit,
             );
             match tail {
                 Tail::None => {}
                 Tail::Count(n) => {
                     p.text(
-                        egui::pos2(rect.right() - 12.0, rect.center().y),
+                        egui::pos2(rect.right() - 14.0, rect.center().y),
                         egui::Align2::RIGHT_CENTER,
                         n.to_string(),
-                        FontId::proportional(12.0),
-                        SIDE_MUTED,
+                        FontId::proportional(12.5),
+                        muted(),
                     );
                 }
                 Tail::Alert(n) => {
-                    let galley = p.layout_no_wrap(n.to_string(), FontId::new(12.0, semibold()), pal().sidebar);
+                    let galley = p.layout_no_wrap(n.to_string(), FontId::new(12.0, semibold()), ON_ATTENTION);
                     let pill = egui::Rect::from_center_size(
-                        egui::pos2(rect.right() - 12.0 - galley.size().x / 2.0 - 5.0, rect.center().y),
-                        galley.size() + Vec2::new(10.0, 4.0),
+                        egui::pos2(rect.right() - 12.0 - galley.size().x / 2.0 - 6.0, rect.center().y),
+                        galley.size() + Vec2::new(13.0, 5.0),
                     );
                     p.rect_filled(pill, pill.height() / 2.0, ATTENTION);
-                    p.galley(pill.center() - galley.size() / 2.0, galley, Color32::WHITE);
+                    p.galley(pill.center() - galley.size() / 2.0, galley, ON_ATTENTION);
                 }
             }
         }
@@ -170,25 +182,19 @@ impl App {
                 ui.cursor().min + Vec2::new(10.0, 0.0),
                 Vec2::new(ui.available_width() - 20.0, 1.0),
             );
-            ui.painter().rect_filled(line, 0.0, Color32::from_white_alpha(28));
+            ui.painter().rect_filled(line, 0.0, pal().line_strong);
             ui.add_space(8.0);
             let mut plus = false;
             if let Some(tip) = plus_tip {
                 let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), RAIL_ROW), Sense::click());
                 resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
-                if resp.hovered() {
-                    ui.painter().rect_filled(rect, 11.0, Color32::from_white_alpha(14));
-                }
+                row_surface(ui.painter(), rect, false, &resp);
                 Icon::Plus.paint(
                     ui.painter(),
                     rect.center(),
                     20.0,
-                    if resp.hovered() { Color32::WHITE } else { SIDE_MUTED },
+                    if resp.hovered() { ink() } else { muted() },
                 );
-                if resp.has_focus() {
-                    ui.painter()
-                        .rect_stroke(rect, 9.0, Stroke::new(2.0, CYAN), StrokeKind::Inside);
-                }
                 plus = resp
                     .on_hover_text(tip)
                     .on_hover_cursor(CursorIcon::PointingHand)
@@ -197,31 +203,23 @@ impl App {
             return (true, plus);
         }
         let open = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(true);
-        ui.add_space(8.0);
-        let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), ROW), Sense::click());
+        ui.add_space(12.0);
+        let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 32.0), Sense::click());
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
         let p = ui.painter();
-        if resp.hovered() {
-            p.rect_filled(rect, 11.0, Color32::from_white_alpha(10));
-        }
-        if resp.is_pointer_button_down_on() {
-            p.rect_filled(rect, 9.0, Color32::from_white_alpha(24));
-        }
-        if resp.has_focus() {
-            p.rect_stroke(rect, 11.0, Stroke::new(2.0, CYAN), StrokeKind::Inside);
-        }
+        row_surface(p, rect, false, &resp);
         (if open { Icon::ChevronDown } else { Icon::ChevronRight }).paint(
             p,
             egui::pos2(rect.left() + 22.0, rect.center().y),
-            16.0,
-            SIDE_MUTED,
+            14.0,
+            muted(),
         );
         p.text(
-            egui::pos2(rect.left() + 42.0, rect.center().y),
+            egui::pos2(rect.left() + 46.0, rect.center().y),
             egui::Align2::LEFT_CENTER,
-            label.to_uppercase(),
-            FontId::new(11.5, semibold()),
-            SIDE_MUTED,
+            label,
+            FontId::new(12.5, semibold()),
+            muted(),
         );
         let mut plus = false;
         if let Some(tip) = plus_tip {
@@ -229,16 +227,16 @@ impl App {
             let pr = ui.interact(btn, id.with("plus"), Sense::click());
             pr.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
             if pr.hovered() {
-                ui.painter().rect_filled(btn, 9.0, Color32::from_white_alpha(22));
+                ui.painter().circle_filled(btn.center(), 14.0, pal().raised);
             }
             Icon::Plus.paint(
                 ui.painter(),
                 btn.center(),
                 16.0,
-                if pr.hovered() { Color32::WHITE } else { SIDE_MUTED },
+                if pr.hovered() { ink() } else { muted() },
             );
             if pr.has_focus() {
-                p.rect_stroke(btn, 7.0, Stroke::new(2.0, CYAN), StrokeKind::Inside);
+                p.circle_stroke(btn.center(), 14.0, Stroke::new(2.0, focus_color()));
             }
             plus = pr
                 .on_hover_text(tip)
@@ -258,14 +256,16 @@ impl App {
         let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 46.0), Sense::click());
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, t!("New item", "Nuovo elemento")));
         let p = ui.painter();
-        paint::gradient_rrect(p, rect, 14.0, 100.0, &CTA);
+        let radius = rect.height() / 2.0;
+        paint::drop_shadow(p, rect, radius, 6, 16, ACTION_SHADOW);
+        paint::gradient_rrect(p, rect, radius, 100.0, &CTA);
         if resp.hovered() {
-            p.rect_filled(rect, 14.0, Color32::from_white_alpha(12));
+            p.rect_filled(rect, radius, Color32::from_white_alpha(12));
         }
         if resp.has_focus() {
             p.rect_stroke(
                 rect.expand(2.5),
-                16.5,
+                radius + 2.5,
                 Stroke::new(2.0, focus_color()),
                 StrokeKind::Outside,
             );
@@ -308,28 +308,36 @@ impl App {
         egui::Panel::left("sidebar")
             .exact_size(if rail { RAIL_WIDTH } else { WIDTH })
             .resizable(false)
-            .frame(egui::Frame::new().fill(pal().sidebar).inner_margin(Margin {
-                left: 12,
-                right: 12,
-                top: 22,
-                bottom: 18,
+            .show_separator_line(false)
+            .frame(egui::Frame::new().inner_margin(Margin {
+                left: 14,
+                right: if rail { 14 } else { 8 },
+                top: 24,
+                bottom: 20,
             }))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.add_space(if rail { 6.0 } else { 8.0 });
+                    ui.add_space(if rail { 4.0 } else { 8.0 });
                     if rail {
                         brand.symbol_small.show(ui, Vec2::splat(40.0));
                     } else {
-                        brand.lockup_on_navy.show(ui, brand.lockup_on_navy.size);
+                        let lockup = brand.lockup();
+                        lockup.show(ui, lockup.size);
                     }
                 });
-                ui.add_space(16.0);
+                ui.add_space(18.0);
                 egui::Panel::bottom("sidebar-foot")
                     .show_separator_line(false)
                     .frame(egui::Frame::new())
                     .show(ui, |ui| {
+                        // the main action's shadow spills past this panel: let it, or it is cut into a box
+                        ui.set_clip_rect(ui.clip_rect().expand(28.0));
+                        // the agent is a place of its own, not one more category: it stays in sight above the action
+                        ui.add_space(8.0);
+                        let agent = t!("SSH agent", "Agente SSH");
+                        self.nav_row(ui, Nav::SshAgent, Lead::Icon(Icon::Terminal), agent, Tail::None);
                         ui.add_space(10.0);
-                        ui.spacing_mut().interact_size.y = 42.0;
+                        ui.spacing_mut().interact_size.y = 44.0;
                         let clicked = if rail {
                             Self::rail_new_item(ui)
                         } else {
@@ -343,7 +351,7 @@ impl App {
                     .id_salt("side")
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        ui.spacing_mut().item_spacing.y = 3.0;
+                        ui.spacing_mut().item_spacing.y = 2.0;
                         self.nav_row(ui, Nav::Home, Lead::Icon(Icon::Home), "Home", Tail::None);
                         self.nav_row(
                             ui,
@@ -360,7 +368,7 @@ impl App {
                             Tail::Count(favs),
                         );
                         let (lead, tail) = if flagged > 0 {
-                            (Lead::Tinted(Icon::ShieldAlert, ATTENTION), Tail::Alert(flagged))
+                            (Lead::Alert(Icon::ShieldAlert), Tail::Alert(flagged))
                         } else {
                             (Lead::Icon(Icon::ShieldCheck), Tail::None)
                         };
@@ -409,25 +417,17 @@ impl App {
                                 }
                             }
                         }
-                        ui.add_space(14.0);
-                        let agent = t!("SSH agent", "Agente SSH");
-                        self.nav_row(ui, Nav::SshAgent, Lead::Icon(Icon::Terminal), agent, Tail::None);
+                        ui.add_space(8.0);
                     });
                 // the list scrolls above the button: fade its lower edge so a cut row reads as "more below"
                 let edge = scroll.inner_rect;
                 if scroll.content_size.y > edge.height() + scroll.state.clamped_offset().y + 1.0 {
                     let fade =
-                        egui::Rect::from_min_max(egui::pos2(edge.left(), edge.bottom() - 16.0), edge.right_bottom());
-                    paint::gradient_rrect(
-                        ui.painter(),
-                        fade,
-                        0.0,
-                        180.0,
-                        &[
-                            paint::Stop(0.0, pal().sidebar.gamma_multiply(0.0)),
-                            paint::Stop(1.0, pal().sidebar),
-                        ],
-                    );
+                        egui::Rect::from_min_max(egui::pos2(edge.left(), edge.bottom() - 30.0), edge.right_bottom());
+                    // the ground this low in the window, so the fade ends in what is really behind it
+                    let ground = paint::ground_at(ui.ctx().content_rect(), fade.center_bottom());
+                    let stops = [paint::Stop(0.0, ground.gamma_multiply(0.0)), paint::Stop(1.0, ground)];
+                    paint::gradient_rrect(ui.painter(), fade, 0.0, 180.0, &stops);
                 }
             });
         if new_item {
