@@ -23,6 +23,11 @@ fn is_invisible_format(c: char) -> bool {
     )
 }
 
+/// Whether `printable` would not show `c` as itself: a control or invisible character, or the mark that stands for one.
+pub fn is_hidden(c: char) -> bool {
+    c.is_control() || is_invisible_format(c) || c == MARK
+}
+
 /// `text` with every control and invisible formatting character replaced by a visible mark.
 pub fn printable(text: &str) -> String {
     text.chars()

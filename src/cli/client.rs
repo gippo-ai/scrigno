@@ -106,13 +106,23 @@ pub(super) fn request(socket: &Path, req: &Request) -> Result<Response, Failure>
 }
 
 /// Read the secrets named by `refs`, in order. All or nothing.
+/// The purpose is what the person approves, and a standing approval is tied to it: one too long to show whole is
+/// refused here rather than cut, so the window never shows part of a command as if it were all of it.
 pub(super) fn read_values(socket: &Path, refs: &[String], purpose: &str) -> Result<Vec<Zeroizing<String>>, Failure> {
+    if purpose.chars().count() > MAX_PURPOSE {
+        return Err(fail(
+            2,
+            tf!(
+                "the command is too long to show in the approval window (over {MAX_PURPOSE} characters): put it in a script file and run that",
+                "il comando è troppo lungo da mostrare nella finestra di approvazione (oltre {MAX_PURPOSE} caratteri): mettilo in un file di script ed esegui quello"
+            ),
+        ));
+    }
     let req = Request {
         v: VERSION,
         op: "read".into(),
         refs: refs.to_vec(),
-        // sent whole (within reason): the app shows it cut, and says how long it was
-        purpose: purpose.chars().take(MAX_PURPOSE).collect(),
+        purpose: purpose.to_string(),
     };
     let reply = request(socket, &req)?;
     if !reply.ok {
@@ -242,7 +252,7 @@ fn run(args: &[String]) -> Result<(), Failure> {
     // (`vars_os`: `vars` panics on a variable that is not UTF-8, and such a value cannot be a reference anyway)
     let mut env: Vec<(String, String)> = std::env::vars_os()
         .filter_map(|(n, v)| Some((n.into_string().ok()?, v.into_string().ok()?)))
-        .filter(|(_, v)| Reference::looks_like(v))
+        .filter(|(n, v)| valid_name(n) && Reference::looks_like(v))
         .collect();
     for (n, v) in vars {
         env.retain(|(e, _)| *e != n);
@@ -275,14 +285,18 @@ fn run(args: &[String]) -> Result<(), Failure> {
     for (_, r) in &refs {
         Reference::parse(r).map_err(|e| fail(2, e))?;
     }
-    let purpose = format!(
-        "scrigno run -- {}",
-        std::iter::once(program)
-            .chain(program_args)
-            .map(|s| s.as_str())
-            .collect::<Vec<_>>()
-            .join(" ")
-    );
+    // which variable gets which secret is part of what the person approves, and every word is quoted as a shell would
+    // need it, so two different commands never read the same (a standing approval is tied to this text)
+    let words: Vec<String> = refs
+        .iter()
+        .map(|(i, r)| quote(&format!("{}={r}", env[*i].0)))
+        .chain(
+            std::iter::once(*program)
+                .chain(program_args.iter().copied())
+                .map(|w| quote(w)),
+        )
+        .collect();
+    let purpose = format!("scrigno run -- {}", words.join(" "));
     let texts: Vec<String> = refs.iter().map(|(_, r)| r.clone()).collect();
     let values = read_values(&socket_path(), &texts, &purpose)?;
     for ((i, _), value) in refs.iter().zip(&values) {
@@ -324,6 +338,35 @@ fn start(program: &str, args: &[&String], env: Vec<(String, String)>) -> Result<
     std::process::exit(code)
 }
 
+/// A word as a shell would need it written: as it is when it has nothing special, in single quotes when it has, and
+/// with escapes (`$'a\nb'`, as bash and zsh read it) when it holds a character the approval window would not show as
+/// itself. Different words always come out different, and nothing in the result is hidden by the window, so a standing
+/// approval tied to this text cannot be reused by a command that only looks the same.
+pub(super) fn quote(word: &str) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "@%+=:,./-_".contains(c);
+    if !word.is_empty() && word.chars().all(plain) {
+        return word.to_string();
+    }
+    if !word.chars().any(crate::textsafe::is_hidden) {
+        return format!("'{}'", word.replace('\'', "'\\''"));
+    }
+    let mut out = String::from("$'");
+    for c in word.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '\'' => out.push_str("\\'"),
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            '\r' => out.push_str("\\r"),
+            c if crate::textsafe::is_hidden(c) && (c as u32) <= 0xffff => out += &format!("\\u{:04X}", c as u32),
+            c if crate::textsafe::is_hidden(c) => out += &format!("\\U{:08X}", c as u32),
+            c => out.push(c),
+        }
+    }
+    out.push('\'');
+    out
+}
+
 pub(super) fn valid_name(name: &str) -> bool {
     let mut chars = name.chars();
     chars.next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
@@ -357,6 +400,42 @@ pub(super) fn parse_env_file(text: &str) -> Result<Vec<(String, String)>, String
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quoting_keeps_different_commands_apart() {
+        let shown = |words: &[&str]| words.iter().map(|w| quote(w)).collect::<Vec<_>>().join(" ");
+        assert_ne!(shown(&["sh", "-c", "a b"]), shown(&["sh", "-c", "a", "b"]));
+        assert_eq!(shown(&["sh", "-c", "a b"]), "sh -c 'a b'");
+        assert_eq!(quote(""), "''");
+        assert_eq!(quote("it's"), "'it'\\''s'");
+        assert_eq!(
+            quote("TOKEN=scrigno://Personal/GitHub/password"),
+            "TOKEN=scrigno://Personal/GitHub/password"
+        );
+        // characters the window would replace with one and the same mark still read differently
+        let looks_alike = ["a\nb", "a\u{200b}b", "a\u{fffd}b", "a\u{202e}b", "a\\u200Bb"];
+        let shown: Vec<String> = looks_alike.iter().map(|w| quote(w)).collect();
+        assert_eq!(shown[0], "$'a\\nb'");
+        assert_eq!(shown[1], "$'a\\u200Bb'");
+        for (i, a) in shown.iter().enumerate() {
+            assert_eq!(
+                &crate::textsafe::printable(a),
+                a,
+                "nothing in {a} is hidden by the window"
+            );
+            for b in &shown[i + 1..] {
+                assert_ne!(a, b);
+            }
+        }
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn a_quoted_word_is_shown_exactly_as_it_is_written(word in proptest::prelude::any::<String>()) {
+            let q = quote(&word);
+            proptest::prop_assert_eq!(crate::textsafe::printable(&q), q);
+        }
+    }
 
     #[test]
     fn env_files_are_read_the_usual_way() {

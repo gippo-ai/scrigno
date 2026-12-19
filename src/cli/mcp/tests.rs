@@ -418,8 +418,8 @@ fn the_person_sees_each_word_and_where_the_command_runs() {
     assert_eq!(result["isError"], true);
     let purpose = fake.asked.lock().unwrap()[0].1.clone();
     let expected = format!(
-        "scrigno mcp -- scrigno-no-such-program -c 'echo $TOKEN | base64' 'it'\\''s'    [in {}]",
-        super::request::quote(&dir.display().to_string())
+        "scrigno mcp -- TOKEN=scrigno://Personal/GitHub/password scrigno-no-such-program -c 'echo $TOKEN | base64' 'it'\\''s'    [in {}]",
+        crate::cli::client::quote(&dir.display().to_string())
     );
     assert_eq!(purpose, expected);
 }

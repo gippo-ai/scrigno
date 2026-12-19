@@ -80,7 +80,8 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
   key, and never an OTP seed (it gets the current code). An item that is not visible answers like one that does not
   exist. Each request shows the person the secrets it names, the requesting program and the chain of processes
   that led to it as the kernel reports them, and the command line the client claims (marked as a claim, shown whole up
-  to 2000 characters). An approval is for one item and field, one requesting program (path and SHA-256), one terminal
+  to 2000 characters, which variable gets which secret included; the `scrigno` command refuses a longer one rather than
+  cut it). An approval is for one item and field, one requesting program (path and SHA-256), one terminal
   session and the same claimed command line, ends at lock, and is never given to a program that is not the real `scrigno` command. A request naming anything unseen
   is refused whole; after a refusal the same requester is refused for 30 seconds without asking again; at most four
   requests wait at once. Replies are wiped after sending, and `run` becomes the command (`exec`) so no parent
@@ -90,8 +91,8 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
   above apply, and the agent is the requesting program the prompt names. It has no tool that returns a value:
   `scrigno_run` starts a command (no shell unless the agent asks for one) with the secrets in its environment, and
   sends back its output with every byte that belongs to a secret replaced by `<concealed by Scrigno>` before the agent
-  sees it, overlapping secrets and a secret cut off at the end of the output included. The prompt shows each word of
-  the command, quoted as a shell would need it, and the directory it runs in; a command too long to show whole is
+  sees it, overlapping secrets and a secret cut off at the end of the output included. The prompt shows which variable
+  gets which secret, each word of the command, quoted as a shell would need it, and the directory it runs in; a command too long to show whole is
   refused. Output is capped at 32 KiB per stream, and a secret that starts before the cap is replaced whole. Commands
   have a time limit (60 seconds unless the agent asks for up to 600), at most four calls run at once, and a call the
   agent cancels, or every call when the agent closes its end, is stopped. Stopping kills the command's whole process
@@ -195,7 +196,8 @@ Stated plainly, so you can weigh them:
   hashed, reversed, split across lines, re-encoded in a console code page other than UTF-8) or that sends it somewhere
   gets it past the concealment, and a very short secret (a PIN) also conceals every unrelated match in the output. The
   guard is that the person sees the command before approving it; a standing approval covers the same command line
-  again without asking, even if a script it names has changed. An agent can still use `scrigno read`, which prints
+  again without asking, even if a script or file it uses has changed since (an agent can rewrite one), and the window
+  says so when a duration is picked. An agent can still use `scrigno read`, which prints
   the value, if it is allowed to run shell commands: the MCP server keeps an honest agent from seeing secrets, it does
   not contain a hostile one. A process that leaves the command's group or tree on purpose (`setsid`, a detached
   process), or that the command leaves running when it ends by itself, is not stopped.

@@ -125,6 +125,18 @@ impl App {
                         }
                     });
                 });
+                if *grant != Grant::Once {
+                    ui.label(
+                        RichText::new(t!(
+                            "Until then this exact command runs again without asking, whatever the scripts or files it \
+                             uses contain by then.",
+                            "Fino ad allora questo stesso comando viene eseguito di nuovo senza chiedere, qualunque cosa \
+                             contengano a quel punto gli script o i file che usa.",
+                        ))
+                        .size(11.0)
+                        .color(muted()),
+                    );
+                }
             } else {
                 ui.label(
                     RichText::new(t!(

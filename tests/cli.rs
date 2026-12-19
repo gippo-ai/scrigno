@@ -147,7 +147,11 @@ fn run_puts_the_secrets_in_the_environment_of_the_command_and_nowhere_else() {
         request["refs"],
         serde_json::json!(["scrigno://Personal/One/password", "scrigno://Personal/Two/password"])
     );
-    let named = format!("scrigno run -- {} {}", command[0], command[1]);
+    // which variable gets which secret is shown too: it is part of what the person approves
+    let named = format!(
+        "scrigno run -- A=scrigno://Personal/One/password B=scrigno://Personal/Two/password {} {}",
+        command[0], command[1]
+    );
     assert!(request["purpose"].as_str().unwrap().starts_with(&named));
     assert!(!seen[0].contains("alpha-secret"));
 }
@@ -297,6 +301,19 @@ fn the_command_speaks_the_language_chosen_in_the_app() {
     assert!(String::from_utf8_lossy(&help.stdout).contains("Codici di uscita"));
     let usage = app.scrigno(&["read"]);
     assert!(String::from_utf8_lossy(&usage.stderr).contains("uso: scrigno read"));
+}
+
+#[test]
+fn run_refuses_a_command_too_long_to_show_whole_and_asks_nothing() {
+    let app = FakeApp::start("too-long", |_| values(&["x"]));
+    let long = "y".repeat(2100);
+    let out = app.scrigno(&["run", "--env", "A=scrigno://a/b/c", "--", "echo", &long]);
+    assert_eq!(out.status.code(), Some(2), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("too long"));
+    assert!(
+        app.requests.lock().unwrap().is_empty(),
+        "nothing may be asked with a cut command"
+    );
 }
 
 #[test]

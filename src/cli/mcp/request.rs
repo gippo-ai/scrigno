@@ -1,7 +1,7 @@
 //! The arguments of `scrigno_run`, checked before anything is asked of the person, and the text an agent reads back.
 
 use super::run;
-use crate::cli::client::valid_name;
+use crate::cli::client::{quote, valid_name};
 use crate::cli::protocol::{MAX_PURPOSE, MAX_REFS};
 use crate::cli::reference::Reference;
 use serde_json::{Map, Value};
@@ -71,10 +71,15 @@ impl RunRequest {
         })
     }
 
-    /// What the person is shown as the request's purpose: the command, its words quoted the way a shell would need
-    /// them (so where one word ends is plain), and the directory it runs in. Too long to show whole is refused.
+    /// What the person is shown as the request's purpose: which variable gets which secret, the command with its
+    /// words quoted the way a shell would need them (so where one word ends is plain), and the directory it runs in.
+    /// A standing approval is tied to all of it. Too long to show whole is refused.
     pub fn purpose(&self) -> Result<String, String> {
-        let words: Vec<String> = self.command.iter().map(|w| quote(w)).collect();
+        let mapping = self
+            .env
+            .iter()
+            .map(|(name, reference)| quote(&format!("{name}={reference}")));
+        let words: Vec<String> = mapping.chain(self.command.iter().map(|w| quote(w))).collect();
         let dir = self
             .cwd
             .clone()
@@ -90,15 +95,6 @@ impl RunRequest {
         }
         Ok(purpose)
     }
-}
-
-/// A word as a POSIX shell would need it written: as it is when it has nothing special, else in single quotes.
-pub fn quote(word: &str) -> String {
-    let plain = |c: char| c.is_ascii_alphanumeric() || "@%+=:,./-_".contains(c);
-    if !word.is_empty() && word.chars().all(plain) {
-        return word.to_string();
-    }
-    format!("'{}'", word.replace('\'', "'\\''"))
 }
 
 fn parse_env(env: Option<&Value>) -> Result<Vec<(String, String)>, String> {
