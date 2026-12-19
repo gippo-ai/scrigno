@@ -3,6 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 use std::io::{Read, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
 
 /// Protocol version.
 pub const VERSION: u32 = 1;
@@ -141,10 +143,103 @@ pub fn read_message<T: for<'de> Deserialize<'de>>(r: &mut impl Read) -> std::io:
     serde_json::from_slice(&body).map_err(std::io::Error::other)
 }
 
+/// A reader its owner can give up on: it waits in the short steps of the stream's own read timeout, and stops with an
+/// error once `stop` is set or `deadline` passes. Dropping the stream then tells the app that nobody waits any more.
+pub struct Cancellable<'a, R> {
+    pub inner: R,
+    pub stop: &'a AtomicBool,
+    pub deadline: Instant,
+}
+
+impl<R: Read> Read for Cancellable<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        use std::io::ErrorKind::{Interrupted, TimedOut, WouldBlock};
+        loop {
+            if self.stop.load(Ordering::SeqCst) {
+                return Err(std::io::Error::other(t!("cancelled", "annullata")));
+            }
+            if Instant::now() >= self.deadline {
+                return Err(TimedOut.into());
+            }
+            match self.inner.read(buf) {
+                Err(e) if matches!(e.kind(), WouldBlock | TimedOut | Interrupted) => continue,
+                other => return other,
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    /// A stream that has nothing for a while (each read times out), then hands its bytes over one at a time.
+    struct Slow {
+        idle: usize,
+        bytes: std::collections::VecDeque<u8>,
+    }
+
+    impl Read for Slow {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            if self.idle > 0 {
+                self.idle -= 1;
+                return Err(std::io::ErrorKind::WouldBlock.into());
+            }
+            match (self.bytes.pop_front(), buf.first_mut()) {
+                (Some(b), Some(slot)) => {
+                    *slot = b;
+                    Ok(1)
+                }
+                _ => Ok(0),
+            }
+        }
+    }
+
+    #[test]
+    fn a_cancellable_read_waits_through_timeouts_and_stops_when_told() {
+        let mut wire = Vec::new();
+        let reply = Response::failure(Code::Denied, "no");
+        write_message(&mut wire, &reply).unwrap();
+        let never = AtomicBool::new(false);
+        let later = Instant::now() + std::time::Duration::from_secs(60);
+        let slow = Slow {
+            idle: 5,
+            bytes: wire.into(),
+        };
+        let mut reader = Cancellable {
+            inner: slow,
+            stop: &never,
+            deadline: later,
+        };
+        assert_eq!(
+            read_message::<Response>(&mut reader).unwrap(),
+            reply,
+            "partial reads and timeouts in between"
+        );
+        let stop = AtomicBool::new(true);
+        let silent = Slow {
+            idle: usize::MAX,
+            bytes: Default::default(),
+        };
+        let mut reader = Cancellable {
+            inner: silent,
+            stop: &stop,
+            deadline: later,
+        };
+        assert!(read_message::<Response>(&mut reader).is_err(), "given up on at once");
+        let silent = Slow {
+            idle: usize::MAX,
+            bytes: Default::default(),
+        };
+        let mut reader = Cancellable {
+            inner: silent,
+            stop: &never,
+            deadline: Instant::now(),
+        };
+        let e = read_message::<Response>(&mut reader).unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::TimedOut);
+    }
 
     #[test]
     fn a_message_round_trips() {

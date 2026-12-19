@@ -4,16 +4,17 @@
 //! environment of the command it then becomes (`exec`), leaving no waiting parent process behind. Windows has no
 //! `exec`: there `run` starts the command, forgets the secrets, waits for it and leaves with its exit status.
 
-use super::protocol::{Code, MAX_PURPOSE, MAX_REFS, Request, Response, VERSION, read_message, write_message};
+use super::protocol::{MAX_REFS, Request, VERSION};
 use super::reference::Reference;
 use super::socket_path;
 use std::io::{IsTerminal, Write};
-use std::path::Path;
-use std::time::Duration;
-use zeroize::Zeroizing;
+use std::sync::atomic::AtomicBool;
 
-/// How long to wait for the app: a little more than the app waits for the person.
-const WAIT: Duration = Duration::from_secs(75);
+mod ask;
+
+pub use ask::Failure;
+use ask::fail;
+pub(super) use ask::{read_values, request};
 
 fn help() -> &'static str {
     t!(
@@ -35,7 +36,7 @@ Usage:
 A reference has three parts, with %20 for spaces: scrigno://Personal/GitHub/password
 Fields are password, username, url, notes, otp (the current code) or the label of a custom field.
 Each item must first be enabled (\"Allow command-line access\") and every request is
-approved in the Scrigno window. Turn it on in Settings → Command line.
+approved in the Scrigno window. Turn it on in Settings → SSH / CLI.
 
 Exit codes: 0 ok, 2 wrong usage, 3 Scrigno closed, locked or turned off,
 4 refused or unanswered, 5 reference not found.
@@ -58,84 +59,12 @@ Uso:
 Un riferimento ha tre parti, con %20 per gli spazi: scrigno://Personale/GitHub/password
 I campi sono password, username, url, notes, otp (il codice attuale) o l'etichetta di un campo personalizzato.
 Ogni elemento va prima abilitato (\"Consenti l'accesso da riga di comando\") e ogni richiesta viene
-approvata nella finestra di Scrigno. Attivalo in Impostazioni → Riga di comando.
+approvata nella finestra di Scrigno. Attivalo in Impostazioni → SSH / CLI.
 
 Codici di uscita: 0 ok, 2 uso errato, 3 Scrigno chiuso, bloccato o disattivato,
 4 rifiutato o senza risposta, 5 riferimento non trovato.
 "
     )
-}
-
-/// Why a command failed: the message for the person and the exit status.
-#[derive(Debug)]
-pub struct Failure {
-    pub status: i32,
-    pub message: String,
-}
-
-fn fail(status: i32, message: impl Into<String>) -> Failure {
-    Failure {
-        status,
-        message: message.into(),
-    }
-}
-
-/// Send one request and read the reply.
-pub(super) fn request(socket: &Path, req: &Request) -> Result<Response, Failure> {
-    let mut stream = crate::ipc::connect(socket).map_err(|_| {
-        fail(
-            3,
-            t!(
-                "Scrigno is not running, or the command line is turned off (Settings → Command line)",
-                "Scrigno non è in esecuzione, oppure la riga di comando è disattivata (Impostazioni → Riga di comando)"
-            ),
-        )
-    })?;
-    let _ = stream.set_read_timeout(Some(WAIT));
-    let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
-    write_message(&mut stream, req).map_err(|e| fail(1, tf!("sending failed: {e}", "invio non riuscito: {e}")))?;
-    read_message(&mut stream).map_err(|e| {
-        fail(
-            1,
-            tf!(
-                "no valid answer from Scrigno: {e}",
-                "nessuna risposta valida da Scrigno: {e}"
-            ),
-        )
-    })
-}
-
-/// Read the secrets named by `refs`, in order. All or nothing.
-/// The purpose is what the person approves, and a standing approval is tied to it: one too long to show whole is
-/// refused here rather than cut, so the window never shows part of a command as if it were all of it.
-pub(super) fn read_values(socket: &Path, refs: &[String], purpose: &str) -> Result<Vec<Zeroizing<String>>, Failure> {
-    if purpose.chars().count() > MAX_PURPOSE {
-        return Err(fail(
-            2,
-            tf!(
-                "the command is too long to show in the approval window (over {MAX_PURPOSE} characters): put it in a script file and run that",
-                "il comando è troppo lungo da mostrare nella finestra di approvazione (oltre {MAX_PURPOSE} caratteri): mettilo in un file di script ed esegui quello"
-            ),
-        ));
-    }
-    let req = Request {
-        v: VERSION,
-        op: "read".into(),
-        refs: refs.to_vec(),
-        purpose: purpose.to_string(),
-    };
-    let reply = request(socket, &req)?;
-    if !reply.ok {
-        let status = Code::from_name(&reply.code).map_or(1, Code::exit_status);
-        return Err(fail(status, reply.message.clone()));
-    }
-    if reply.values.len() != refs.len() {
-        return Err(fail(
-            1,
-            t!("inconsistent answer from Scrigno", "risposta di Scrigno incoerente"),
-        ));
-    }
-    Ok(reply.values.iter().map(|v| Zeroizing::new(v.clone())).collect())
 }
 
 /// Entry point for `scrigno <command> ...`; `args` excludes the program name. Returns the exit status.
@@ -177,7 +106,7 @@ fn status() -> Result<(), Failure> {
         refs: vec![],
         purpose: String::new(),
     };
-    let reply = request(&socket_path(), &req)?;
+    let reply = request(&socket_path(), &req, &AtomicBool::new(false))?;
     match reply.code.as_str() {
         "unlocked" => {
             println!("{}", t!("Scrigno is unlocked", "Scrigno è sbloccato"));
@@ -198,7 +127,12 @@ fn read(args: &[String]) -> Result<(), Failure> {
         ));
     };
     Reference::parse(reference).map_err(|e| fail(2, e))?;
-    let values = read_values(&socket_path(), std::slice::from_ref(reference), "scrigno read")?;
+    let values = read_values(
+        &socket_path(),
+        std::slice::from_ref(reference),
+        "scrigno read",
+        &AtomicBool::new(false),
+    )?;
     let mut out = std::io::stdout().lock();
     // a trailing newline only on a terminal, so `$(scrigno read ...)` and pipes get the secret exactly
     let newline = if out.is_terminal() { "\n" } else { "" };
@@ -289,7 +223,7 @@ fn run(args: &[String]) -> Result<(), Failure> {
     let words = std::iter::once(program.as_str()).chain(program_args.iter().map(|s| s.as_str()));
     let purpose = format!("scrigno run -- {}", shown_command(mapping, words));
     let texts: Vec<String> = refs.iter().map(|(_, r)| r.clone()).collect();
-    let values = read_values(&socket_path(), &texts, &purpose)?;
+    let values = read_values(&socket_path(), &texts, &purpose, &AtomicBool::new(false))?;
     for ((i, _), value) in refs.iter().zip(&values) {
         env[*i].1 = value.as_str().to_string();
     }
@@ -405,6 +339,7 @@ pub(super) fn parse_env_file(text: &str) -> Result<Vec<(String, String)>, String
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
 
     #[test]
     fn quoting_keeps_different_commands_apart() {
@@ -484,9 +419,14 @@ mod tests {
         assert_eq!(main(&["frobnicate".into()]), 2);
         assert_eq!(main(&["help".into()]), 0);
         // nothing listens on a socket that does not exist
-        let f = read_values(Path::new("/definitely/not/here.sock"), &["scrigno://a/b/c".into()], "t")
-            .err()
-            .unwrap();
+        let f = read_values(
+            Path::new("/definitely/not/here.sock"),
+            &["scrigno://a/b/c".into()],
+            "t",
+            &AtomicBool::new(false),
+        )
+        .err()
+        .unwrap();
         assert_eq!(f.status, 3);
     }
 }

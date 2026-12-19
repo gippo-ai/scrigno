@@ -42,8 +42,9 @@ const MAX_CALLS: usize = 4;
 pub trait Backend: Send + Sync + 'static {
     /// Whether Scrigno is unlocked.
     fn unlocked(&self) -> Result<bool, Failure>;
-    /// The secrets named by `refs`, in order, all or nothing, once the person has approved.
-    fn read(&self, refs: &[String], purpose: &str) -> Result<Vec<Zeroizing<String>>, Failure>;
+    /// The secrets named by `refs`, in order, all or nothing, once the person has approved. Setting `stop` gives up the
+    /// wait, which withdraws the question from the window.
+    fn read(&self, refs: &[String], purpose: &str, stop: &AtomicBool) -> Result<Vec<Zeroizing<String>>, Failure>;
 }
 
 /// The running Scrigno app, over its command-line socket.
@@ -57,11 +58,11 @@ impl Backend for App {
             refs: vec![],
             purpose: String::new(),
         };
-        Ok(request(&super::socket_path(), &req)?.code == "unlocked")
+        Ok(request(&super::socket_path(), &req, &AtomicBool::new(false))?.code == "unlocked")
     }
 
-    fn read(&self, refs: &[String], purpose: &str) -> Result<Vec<Zeroizing<String>>, Failure> {
-        read_values(&super::socket_path(), refs, purpose)
+    fn read(&self, refs: &[String], purpose: &str, stop: &AtomicBool) -> Result<Vec<Zeroizing<String>>, Failure> {
+        read_values(&super::socket_path(), refs, purpose, stop)
     }
 }
 
@@ -175,7 +176,7 @@ impl<B: Backend> Server<B> {
             Err(e) => return tool_result(e, true),
         };
         let refs: Vec<String> = req.env.iter().map(|(_, r)| r.clone()).collect();
-        let values = match self.backend.read(&refs, &purpose) {
+        let values = match self.backend.read(&refs, &purpose, stop) {
             Ok(v) if v.len() == refs.len() => v,
             Ok(_) => {
                 return tool_result(
@@ -364,7 +365,7 @@ pub fn fuzz_lines(data: &[u8]) {
         fn unlocked(&self) -> Result<bool, Failure> {
             Ok(false)
         }
-        fn read(&self, _: &[String], _: &str) -> Result<Vec<Zeroizing<String>>, Failure> {
+        fn read(&self, _: &[String], _: &str, _: &AtomicBool) -> Result<Vec<Zeroizing<String>>, Failure> {
             Err(Failure {
                 status: 4,
                 message: "denied".into(),

@@ -112,7 +112,8 @@ the vault (`App::store_ssh_activity`). The window shares `AgentState` through a 
 takes the request once per frame (`App::serve_cli`): `Broker::intake` resolves every reference against the unlocked
 vault (`resolve`), answers at once when it can (nothing visible, a standing approval, a recent refusal), or queues it
 for the approval window (`App::cli_approval_window`). `Broker::decide` sends the secrets back and records an
-approval; the hub thread writes the reply. `Broker` knows nothing of the window or the socket, so its rules are tested
+approval; the hub thread writes the reply. While it waits, the hub thread checks that the caller is still connected,
+and `Broker::expire` withdraws a request whose caller hung up or ran out of time. `Broker` knows nothing of the window or the socket, so its rules are tested
 directly. `scrigno mcp` (`cli/mcp/`) is one more client: it reads JSON-RPC lines from the agent, asks through the same
 socket, runs the command itself (`run.rs`) and conceals the secrets in its output before answering.
 

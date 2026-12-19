@@ -13,8 +13,8 @@ pub(super) fn cli_card(ui: &mut egui::Ui, st: &mut Settings, recent: &[ActivityE
             ui,
             &mut st.cli_enabled,
             t!(
-                "Let scripts and AI agents ask for secrets (scrigno read / run)",
-                "Consenti a script e agenti AI di chiedere segreti (scrigno read / run)"
+                "Let scripts and AI agents ask for secrets (scrigno read / run / mcp)",
+                "Consenti a script e agenti AI di chiedere segreti (scrigno read / run / mcp)"
             ),
         );
         ui.label(

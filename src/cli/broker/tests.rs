@@ -285,3 +285,52 @@ fn a_flood_of_unresolved_references_leaves_one_log_line_not_five_hundred() {
     let (inc, _rx) = ask(&["Nessuno"], peer("/usr/bin/node", 1, 7));
     assert_eq!(b.intake(vec![inc], &d).len(), 1);
 }
+
+#[test]
+fn a_request_whose_caller_hung_up_is_withdrawn_from_the_window_and_logged() {
+    let (d, mut b) = (data(), Broker::default());
+    let (first, _rx1) = ask(&["GitHub"], peer("/usr/bin/node", 1, 7));
+    let (second, _rx2) = ask(&["Stripe"], peer("/usr/bin/python3", 2, 7));
+    let hung_up_first = first.gone_flag();
+    b.intake(vec![first, second], &d);
+    assert_eq!(b.front().unwrap().secrets[0].item, "GitHub");
+    hung_up_first.store(true, std::sync::atomic::Ordering::SeqCst);
+    let lines = b.expire();
+    // the window moves on to someone who is still waiting
+    assert_eq!(b.front().unwrap().secrets[0].item, "Stripe");
+    assert_eq!(lines.len(), 1);
+    assert_eq!(lines[0].outcome, crate::vault::outcome::UNANSWERED);
+    assert!(lines[0].detail.contains("stopped waiting"), "{}", lines[0].detail);
+    // one that hung up before it was even taken in is never shown
+    let (gone, _rx) = ask(&["GitHub"], peer("/usr/bin/node", 1, 7));
+    gone.hang_up();
+    b.decide(None);
+    assert!(b.intake(vec![gone], &d).is_empty());
+    assert!(!b.is_waiting());
+}
+
+#[test]
+fn a_request_nobody_answered_in_time_is_logged_as_unanswered() {
+    let (d, mut b) = (data(), Broker::default());
+    let (mut inc, rx) = ask(&["GitHub"], peer("/usr/bin/node", 1, 7));
+    inc.deadline = std::time::Instant::now();
+    assert!(b.intake(vec![inc], &d).is_empty());
+    let lines = b.expire();
+    assert!(!b.is_waiting());
+    assert_eq!(lines.len(), 1);
+    assert_eq!(lines[0].outcome, crate::vault::outcome::UNANSWERED);
+    assert!(lines[0].detail.contains("no answer in time"), "{}", lines[0].detail);
+    assert!(rx.try_recv().is_err(), "nothing is handed over");
+}
+
+#[test]
+fn every_request_has_its_own_number_even_an_identical_one_from_the_same_process() {
+    // `scrigno mcp` asks for the same secret from one process again and again: the window must see a new request
+    let (d, mut b) = (data(), Broker::default());
+    let (one, _a) = ask(&["GitHub"], peer("/usr/bin/node", 1, 7));
+    let (two, _b) = ask(&["GitHub"], peer("/usr/bin/node", 1, 7));
+    b.intake(vec![one, two], &d);
+    let first = b.front().unwrap().serial;
+    b.decide(Some(Grant::Once));
+    assert_ne!(b.front().unwrap().serial, first);
+}

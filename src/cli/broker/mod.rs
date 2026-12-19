@@ -11,6 +11,7 @@
 //! - Something other than the real `scrigno` command speaking the protocol is asked every time.
 //! - After a refusal, the same requesting program is refused for a short while without asking again, so a process
 //!   cannot wear the person down with prompts.
+//! - A request whose caller hung up is withdrawn from the window, so the person is never asked on behalf of no one.
 
 use super::hub::{Incoming, MAX_WAITING, PeerInfo};
 use super::protocol::Code;
@@ -85,6 +86,8 @@ pub struct SecretLine {
 
 /// What the approval window shows.
 pub struct Prompt<'a> {
+    /// Which request this is: the window starts its wait over whenever it changes.
+    pub serial: u64,
     pub peer: &'a PeerInfo,
     pub purpose: &'a str,
     pub secrets: Vec<SecretLine>,
@@ -99,20 +102,9 @@ pub struct Broker {
     unresolved_logged: Vec<(String, Option<[u8; 32]>, Activity)>,
 }
 
-/// Program name for display.
-fn name_of(path: &str) -> String {
-    crate::textsafe::printable(
-        &std::path::Path::new(path)
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .filter(|n| !n.is_empty())
-            .unwrap_or_else(|| t!("unknown", "sconosciuto").into()),
-    )
-}
-
 fn chain_names(peer: &PeerInfo) -> String {
-    let mut names = vec![name_of(&peer.path)];
-    names.extend(peer.chain.iter().take(4).map(|(_, p)| name_of(p)));
+    let mut names = vec![crate::peer::display_name(&peer.path)];
+    names.extend(peer.chain.iter().take(4).map(|(_, p)| crate::peer::display_name(p)));
     names.join(" ← ")
 }
 
@@ -127,7 +119,7 @@ fn secrets_text(resolved: &[Resolved]) -> String {
 fn log(peer: &PeerInfo, key: String, outcome: &str, detail: &str) -> ActivityEntry {
     ActivityEntry {
         time: crate::time::now(),
-        process: name_of(&peer.requester_path),
+        process: crate::peer::display_name(&peer.requester_path),
         key,
         outcome: outcome.into(),
         detail: format!("{detail} ({})", chain_names(peer)),
@@ -144,6 +136,7 @@ impl Broker {
     pub fn front(&self) -> Option<Prompt<'_>> {
         let w = self.waiting.front()?;
         Some(Prompt {
+            serial: w.incoming.serial,
             peer: &w.incoming.peer,
             purpose: &w.incoming.purpose,
             secrets: w
@@ -181,8 +174,9 @@ impl Broker {
         })
     }
 
-    /// Whether a refusal for an unresolved reference from this requester gets a log line. At most one every ten seconds each:
-    /// these cost nothing to produce, and the log keeps only so many lines, so they must not push real ones out.
+    /// Whether a request nobody was asked about (an unresolved reference, a caller that hung up) gets a log line. At most
+    /// one every ten seconds per requester: these cost nothing to produce, and the log keeps only so many lines, so they
+    /// must not push real ones out.
     fn may_log_unresolved(&mut self, peer: &PeerInfo) -> bool {
         const EVERY: Duration = Duration::from_secs(10);
         self.unresolved_logged.retain(|(_, _, at)| at.elapsed() < EVERY);
@@ -199,9 +193,12 @@ impl Broker {
 
     /// Handle new requests against the unlocked vault. Returns what to record in the activity log.
     pub fn intake(&mut self, incoming: Vec<Incoming>, data: &VaultData) -> Vec<ActivityEntry> {
-        self.expire();
-        let mut lines = Vec::new();
+        let mut lines = self.expire();
         for inc in incoming {
+            if inc.is_gone() {
+                // hung up before the window could even show it
+                continue;
+            }
             if self.recently_refused(&inc.peer) {
                 lines.push(log(
                     &inc.peer,
@@ -306,13 +303,36 @@ impl Broker {
         }
     }
 
-    /// Drop what has run out: waiting requests past their deadline, approvals past their time, old refusals.
-    pub fn expire(&mut self) {
+    /// Drop what has run out: waiting requests past their deadline or whose caller hung up, approvals past their time, old
+    /// refusals. Returns what to record about the requests dropped.
+    pub fn expire(&mut self) -> Vec<ActivityEntry> {
         let now = std::time::Instant::now();
-        self.waiting.retain(|w| w.incoming.deadline > now);
+        let mut lines = Vec::new();
+        let mut kept = VecDeque::with_capacity(self.waiting.len());
+        for w in std::mem::take(&mut self.waiting) {
+            let why = if w.incoming.is_gone() {
+                if !self.may_log_unresolved(&w.incoming.peer) {
+                    continue;
+                }
+                t!("the program stopped waiting", "il programma ha smesso di aspettare")
+            } else if w.incoming.deadline <= now {
+                t!("no answer in time", "nessuna risposta in tempo")
+            } else {
+                kept.push_back(w);
+                continue;
+            };
+            lines.push(log(
+                &w.incoming.peer,
+                secrets_text(&w.resolved),
+                outcome::UNANSWERED,
+                why,
+            ));
+        }
+        self.waiting = kept;
         self.approvals
             .retain(|a| a.ttl.is_none_or(|ttl| a.since.elapsed() < ttl));
         self.refusals.retain(|f| f.since.elapsed() < COOLDOWN);
+        lines
     }
 
     /// The vault was locked: answer everything waiting with "locked" and forget every approval and refusal.

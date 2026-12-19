@@ -1,4 +1,12 @@
 //! Wall-clock helpers: Unix timestamps and their display form.
+//!
+//! Times are stored as Unix timestamps and shown in the computer's local time. The offset from UTC comes from the
+//! system (`localtime_r` on Unix, `SystemTimeToTzSpecificLocalTime` on Windows) for the moment shown, so a date in
+//! summer is shown with summer time even in winter.
+#![allow(
+    unsafe_code,
+    reason = "asking the system for its time zone offset is a C call on every platform"
+)]
 
 /// Seconds since the Unix epoch.
 pub fn now() -> i64 {
@@ -8,10 +16,73 @@ pub fn now() -> i64 {
         .unwrap_or(0)
 }
 
-/// A Unix timestamp (UTC) as the current language writes dates: `yyyy-mm-dd hh:mm` in English (unambiguous across
-/// the US and UK orders), `dd/mm/yyyy hh:mm` in Italian.
+/// A Unix timestamp in local time, as the current language writes dates: `yyyy-mm-dd hh:mm` in English (unambiguous
+/// across the US and UK orders), `dd/mm/yyyy hh:mm` in Italian.
 pub fn fmt_time(t: i64) -> String {
-    fmt_time_in(crate::i18n::lang(), t)
+    fmt_time_in(crate::i18n::lang(), t.saturating_add(local_offset(t)))
+}
+
+/// How far local time is ahead of UTC at the moment `t`, in seconds; 0 when the system cannot say.
+#[cfg(unix)]
+fn local_offset(t: i64) -> i64 {
+    // `time_t` is 64 bits on every platform Scrigno is built for
+    let at = t as libc::time_t;
+    // SAFETY: `tm` is plain old data (integers and, on some systems, a pointer that may be null), so all zeroes is a
+    // valid value of it.
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    // SAFETY: both pointers come from live locals and are valid for the call; the re-entrant `localtime_r` writes only
+    // into `tm` and keeps neither pointer.
+    let filled = unsafe { libc::localtime_r(&at, &mut tm) };
+    if filled.is_null() { 0 } else { tm.tm_gmtoff as i64 }
+}
+
+/// How far local time is ahead of UTC at the moment `t`, in seconds; 0 when the system cannot say.
+#[cfg(windows)]
+fn local_offset(t: i64) -> i64 {
+    use windows_sys::Win32::Foundation::{FILETIME, SYSTEMTIME};
+    use windows_sys::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
+    // a FILETIME counts 100 ns steps from 1601-01-01
+    let Some(ticks) = t
+        .checked_add(11_644_473_600)
+        .and_then(|s| s.checked_mul(10_000_000))
+        .filter(|v| *v >= 0)
+    else {
+        return 0;
+    };
+    let file = FILETIME {
+        dwLowDateTime: ticks as u32,
+        dwHighDateTime: (ticks >> 32) as u32,
+    };
+    let (mut utc, mut local) = (SYSTEMTIME::default(), SYSTEMTIME::default());
+    // SAFETY: every pointer is to a live local of the type the call expects, valid for the call; the calls keep none.
+    // A null time zone means "the one the computer is set to".
+    let ok = unsafe {
+        FileTimeToSystemTime(&file, &mut utc) != 0
+            && SystemTimeToTzSpecificLocalTime(std::ptr::null(), &utc, &mut local) != 0
+    };
+    if !ok {
+        return 0;
+    }
+    let seconds = |st: &SYSTEMTIME| {
+        days_from_civil(i64::from(st.wYear), i64::from(st.wMonth), i64::from(st.wDay)) * 86400
+            + i64::from(st.wHour) * 3600
+            + i64::from(st.wMinute) * 60
+            + i64::from(st.wSecond)
+    };
+    seconds(&local) - seconds(&utc)
+}
+
+/// Days from 1970-01-01 to a date of the proleptic Gregorian calendar (the inverse of the conversion in `fmt_time_in`;
+/// both are the "civil" algorithms from Howard Hinnant's date library notes).
+#[cfg(any(windows, test))]
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = if m > 2 { m - 3 } else { m + 9 };
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146097 + doe - 719468
 }
 
 fn fmt_time_in(lang: crate::i18n::Lang, t: i64) -> String {
@@ -46,6 +117,28 @@ mod tests {
         assert_eq!(fmt_time_in(Lang::En, t), "2024-02-29 13:05");
         assert_eq!(fmt_time_in(Lang::It, t), "29/02/2024 13:05");
         assert_eq!(fmt_time_in(Lang::En, 0), "1970-01-01 00:00");
-        assert_eq!(fmt_time(0), "1970-01-01 00:00", "English is the default");
+        assert_eq!(
+            fmt_time(t),
+            fmt_time_in(Lang::En, t + local_offset(t)),
+            "English is the default, in local time"
+        );
+    }
+
+    #[test]
+    fn the_local_offset_is_one_a_time_zone_can_have() {
+        // zones run from UTC-12 to UTC+14, in steps of at least a quarter of an hour
+        for t in [1_709_211_900, 1_719_792_000, now()] {
+            let offset = local_offset(t);
+            assert!((-12 * 3600..=14 * 3600).contains(&offset), "{offset}");
+            assert_eq!(offset % 900, 0, "{offset}");
+        }
+    }
+
+    #[test]
+    fn days_and_dates_convert_both_ways() {
+        assert_eq!(days_from_civil(1970, 1, 1), 0);
+        assert_eq!(days_from_civil(2024, 2, 29) * 86400 + 13 * 3600 + 5 * 60, 1_709_211_900);
+        assert_eq!(days_from_civil(1969, 12, 31), -1);
+        assert_eq!(days_from_civil(2000, 3, 1), 11_017);
     }
 }

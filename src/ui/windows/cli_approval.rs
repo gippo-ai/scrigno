@@ -6,15 +6,7 @@ use crate::ui::theme::{danger, ink, muted};
 use crate::ui::widgets::{combo_box, primary_button, prompt_armed, tonal_button};
 use eframe::egui::{self, RichText};
 
-fn name_of(path: &str) -> String {
-    crate::textsafe::printable(
-        &std::path::Path::new(path)
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .filter(|n| !n.is_empty())
-            .unwrap_or_else(|| t!("unknown", "sconosciuto").into()),
-    )
-}
+use crate::peer::display_name as name_of;
 
 impl App {
     pub(in crate::ui) fn cli_approval_window(&mut self, ctx: &egui::Context) {
@@ -22,26 +14,18 @@ impl App {
             return;
         }
         // copied out, so the window can change `self.cli_grant` while it is open
-        let Some((peer, purpose, secrets)) = self
+        let Some((serial, peer, purpose, secrets)) = self
             .broker
             .front()
-            .map(|p| (p.peer.clone(), p.purpose.to_string(), p.secrets))
+            .map(|p| (p.serial, p.peer.clone(), p.purpose.to_string(), p.secrets))
         else {
             return;
         };
         let mut decision: Option<Option<Grant>> = None;
-        let prompt_key = format!(
-            "cli-{}-{}",
-            peer.pid,
-            secrets
-                .iter()
-                .map(|s| format!("{}/{}", s.item, s.field))
-                .collect::<Vec<_>>()
-                .join(",")
-        );
-        let armed = prompt_armed(&mut self.cli_prompt_since, &prompt_key, ctx);
+        // one key, and one set of widget ids, per request: nothing aimed at the last prompt can land on this one
+        let armed = prompt_armed(&mut self.cli_prompt_since, &format!("cli-{serial}"), ctx);
         let grant = &mut self.cli_grant;
-        egui::Modal::new(egui::Id::unique("cli-approve")).show(ctx, |ui| {
+        egui::Modal::new(egui::Id::unique(("cli-approve", serial))).show(ctx, |ui| {
             ui.set_width(480.0);
             ui.heading(RichText::new(t!("Command line request", "Richiesta da riga di comando")).color(ink()));
             ui.add_space(6.0);

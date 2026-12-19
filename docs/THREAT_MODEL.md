@@ -60,8 +60,9 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
   time. A program that was just refused is refused again for 30 seconds without asking (a prompt that ran out or was
   closed by locking is not a refusal), at most four requests wait at once, a refusal nobody was asked about is logged once
   every ten seconds per program and reason,
-  and the buttons of a prompt ignore clicks for the first moment so a prompt appearing under the pointer cannot be clicked
-  by accident. Timed approvals use a clock that keeps counting while the machine sleeps, and the settings page can revoke all. The legacy SHA-1 `ssh-rsa` signature is refused unless allowed in the settings. The last 500 requests are
+  and the buttons of a prompt ignore input until it has been in front, with no mouse button or key held down, for a
+  second, and a new prompt takes the keyboard focus away, so a click or keystroke meant for another window cannot answer
+  a prompt that the window brought forward under it, nor one that replaced the prompt it was meant for. Timed approvals use a clock that keeps counting while the machine sleeps, and the settings page can revoke all. The legacy SHA-1 `ssh-rsa` signature is refused unless allowed in the settings. The last 500 requests are
   logged inside the sealed vault.
 - **Backups are checked copies of the sealed file.** A backup is made only from a vault file that still authenticates
   under the key held in memory, is read back after writing, and is `0600`. It holds nothing readable beyond the header
@@ -84,7 +85,9 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
   cut it). An approval is for one item and field, one requesting program (path and SHA-256), one terminal
   session and the same claimed command line, ends at lock, and is never given to a program that is not the real `scrigno` command. A request naming anything unseen
   is refused whole; after a refusal the same requester is refused for 30 seconds without asking again; at most four
-  requests wait at once. Replies are wiped after sending, and `run` becomes the command (`exec`) so no parent
+  requests wait at once. A request whose program hangs up while it waits is withdrawn from the window, so the person is
+  never asked on behalf of a program that is gone; one nobody answers in 60 seconds is logged as unanswered. Replies
+  are wiped after sending, and `run` becomes the command (`exec`) so no parent
   process holds the secrets. Requests are logged, without values, in the sealed vault.
 - **An AI agent can use a secret without reading it.** `scrigno mcp` is a Model Context Protocol server that an agent
   starts on its own standard input and output. It asks through the same socket, so the approvals, scopes and refusals
@@ -95,7 +98,8 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
   gets which secret, each word of the command, quoted as a shell would need it, and the directory it runs in; a command too long to show whole is
   refused. Output is capped at 32 KiB per stream, and a secret that starts before the cap is replaced whole. Commands
   have a time limit (60 seconds unless the agent asks for up to 600), at most four calls run at once, and a call the
-  agent cancels, or every call when the agent closes its end, is stopped. Stopping kills the command's whole process
+  agent cancels, or every call when the agent closes its end, is stopped, and one still waiting for the person is
+  withdrawn from the window. Stopping kills the command's whole process
   group on Unix and its process tree on Windows (`taskkill /T`). Unlike `run`, which becomes the command,
   `scrigno mcp` holds the secrets in its own memory until the command ends, to conceal them; the process is hardened
   like the app (on Linux and macOS no core dumps, and no debugger attach in release builds) and wipes them when done.

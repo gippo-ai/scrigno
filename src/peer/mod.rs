@@ -32,6 +32,29 @@ pub fn ancestors(pid: i32, max: usize) -> Vec<(i32, String)> {
     chain
 }
 
+/// A program's name as a person knows it, made safe to show. Usually the file name; but some tools install each version
+/// as a file named after the version (`…/claude/versions/2.1.347`), and a bare number names nothing, so a file name
+/// without a letter is shown after the nearest folder that does name something: `claude 2.1.347`.
+pub fn display_name(path: &str) -> String {
+    let path = std::path::Path::new(path);
+    let text = |p: &std::path::Path| p.file_name().map(|n| n.to_string_lossy().into_owned());
+    let Some(name) = text(path).filter(|n| !n.is_empty()) else {
+        return t!("unknown", "sconosciuto").into();
+    };
+    let has_letter = |n: &str| n.chars().any(char::is_alphabetic);
+    let shown = if has_letter(&name) {
+        name
+    } else {
+        const GENERIC: [&str; 7] = ["versions", "version", "releases", "current", "bin", "libexec", "lib"];
+        path.ancestors()
+            .skip(1)
+            .filter_map(text)
+            .find(|d| has_letter(d) && !GENERIC.contains(&d.to_ascii_lowercase().as_str()))
+            .map_or(name.clone(), |dir| format!("{dir} {name}"))
+    };
+    crate::textsafe::printable(&shown)
+}
+
 /// The largest program that is hashed. Anything bigger is not an ordinary executable, and goes unidentified.
 const EXE_MAX_BYTES: u64 = 1024 * 1024 * 1024;
 
@@ -159,6 +182,20 @@ mod tests {
             None,
             "a directory is not a program"
         );
+    }
+
+    #[test]
+    fn a_program_named_after_its_version_is_shown_with_the_folder_that_names_it() {
+        assert_eq!(display_name("/usr/bin/ssh"), "ssh");
+        assert_eq!(
+            display_name("/Users/a/.local/share/claude/versions/2.1.347"),
+            "claude 2.1.347"
+        );
+        assert_eq!(display_name("/opt/tool/1.2/bin/0.9"), "tool 0.9");
+        assert_eq!(display_name("/1.2/3.4"), "3.4", "nothing better to show");
+        assert_eq!(display_name(""), "unknown");
+        // a hostile folder name is made safe like any other text from outside
+        assert!(!display_name("/x/evil\u{202e}name/versions/1.0").contains('\u{202e}'));
     }
 
     #[test]

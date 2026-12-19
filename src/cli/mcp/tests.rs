@@ -24,7 +24,7 @@ impl Backend for Fake {
         Ok(!self.refuse)
     }
 
-    fn read(&self, refs: &[String], purpose: &str) -> Result<Vec<Zeroizing<String>>, Failure> {
+    fn read(&self, refs: &[String], purpose: &str, _: &AtomicBool) -> Result<Vec<Zeroizing<String>>, Failure> {
         self.asked.lock().unwrap().push((refs.to_vec(), purpose.to_string()));
         if self.refuse {
             return Err(Failure {

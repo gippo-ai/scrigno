@@ -5,13 +5,16 @@ use crate::cli::protocol::{Code, MAX_REFS, Request, Response, VERSION, read_mess
 use crate::cli::reference::Reference;
 use crate::ipc::{self, Stream};
 use crate::peer::{ancestors, exe_hash, is_same_user, peer_process, program_path, session_id};
+use std::io::Read;
 use std::path::PathBuf;
 use std::sync::OnceLock;
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
 /// How long a client may take to send its request before the connection is dropped.
 const READ_TIMEOUT: Duration = Duration::from_secs(5);
+/// How often a request waiting for the person checks that its caller is still there.
+const HANG_UP_CHECK: Duration = Duration::from_millis(200);
 
 /// Who started the peer, as far as a standing approval may rely on it: its nearest parent. When the peer was orphaned (its
 /// parent exited, so the kernel handed it to init, launchd or a user systemd) there is no one to name, and nothing may be
@@ -125,13 +128,13 @@ impl Hub {
         let _ = stream.set_read_timeout(Some(READ_TIMEOUT));
         let _ = stream.set_write_timeout(Some(READ_TIMEOUT));
         let response = match read_message::<Request>(&mut stream) {
-            Ok(req) => self.answer(req, &stream),
+            Ok(req) => self.answer(req, &mut stream),
             Err(_) => Response::failure(Code::BadRequest, t!("invalid request", "richiesta non valida")),
         };
         let _ = write_message(&mut stream, &response);
     }
 
-    fn answer(&self, req: Request, stream: &Stream) -> Response {
+    fn answer(&self, req: Request, stream: &mut Stream) -> Response {
         if req.v != VERSION {
             return Response::failure(
                 Code::BadRequest,
@@ -187,15 +190,16 @@ impl Hub {
                         ),
                     );
                 }
-                self.wait_for_app(refs, clean(&req.purpose), PeerInfo::read(stream))
+                let peer = PeerInfo::read(stream);
+                self.wait_for_app(refs, clean(&req.purpose), peer, stream)
             }
             _ => Response::failure(Code::BadRequest, t!("unknown operation", "operazione sconosciuta")),
         }
     }
 
-    fn wait_for_app(&self, refs: Vec<Reference>, purpose: String, peer: PeerInfo) -> Response {
+    fn wait_for_app(&self, refs: Vec<Reference>, purpose: String, peer: PeerInfo, stream: &mut Stream) -> Response {
         let (tx, rx): (Sender<Response>, Receiver<Response>) = channel();
-        {
+        let gone = {
             let mut s = self.state.lock().unwrap();
             if s.waiting >= MAX_WAITING {
                 return Response::failure(
@@ -207,20 +211,53 @@ impl Hub {
                 );
             }
             s.waiting += 1;
-            s.incoming.push_back(Incoming {
-                refs,
-                purpose,
-                peer,
-                deadline: Instant::now() + self.timeout,
-                reply: tx,
-            });
-        }
+            let incoming = Incoming::new(refs, purpose, peer, self.timeout, tx);
+            let gone = incoming.gone.clone();
+            s.incoming.push_back(incoming);
+            gone
+        };
         self.repaint();
-        let response = rx
-            .recv_timeout(self.timeout)
-            .unwrap_or_else(|_| Response::failure(Code::Timeout, t!("no answer in time", "nessuna risposta in tempo")));
+        let no_answer = || Response::failure(Code::Timeout, t!("no answer in time", "nessuna risposta in tempo"));
+        let deadline = Instant::now() + self.timeout;
+        let response = loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break no_answer();
+            }
+            match rx.recv_timeout(left.min(HANG_UP_CHECK)) {
+                Ok(response) => break response,
+                // the app dropped the request unanswered (it ran out of time there)
+                Err(RecvTimeoutError::Disconnected) => break no_answer(),
+                Err(RecvTimeoutError::Timeout) => {
+                    if hung_up(stream) {
+                        // withdraw it, so the window stops asking for someone who has left
+                        gone.store(true, std::sync::atomic::Ordering::SeqCst);
+                        self.repaint();
+                        break no_answer();
+                    }
+                }
+            }
+        };
         self.state.lock().unwrap().waiting -= 1;
         response
+    }
+}
+
+/// Whether the caller has closed its end. It sends one request and then only waits, so anything readable (the end of the
+/// stream, or bytes it had no business sending) means it is no longer waiting as a caller should; a read that just
+/// times out means it still is.
+fn hung_up(stream: &mut Stream) -> bool {
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(10)));
+    let mut byte = [0u8; 1];
+    match stream.read(&mut byte) {
+        // the end of the stream: it closed its end
+        Ok(0) => true,
+        // a byte it had no business sending
+        Ok(_) => true,
+        Err(e) => !matches!(
+            e.kind(),
+            std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut | std::io::ErrorKind::Interrupted
+        ),
     }
 }
 

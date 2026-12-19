@@ -103,7 +103,8 @@ impl Setup {
 
     fn read(&self, refs: &[&str]) -> Result<Vec<String>, Failure> {
         let refs: Vec<String> = refs.iter().map(|r| r.to_string()).collect();
-        read_values(&self.socket, &refs, "test").map(|v| v.iter().map(|s| s.to_string()).collect())
+        read_values(&self.socket, &refs, "test", &AtomicBool::new(false))
+            .map(|v| v.iter().map(|s| s.to_string()).collect())
     }
 }
 
@@ -172,6 +173,7 @@ fn status_reports_the_lock_state_and_a_stopped_hub_is_not_there() {
                 refs: vec![],
                 purpose: String::new(),
             },
+            &AtomicBool::new(false),
         )
         .unwrap();
         reply.code.clone()
@@ -207,7 +209,11 @@ fn too_many_waiting_requests_are_turned_away_at_the_door() {
     let threads: Vec<_> = (0..8)
         .map(|_| {
             let sock = sock.clone();
-            std::thread::spawn(move || read_values(&sock, &[GITHUB.to_string()], "t").err().map(|f| f.message))
+            std::thread::spawn(move || {
+                read_values(&sock, &[GITHUB.to_string()], "t", &AtomicBool::new(false))
+                    .err()
+                    .map(|f| f.message)
+            })
         })
         .collect();
     let messages: Vec<String> = threads.into_iter().filter_map(|t| t.join().unwrap()).collect();
@@ -245,6 +251,7 @@ fn malformed_and_oversized_requests_are_refused_cleanly() {
                 refs: refs.iter().map(|r| r.to_string()).collect(),
                 purpose: String::new(),
             },
+            &AtomicBool::new(false),
         )
         .unwrap();
         assert!(!r.ok && r.code == "bad_request", "{v} {op}: {r:?}");
@@ -289,4 +296,75 @@ fn a_batch_is_one_prompt_and_all_or_nothing() {
     let f = s.read(&[GITHUB, "scrigno://Personal/Nessuno/password"]).err().unwrap();
     assert_eq!(f.status, 5);
     assert_eq!(s.prompts.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn a_caller_that_hangs_up_while_waiting_withdraws_its_request() {
+    let dir = std::env::temp_dir().join(format!("scrigno-cli-hangup-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let socket = crate::ipc::endpoint(&dir, "cli");
+    let hub = Hub::with_timeout(Duration::from_secs(30));
+    hub.set_unlocked(true);
+    hub.start_at(socket.clone());
+    let mut client = crate::ipc::connect(&socket).unwrap();
+    let ask = Request {
+        v: VERSION,
+        op: "read".into(),
+        refs: vec![GITHUB.into()],
+        purpose: "test".into(),
+    };
+    super::protocol::write_message(&mut client, &ask).unwrap();
+    let waiting = (0..200)
+        .find_map(|_| {
+            std::thread::sleep(Duration::from_millis(10));
+            hub.take_incoming().pop()
+        })
+        .expect("the request reaches the app");
+    assert!(!waiting.is_gone(), "still there while the caller waits");
+    // the caller gives up (an agent cancelled, a script was stopped) long before the 30 second deadline
+    drop(client);
+    let withdrawn = (0..100).any(|_| {
+        std::thread::sleep(Duration::from_millis(20));
+        waiting.is_gone()
+    });
+    assert!(withdrawn, "the window must stop asking for someone who has left");
+    hub.stop();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_client_that_gives_up_the_wait_returns_at_once_and_withdraws_its_request() {
+    // an agent cancels a call (or quits) while the window is still asking
+    let dir = std::env::temp_dir().join(format!("scrigno-cli-cancel-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let socket = crate::ipc::endpoint(&dir, "cli");
+    let hub = Hub::with_timeout(Duration::from_secs(30));
+    hub.set_unlocked(true);
+    hub.start_at(socket.clone());
+    let stop = Arc::new(AtomicBool::new(false));
+    let (sock, flag) = (socket.clone(), stop.clone());
+    let started = std::time::Instant::now();
+    let client = std::thread::spawn(move || read_values(&sock, &[GITHUB.to_string()], "t", &flag).err().unwrap());
+    let waiting = (0..200)
+        .find_map(|_| {
+            std::thread::sleep(Duration::from_millis(10));
+            hub.take_incoming().pop()
+        })
+        .expect("the request reaches the app");
+    stop.store(true, Ordering::SeqCst);
+    let failure = client.join().unwrap();
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "did not wait for the 30 second deadline"
+    );
+    assert!(failure.message.contains("cancelled"), "{}", failure.message);
+    let withdrawn = (0..100).any(|_| {
+        std::thread::sleep(Duration::from_millis(20));
+        waiting.is_gone()
+    });
+    assert!(withdrawn);
+    hub.stop();
+    let _ = std::fs::remove_dir_all(&dir);
 }

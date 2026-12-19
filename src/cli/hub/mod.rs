@@ -10,6 +10,7 @@ use super::protocol::{Code, Response};
 use super::reference::Reference;
 use std::collections::VecDeque;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -43,15 +44,55 @@ pub struct PeerInfo {
 
 /// One request waiting for the app. Reply with `ok` or `fail`; dropping it unanswered makes the caller time out.
 pub struct Incoming {
+    /// Different for every request, so the window can tell one from the next even when the same process asks for the
+    /// same thing again (`scrigno mcp` makes all of an agent's requests from one process).
+    pub serial: u64,
     pub refs: Vec<Reference>,
     /// What the caller says it is for. Untrusted text, already cleaned for display.
     pub purpose: String,
     pub peer: PeerInfo,
     pub deadline: Instant,
     reply: Sender<Response>,
+    /// Set when the caller hangs up before the answer: nobody is waiting for it any more.
+    gone: Arc<AtomicBool>,
+}
+
+/// The next request number.
+fn next_serial() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
 impl Incoming {
+    fn new(refs: Vec<Reference>, purpose: String, peer: PeerInfo, wait: Duration, reply: Sender<Response>) -> Incoming {
+        Incoming {
+            serial: next_serial(),
+            refs,
+            purpose,
+            peer,
+            deadline: Instant::now() + wait,
+            reply,
+            gone: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    /// The caller hung up: asking the person about it now would be asking for no one.
+    pub fn is_gone(&self) -> bool {
+        self.gone.load(Ordering::SeqCst)
+    }
+
+    /// Mark the request as abandoned by its caller, as the connection's thread does when it sees the caller hang up.
+    #[cfg(test)]
+    pub(crate) fn hang_up(&self) {
+        self.gone.store(true, Ordering::SeqCst);
+    }
+
+    /// The flag the connection's thread sets, for a test to hang up after the request was handed over.
+    #[cfg(test)]
+    pub(crate) fn gone_flag(&self) -> Arc<AtomicBool> {
+        self.gone.clone()
+    }
+
     /// Hand over the secrets, one per reference, in order.
     pub fn ok(self, values: Vec<Zeroizing<String>>) {
         let _ = self.reply.send(Response {
@@ -69,27 +110,17 @@ impl Incoming {
     /// A request nobody waits for the answer to: what the screenshot mode shows in the approval window.
     pub fn detached(refs: Vec<Reference>, purpose: String, peer: PeerInfo) -> Incoming {
         let (reply, _) = std::sync::mpsc::channel();
-        Incoming {
-            refs,
-            purpose,
-            peer,
-            deadline: Instant::now() + Duration::from_secs(600),
-            reply,
-        }
+        Incoming::new(refs, purpose, peer, Duration::from_secs(600), reply)
     }
 
     /// A request not tied to any connection, with the channel its answer arrives on, for tests.
     #[cfg(test)]
     pub(super) fn for_test(refs: Vec<Reference>, peer: PeerInfo) -> (Incoming, std::sync::mpsc::Receiver<Response>) {
         let (tx, rx) = std::sync::mpsc::channel();
-        let incoming = Incoming {
-            refs,
-            purpose: "prova".into(),
-            peer,
-            deadline: Instant::now() + Duration::from_secs(60),
-            reply: tx,
-        };
-        (incoming, rx)
+        (
+            Incoming::new(refs, "prova".into(), peer, Duration::from_secs(60), tx),
+            rx,
+        )
     }
 }
 

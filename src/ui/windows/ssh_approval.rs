@@ -28,7 +28,7 @@ impl App {
         let armed = prompt_armed(&mut self.ssh_prompt_since, &format!("ssh-{}", req.id), ctx);
         let dur = &mut self.approve_duration;
         let all = &mut self.approve_all_apps;
-        egui::Modal::new(egui::Id::unique("ssh-approve")).show(ctx, |ui| {
+        egui::Modal::new(egui::Id::unique(("ssh-approve", req.id))).show(ctx, |ui| {
             ui.set_width(460.0);
             ui.heading(RichText::new(t!("SSH request", "Richiesta SSH")).color(ink()));
             ui.add_space(6.0);

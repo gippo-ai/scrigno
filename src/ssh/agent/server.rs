@@ -13,7 +13,6 @@ use crate::ssh::keys::{FLAG_RSA_SHA2_256, FLAG_RSA_SHA2_512};
 use crate::vault::{ApprovalDuration, AuthModel, outcome};
 use ssh_key::private::KeypairData;
 use std::io::{Read, Write};
-use std::path::Path;
 use std::time::{Duration, Instant};
 
 /// Bindings kept per connection: one per SSH session on it, and a client rarely has more than a few.
@@ -78,10 +77,7 @@ impl Agent {
             return;
         }
         let (pid, path) = peer_process(&stream);
-        let process = Path::new(&path)
-            .file_name()
-            .map(|s| crate::textsafe::printable(&s.to_string_lossy()))
-            .unwrap_or_else(|| t!("unknown", "sconosciuto").into());
+        let process = crate::peer::display_name(&path);
         let mut conn = Conn::new(pid, session_id(pid), path, process);
         loop {
             let mut len = [0u8; 4];

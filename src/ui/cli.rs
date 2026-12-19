@@ -35,7 +35,7 @@ impl App {
             return;
         }
         let incoming = self.cli.take_incoming();
-        let lines = match self.session.as_ref().filter(|s| s.rollback.is_none()) {
+        let mut lines = match self.session.as_ref().filter(|s| s.rollback.is_none()) {
             Some(s) => self.broker.intake(incoming, &s.data),
             None => {
                 for request in incoming {
@@ -44,7 +44,7 @@ impl App {
                 vec![]
             }
         };
-        self.broker.expire();
+        lines.extend(self.broker.expire());
         self.store_cli_activity(lines);
         let waiting = self.broker.is_waiting();
         if waiting && !self.cli_waiting_seen {
