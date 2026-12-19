@@ -11,7 +11,8 @@
 //! - Something other than the real `scrigno` command speaking the protocol is asked every time.
 //! - After a refusal, the same requesting program is refused for a short while without asking again, so a process
 //!   cannot wear the person down with prompts.
-//! - A request whose caller hung up is withdrawn from the window, so the person is never asked on behalf of no one.
+//! - A request whose caller hung up is withdrawn from the window, so the person is never asked on behalf of no one, and
+//!   counts as a refusal, so hanging up cannot be used to show prompt after prompt that nobody can say no to.
 
 use super::hub::{Incoming, MAX_WAITING, PeerInfo};
 use super::protocol::Code;
@@ -174,7 +175,7 @@ impl Broker {
         })
     }
 
-    /// Whether a request nobody was asked about (an unresolved reference, a caller that hung up) gets a log line. At most
+    /// Whether a request nobody was asked about (an unresolved reference) gets a log line. At most
     /// one every ten seconds per requester: these cost nothing to produce, and the log keeps only so many lines, so they
     /// must not push real ones out.
     fn may_log_unresolved(&mut self, peer: &PeerInfo) -> bool {
@@ -311,9 +312,13 @@ impl Broker {
         let mut kept = VecDeque::with_capacity(self.waiting.len());
         for w in std::mem::take(&mut self.waiting) {
             let why = if w.incoming.is_gone() {
-                if !self.may_log_unresolved(&w.incoming.peer) {
-                    continue;
-                }
+                // counts as a refusal: otherwise a program could show a prompt, hang up before it can be answered and
+                // show the next one, over and over, with the person unable to say no
+                self.refusals.push(Refusal {
+                    requester_path: w.incoming.peer.requester_path.clone(),
+                    requester_exe: w.incoming.peer.requester_exe,
+                    since: Activity::now(),
+                });
                 t!("the program stopped waiting", "il programma ha smesso di aspettare")
             } else if w.incoming.deadline <= now {
                 t!("no answer in time", "nessuna risposta in tempo")

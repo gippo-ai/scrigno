@@ -86,7 +86,9 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
   session and the same claimed command line, ends at lock, and is never given to a program that is not the real `scrigno` command. A request naming anything unseen
   is refused whole; after a refusal the same requester is refused for 30 seconds without asking again; at most four
   requests wait at once. A request whose program hangs up while it waits is withdrawn from the window, so the person is
-  never asked on behalf of a program that is gone; one nobody answers in 60 seconds is logged as unanswered. Replies
+  never asked on behalf of a program that is gone, and counts as a refusal (the 30 seconds apply), so hanging up
+  cannot be used to flash prompt after prompt that the person has no time to refuse; one nobody answers in 60 seconds
+  is logged as unanswered. Replies
   are wiped after sending, and `run` becomes the command (`exec`) so no parent
   process holds the secrets. Requests are logged, without values, in the sealed vault.
 - **An AI agent can use a secret without reading it.** `scrigno mcp` is a Model Context Protocol server that an agent

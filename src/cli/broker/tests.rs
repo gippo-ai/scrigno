@@ -302,11 +302,33 @@ fn a_request_whose_caller_hung_up_is_withdrawn_from_the_window_and_logged() {
     assert_eq!(lines[0].outcome, crate::vault::outcome::UNANSWERED);
     assert!(lines[0].detail.contains("stopped waiting"), "{}", lines[0].detail);
     // one that hung up before it was even taken in is never shown
-    let (gone, _rx) = ask(&["GitHub"], peer("/usr/bin/node", 1, 7));
+    let (gone, _rx) = ask(&["GitHub"], peer("/usr/bin/python3", 2, 7));
     gone.hang_up();
-    b.decide(None);
+    b.decide(Some(Grant::Once));
     assert!(b.intake(vec![gone], &d).is_empty());
     assert!(!b.is_waiting());
+}
+
+#[test]
+fn hanging_up_counts_as_a_refusal_so_prompts_cannot_be_flashed_one_after_another() {
+    let (d, mut b) = (data(), Broker::default());
+    let mut withdrawn = 0;
+    for _ in 0..3 {
+        let (inc, _rx) = ask(&["GitHub"], peer("/usr/bin/node", 1, 7));
+        let flag = inc.gone_flag();
+        b.intake(vec![inc], &d);
+        if b.is_waiting() {
+            flag.store(true, std::sync::atomic::Ordering::SeqCst);
+            // every withdrawal is logged, none is hidden by the rate limit for unresolved references
+            assert_eq!(b.expire().len(), 1);
+            withdrawn += 1;
+        }
+    }
+    assert_eq!(withdrawn, 1, "after one withdrawal the program waits out the cooldown");
+    // another program is not held off
+    let (other, _rx) = ask(&["GitHub"], peer("/usr/bin/python3", 2, 7));
+    b.intake(vec![other], &d);
+    assert!(b.is_waiting());
 }
 
 #[test]
