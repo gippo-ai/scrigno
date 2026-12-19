@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.8.3](https://github.com/gippo-ai/scrigno/compare/v0.8.2...v0.8.3) (2026-12-19)
+
+### Bug Fixes
+
+* **cli:** count a request whose caller hung up as a refusal ([9e13349](https://github.com/gippo-ai/scrigno/commit/9e13349bc1a0fd0b7074c213c4f06b6f84766dd7))
+
 ## [0.8.2](https://github.com/gippo-ai/scrigno/compare/v0.8.1...v0.8.2) (2026-12-19)
 
 ### Bug Fixes
