@@ -1,6 +1,9 @@
 //! How the agent decides, driven through its own message handler with a stand-in for the person.
 
-use super::super::protocol::{SSH_AGENT_FAILURE, SSH_AGENT_SIGN_RESPONSE, SSH_AGENT_SUCCESS, put_string};
+use super::super::protocol::{
+    SSH_AGENT_FAILURE, SSH_AGENT_IDENTITIES_ANSWER, SSH_AGENT_SIGN_RESPONSE, SSH_AGENT_SUCCESS,
+    SSH_AGENTC_REQUEST_IDENTITIES, put_string,
+};
 use super::super::request::tests::{bind_body, key as new_key, userauth};
 use super::super::request::{SESSION_BIND, SignKind, fingerprint_of};
 use super::super::server::Conn;
@@ -379,4 +382,54 @@ fn activity_is_kept_for_the_vault_and_shown_newest_first() {
 /// A login as `user` over the session `session`, in the form OpenSSH signs.
 pub(super) fn login(blob: &[u8], session: &[u8], user: &str) -> Vec<u8> {
     userauth(session, user, b"publickey", blob, None)
+}
+
+/// Counts the times the agent wakes the window.
+fn wake_counter(agent: &Agent) -> Arc<std::sync::atomic::AtomicUsize> {
+    let wakes = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counter = wakes.clone();
+    agent.set_repaint_hook(move || {
+        counter.fetch_add(1, Ordering::SeqCst);
+    });
+    wakes
+}
+
+#[test]
+fn a_request_nobody_answers_leaves_the_window_when_its_time_runs_out() {
+    // the window draws nothing new on its own: without a wake-up the prompt would stay on screen after the failure
+    // (here the "no answer" log line is what wakes it)
+    let (agent, blob) = agent_with(KeyGenType::Ed25519, false);
+    agent.set_prompt_timeout(Duration::from_millis(200));
+    let wakes = wake_counter(&agent);
+    let (a, b) = (agent.clone(), blob.clone());
+    let waiting = std::thread::spawn(move || a.handle(&mut this_program(), &sign_msg(&b, &sshsig("git"), 0)));
+    while agent.with(|s| s.pending.is_empty()) {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let on_arrival = wakes.load(Ordering::SeqCst);
+    assert_eq!(waiting.join().unwrap(), vec![SSH_AGENT_FAILURE]);
+    assert!(agent.with(|s| s.pending.is_empty()));
+    assert!(
+        wakes.load(Ordering::SeqCst) > on_arrival,
+        "the window is woken to drop it"
+    );
+}
+
+#[test]
+fn a_request_to_unlock_nobody_answers_leaves_the_window_when_its_time_runs_out() {
+    let agent = Agent::default();
+    agent.set_prompt_timeout(Duration::from_millis(200));
+    let wakes = wake_counter(&agent);
+    let a = agent.clone();
+    let waiting = std::thread::spawn(move || a.handle(&mut this_program(), &[SSH_AGENTC_REQUEST_IDENTITIES]));
+    while agent.with(|s| s.pending.is_empty()) {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let on_arrival = wakes.load(Ordering::SeqCst);
+    assert_eq!(waiting.join().unwrap(), vec![SSH_AGENT_IDENTITIES_ANSWER, 0, 0, 0, 0]);
+    assert!(agent.with(|s| s.pending.is_empty()));
+    assert!(
+        wakes.load(Ordering::SeqCst) > on_arrival,
+        "the window is woken to drop it"
+    );
 }

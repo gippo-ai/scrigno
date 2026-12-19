@@ -6,7 +6,7 @@ use super::protocol::{
 };
 use super::request::{Binding, SESSION_BIND, SignKind, classify, fingerprint_of, known_host_names, parse_session_bind};
 use super::types::{Activity, Approval, HostInfo, Pending, PendingKind, SignRequest, scope_of, summarize};
-use super::{Agent, COOLDOWN, MAX_PENDING, PROMPT_TIMEOUT};
+use super::{Agent, COOLDOWN, MAX_PENDING};
 use crate::idle::Activity as Since;
 use crate::peer::{exe_hash, is_same_user, peer_process, session_id};
 use crate::ssh::keys::{FLAG_RSA_SHA2_256, FLAG_RSA_SHA2_512};
@@ -120,7 +120,7 @@ impl Agent {
         });
         let Some(id) = id else { return true };
         self.repaint();
-        let deadline = Instant::now() + PROMPT_TIMEOUT;
+        let deadline = Instant::now() + self.prompt_timeout();
         let (m, cv) = &*self.inner;
         let mut g = m.lock().unwrap();
         while !g.unlocked && Instant::now() < deadline && g.pending.iter().any(|p| p.id == id) {
@@ -343,7 +343,7 @@ impl Agent {
                 return vec![SSH_AGENT_FAILURE];
             };
             self.repaint();
-            let deadline = Instant::now() + PROMPT_TIMEOUT;
+            let deadline = Instant::now() + self.prompt_timeout();
             let decision = {
                 let (m, cv) = &*self.inner;
                 let mut g = m.lock().unwrap();
@@ -353,8 +353,6 @@ impl Agent {
                 g.pending.retain(|p| p.id != id);
                 g.decisions.remove(&id)
             };
-            // the window draws nothing new on its own: wake it, or a prompt that ran out stays on screen
-            self.repaint();
             match decision {
                 // a yes to a request that must be asked every time is a yes to this one only
                 Some(Some((duration, all_apps))) if !always_ask => {

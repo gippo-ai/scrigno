@@ -63,6 +63,8 @@ pub struct AgentState {
     /// Whether RSA requests for the legacy SHA-1 `ssh-rsa` signature are answered.
     allow_sha1_rsa: bool,
     repaint: Option<RepaintHook>,
+    /// How long a request waits for the person; `None` is `PROMPT_TIMEOUT` (tests shorten it).
+    prompt_timeout: Option<Duration>,
     pub socket: PathBuf,
     pub running: bool,
     pub error: Option<String>,
@@ -132,6 +134,16 @@ impl Agent {
             all.truncate(200);
             s.activity = all;
         });
+    }
+
+    /// How long a request waits for the person before it is answered with a failure.
+    fn prompt_timeout(&self) -> Duration {
+        self.with(|s| s.prompt_timeout.unwrap_or(PROMPT_TIMEOUT))
+    }
+
+    #[cfg(test)]
+    pub(super) fn set_prompt_timeout(&self, timeout: Duration) {
+        self.with(|s| s.prompt_timeout = Some(timeout));
     }
 
     /// Called whenever the agent has something new to show (a request, an activity line).
