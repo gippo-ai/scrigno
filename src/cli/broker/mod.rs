@@ -311,7 +311,10 @@ impl Broker {
         let mut lines = Vec::new();
         let mut kept = VecDeque::with_capacity(self.waiting.len());
         for w in std::mem::take(&mut self.waiting) {
-            let why = if w.incoming.is_gone() {
+            let why = if w.incoming.deadline <= now {
+                // ran out of time: the person was asked and did not answer, which is not a refusal
+                t!("no answer in time", "nessuna risposta in tempo")
+            } else if w.incoming.is_gone() {
                 // counts as a refusal: otherwise a program could show a prompt, hang up before it can be answered and
                 // show the next one, over and over, with the person unable to say no
                 self.refusals.push(Refusal {
@@ -320,8 +323,6 @@ impl Broker {
                     since: Activity::now(),
                 });
                 t!("the program stopped waiting", "il programma ha smesso di aspettare")
-            } else if w.incoming.deadline <= now {
-                t!("no answer in time", "nessuna risposta in tempo")
             } else {
                 kept.push_back(w);
                 continue;

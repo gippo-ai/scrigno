@@ -127,7 +127,11 @@ impl Agent {
             g = cv.wait_timeout(g, Duration::from_millis(500)).unwrap().0;
         }
         g.pending.retain(|p| p.id != id);
-        g.unlocked
+        let unlocked = g.unlocked;
+        drop(g);
+        // wake the window, or a request that ran out stays on screen
+        self.repaint();
+        unlocked
     }
 
     pub(super) fn handle(&self, conn: &mut Conn, msg: &[u8]) -> Vec<u8> {
@@ -349,6 +353,8 @@ impl Agent {
                 g.pending.retain(|p| p.id != id);
                 g.decisions.remove(&id)
             };
+            // the window draws nothing new on its own: wake it, or a prompt that ran out stays on screen
+            self.repaint();
             match decision {
                 // a yes to a request that must be asked every time is a yes to this one only
                 Some(Some((duration, all_apps))) if !always_ask => {

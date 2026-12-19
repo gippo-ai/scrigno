@@ -343,6 +343,16 @@ fn a_request_nobody_answered_in_time_is_logged_as_unanswered() {
     assert_eq!(lines[0].outcome, crate::vault::outcome::UNANSWERED);
     assert!(lines[0].detail.contains("no answer in time"), "{}", lines[0].detail);
     assert!(rx.try_recv().is_err(), "nothing is handed over");
+    // the hub also withdraws a request whose time ran out: still not a refusal, the program may ask again
+    let (mut late, _rx) = ask(&["GitHub"], peer("/usr/bin/node", 1, 7));
+    late.deadline = std::time::Instant::now();
+    let flag = late.gone_flag();
+    b.intake(vec![late], &d);
+    flag.store(true, std::sync::atomic::Ordering::SeqCst);
+    assert!(b.expire()[0].detail.contains("no answer in time"));
+    let (again, _rx) = ask(&["GitHub"], peer("/usr/bin/node", 1, 7));
+    b.intake(vec![again], &d);
+    assert!(b.is_waiting(), "asked again, not refused");
 }
 
 #[test]

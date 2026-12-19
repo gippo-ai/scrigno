@@ -334,6 +334,47 @@ fn a_caller_that_hangs_up_while_waiting_withdraws_its_request() {
 }
 
 #[test]
+fn a_request_that_runs_out_of_time_is_withdrawn_and_wakes_the_window() {
+    // the window draws nothing new on its own: without a wake-up, a request nobody answered stays on screen
+    let dir = std::env::temp_dir().join(format!("scrigno-cli-expire-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let socket = crate::ipc::endpoint(&dir, "cli");
+    let hub = Hub::with_timeout(Duration::from_millis(300));
+    let wakes = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counter = wakes.clone();
+    hub.set_repaint_hook(move || {
+        counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    });
+    hub.set_unlocked(true);
+    hub.start_at(socket.clone());
+    let mut client = crate::ipc::connect(&socket).unwrap();
+    let ask = Request {
+        v: VERSION,
+        op: "read".into(),
+        refs: vec![GITHUB.into()],
+        purpose: "test".into(),
+    };
+    super::protocol::write_message(&mut client, &ask).unwrap();
+    let waiting = (0..200)
+        .find_map(|_| {
+            std::thread::sleep(Duration::from_millis(10));
+            hub.take_incoming().pop()
+        })
+        .expect("the request reaches the app");
+    let woken_on_arrival = wakes.load(std::sync::atomic::Ordering::SeqCst);
+    let reply: super::protocol::Response = super::protocol::read_message(&mut client).unwrap();
+    assert!(!reply.ok);
+    assert!(waiting.is_gone(), "the window must drop what nobody waits for any more");
+    assert!(
+        wakes.load(std::sync::atomic::Ordering::SeqCst) > woken_on_arrival,
+        "and be woken to do it"
+    );
+    hub.stop();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn a_client_that_gives_up_the_wait_returns_at_once_and_withdraws_its_request() {
     // an agent cancels a call (or quits) while the window is still asking
     let dir = std::env::temp_dir().join(format!("scrigno-cli-cancel-{}", std::process::id()));

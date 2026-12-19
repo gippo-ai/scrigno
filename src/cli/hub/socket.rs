@@ -221,21 +221,18 @@ impl Hub {
         let deadline = Instant::now() + self.timeout;
         let response = loop {
             let left = deadline.saturating_duration_since(Instant::now());
-            if left.is_zero() {
+            if left.is_zero() || hung_up(stream) {
+                // withdraw it and wake the window, so it stops asking for someone who is no longer waiting: the window
+                // draws nothing new on its own when the time runs out
+                gone.store(true, std::sync::atomic::Ordering::SeqCst);
+                self.repaint();
                 break no_answer();
             }
             match rx.recv_timeout(left.min(HANG_UP_CHECK)) {
                 Ok(response) => break response,
                 // the app dropped the request unanswered (it ran out of time there)
                 Err(RecvTimeoutError::Disconnected) => break no_answer(),
-                Err(RecvTimeoutError::Timeout) => {
-                    if hung_up(stream) {
-                        // withdraw it, so the window stops asking for someone who has left
-                        gone.store(true, std::sync::atomic::Ordering::SeqCst);
-                        self.repaint();
-                        break no_answer();
-                    }
-                }
+                Err(RecvTimeoutError::Timeout) => {}
             }
         };
         self.state.lock().unwrap().waiting -= 1;
