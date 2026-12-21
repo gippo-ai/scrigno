@@ -40,7 +40,7 @@ aes-gcm = { version = "0.10", features = ["zeroize"] }
 aes = { version = "0.8", features = ["zeroize"] }
 ghash = { version = "0.5", features = ["zeroize"] }
 polyval = { version = "0.6", features = ["zeroize"] }
-pbkdf2 = "0.12"
+pbkdf2 = "0.13"
 hkdf = "0.12"
 hmac = "0.12"
 sha1 = { version = "0.10", features = ["oid"] }
