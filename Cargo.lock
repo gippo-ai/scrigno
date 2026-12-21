@@ -1939,7 +1939,6 @@ checksum = "f0d8a4362ccb29cb0b265253fb0a2728f592895ee6854fd9bc13f2ffda266ff1"
 dependencies = [
  "opaque-debug",
  "polyval 0.6.2",
- "zeroize",
 ]
 
 [[package]]
@@ -3907,7 +3906,7 @@ dependencies = [
  "eframe",
  "flate2",
  "getrandom 0.4.3",
- "ghash 0.5.1",
+ "ghash 0.6.0",
  "hkdf 0.12.4",
  "hmac 0.12.1",
  "image",
