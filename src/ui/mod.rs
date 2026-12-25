@@ -147,6 +147,8 @@ pub struct App {
     sleep: SleepWatch,
     /// Watches the screen being locked (not running in the check picture, nor in a window turned away as busy).
     screen_lock: Option<ScreenLockWatch>,
+    /// Signs that the person left, kept while a vault is being opened.
+    away: lifecycle::Away,
     /// What the system was last told about keeping the window out of screen captures.
     capture_hidden: Option<bool>,
     frame: u64,
@@ -250,6 +252,7 @@ impl App {
             activity: Activity::now(),
             sleep: SleepWatch::new(),
             screen_lock: None,
+            away: lifecycle::Away::default(),
             capture_hidden: None,
             frame: 0,
             shot: None,

@@ -167,11 +167,12 @@ impl App {
         }
         // the machine was suspended (lock on wake: the copied-secret timer below already counts the sleep), or the person
         // locked the screen. Both are read on every frame: one from before the vault was opened must not close it
-        let slept = self.sleep.observe().is_some();
-        let screen_locked = self.screen_lock.as_ref().is_some_and(ScreenLockWatch::take);
+        self.away.slept |= self.sleep.observe().is_some();
+        self.away.screen_locked |= self.screen_lock.as_ref().is_some_and(ScreenLockWatch::take);
+        let away = self.away.settle(self.unlocking.is_some());
         if self.shot.is_none()
             && let Some(s) = &self.session
-            && locks_with_the_computer(&s.data.settings, slept, screen_locked)
+            && away.locks(&s.data.settings)
         {
             self.lock();
         }
@@ -288,9 +289,28 @@ fn is_activity(hidden: bool, input_happened: bool) -> bool {
     !hidden && input_happened
 }
 
-/// Whether an open vault locks because the computer slept or its screen was locked: each has its own setting.
-fn locks_with_the_computer(settings: &Settings, slept: bool, screen_locked: bool) -> bool {
-    (slept && settings.lock_on_sleep) || (screen_locked && settings.lock_with_screen)
+/// Signs that the person left the computer, not acted on yet.
+#[derive(Default)]
+pub(super) struct Away {
+    slept: bool,
+    screen_locked: bool,
+}
+
+impl Away {
+    /// What to act on now. While a vault is being opened (it takes a moment, on another thread) nothing can be locked and
+    /// its settings are unknown, so the signs wait for it; otherwise the vault would open behind the locked screen.
+    fn settle(&mut self, unlocking: bool) -> Away {
+        if unlocking {
+            Away::default()
+        } else {
+            std::mem::take(self)
+        }
+    }
+
+    /// Whether an open vault locks: each sign has its own setting.
+    fn locks(&self, settings: &Settings) -> bool {
+        (self.slept && settings.lock_on_sleep) || (self.screen_locked && settings.lock_with_screen)
+    }
 }
 
 /// Whether the window is kept out of screen captures. With no vault open there is no setting to read, and the window may
@@ -305,17 +325,31 @@ mod tests {
 
     #[test]
     fn sleep_and_the_screen_lock_each_follow_their_own_setting() {
+        let locks = |settings: &Settings, slept, screen_locked| Away { slept, screen_locked }.locks(settings);
         let mut settings = Settings::default();
-        assert!(!locks_with_the_computer(&settings, false, false));
-        assert!(locks_with_the_computer(&settings, true, false));
-        assert!(locks_with_the_computer(&settings, false, true));
+        assert!(!locks(&settings, false, false));
+        assert!(locks(&settings, true, false));
+        assert!(locks(&settings, false, true));
         settings.lock_with_screen = false;
-        assert!(!locks_with_the_computer(&settings, false, true));
-        assert!(locks_with_the_computer(&settings, true, true));
+        assert!(!locks(&settings, false, true));
+        assert!(locks(&settings, true, true));
         settings.lock_on_sleep = false;
-        assert!(!locks_with_the_computer(&settings, true, true));
+        assert!(!locks(&settings, true, true));
         settings.lock_with_screen = true;
-        assert!(!locks_with_the_computer(&settings, true, false));
+        assert!(!locks(&settings, true, false));
+    }
+
+    #[test]
+    fn a_screen_locked_while_the_vault_opens_locks_it_as_soon_as_it_is_open() {
+        let settings = Settings::default();
+        let mut away = Away {
+            screen_locked: true,
+            ..Away::default()
+        };
+        assert!(!away.settle(true).locks(&settings), "nothing to lock yet");
+        assert!(!away.settle(true).locks(&settings));
+        assert!(away.settle(false).locks(&settings), "the vault has just opened");
+        assert!(!away.settle(false).locks(&settings), "acted on once");
     }
 
     #[test]
