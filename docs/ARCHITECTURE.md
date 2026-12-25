@@ -18,7 +18,7 @@ run on their own threads (one listener, one per connection) and share state with
 | `src/main.rs` | the entry point: calls `scrigno::run` |
 | `src/lib.rs` | the module tree, the global allocator and `run`: applies hardening first, loads the interface language, parses `--screenshot` (with `--view`, `--dark`, `--size`, `--lang`), opens the window |
 | `src/hardening.rs` | best-effort process hardening (no core dumps, no debugger attach); Unix only |
-| `src/crypto/` | Secret Key, key derivation (Argon2id; legacy PBKDF2 for format 1), AES-256-GCM sealing with associated data |
+| `src/crypto/` | Secret Key, key derivation (Argon2id; legacy PBKDF2 for format 1), AES-256-GCM sealing with associated data, and `random`: the one place random values come from (the operating system's generator) |
 | `src/vault/` | items, settings, the decrypted `VaultData`, the on-disk envelope, `Session`, device key, rollback revision, backups and restore, CSV |
 | `src/generator/` | password generation, strength meter, word lists |
 | `src/ssh/` | key creation, import, export and signing; `agent/` serves keys over a local socket (`ipc`) |

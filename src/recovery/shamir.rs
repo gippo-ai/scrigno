@@ -6,8 +6,6 @@
 //! them.
 
 use super::gf256::{inv, mul};
-use rand::RngCore;
-use rand::rngs::OsRng;
 use zeroize::Zeroizing;
 
 /// One share: the point `x` (never 0, which is the secret) and one y byte per byte of the secret.
@@ -31,7 +29,7 @@ pub enum Error {
 
 /// Split `secret` into `count` shares, any `threshold` of which recover it.
 pub fn split(secret: &[u8], threshold: u8, count: u8) -> Result<Vec<Point>, Error> {
-    split_with(secret, threshold, count, |buf| OsRng.fill_bytes(buf))
+    split_with(secret, threshold, count, crate::crypto::random::fill)
 }
 
 /// `split` with the source of random coefficients given, so tests can fix it.

@@ -358,6 +358,12 @@ mod tests {
         assert!(check_all(&d.join("missing"), &hashes).is_err());
     }
 
+    /// A number no other case of this run has: each case writes a file of its own.
+    fn unique() -> u64 {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    }
+
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(64))]
 
@@ -370,7 +376,7 @@ mod tests {
         ) {
             let d = std::env::temp_dir().join(format!("scrigno-breach-prop-{}", std::process::id()));
             std::fs::create_dir_all(&d).unwrap();
-            let path = d.join(format!("{:x}.txt", rand::random::<u64>()));
+            let path = d.join(format!("{:x}.txt", unique()));
             let entries: Vec<(String, u64)> = members.iter().cloned().zip(1u64..).collect();
             write_list(&path, &entries, if crlf { "\r\n" } else { "\n" }, true, trailing);
             let mut list = BreachList::open(&path).unwrap();
@@ -387,7 +393,7 @@ mod tests {
         fn arbitrary_bytes_never_hang_or_panic(bytes in prop::collection::vec(any::<u8>(), 0..2000), seed in "[0-9A-F]{40}") {
             let d = std::env::temp_dir().join(format!("scrigno-breach-fuzz-{}", std::process::id()));
             std::fs::create_dir_all(&d).unwrap();
-            let path = d.join(format!("{:x}.bin", rand::random::<u64>()));
+            let path = d.join(format!("{:x}.bin", unique()));
             std::fs::write(&path, &bytes).unwrap();
             if let Ok(mut list) = BreachList::open(&path) {
                 let _ = list.lookup(&seed);

@@ -9,8 +9,6 @@ use argon2::{Algorithm, Argon2, Params, Version};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as B64;
 use hkdf::Hkdf;
-use rand::RngCore;
-use rand::rngs::OsRng;
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 use unicode_normalization::UnicodeNormalization;
@@ -118,7 +116,7 @@ impl KdfParams {
 
 fn random_salt() -> String {
     let mut salt = [0u8; SALT_LEN];
-    OsRng.fill_bytes(&mut salt);
+    super::random::fill(&mut salt);
     B64.encode(salt)
 }
 

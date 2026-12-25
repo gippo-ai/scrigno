@@ -7,10 +7,16 @@ use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Nonce};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as B64;
-use rand::RngCore;
-use rand::rngs::OsRng;
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
+
+/// The cipher wipes its key schedule and its authentication key when it is dropped: that is the `zeroize` feature
+/// of `aes-gcm`, which turns on the same in the `aes` and `ghash` it uses. Without it this does not compile, so
+/// a dependency update cannot lose the wiping unnoticed.
+const _: fn() = || {
+    fn wiped_when_dropped<T: zeroize::ZeroizeOnDrop>() {}
+    wiped_when_dropped::<Aes256Gcm>();
+};
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Sealed {
@@ -37,9 +43,9 @@ pub fn seal(key: &[u8; 32], plain: &[u8]) -> Sealed {
 pub fn seal_aad(key: &[u8; 32], plain: &[u8], aad: &[u8]) -> Sealed {
     let cipher = Aes256Gcm::new_from_slice(key).expect("key");
     let mut nonce = [0u8; 12];
-    OsRng.fill_bytes(&mut nonce);
+    super::random::fill(&mut nonce);
     let ct = cipher
-        .encrypt(Nonce::from_slice(&nonce), Payload { msg: plain, aad })
+        .encrypt(&Nonce::from(nonce), Payload { msg: plain, aad })
         .expect("encrypt");
     Sealed {
         nonce: B64.encode(nonce),
@@ -58,20 +64,17 @@ pub fn open_aad(key: &[u8; 32], sealed: &Sealed, aad: &[u8]) -> Option<Zeroizing
     if sealed.nonce.len() != 16 {
         return None;
     }
-    let nonce = B64.decode(&sealed.nonce).ok()?;
-    if nonce.len() != 12 {
-        return None;
-    }
+    let nonce: [u8; 12] = B64.decode(&sealed.nonce).ok()?.try_into().ok()?;
     let ct = B64.decode(&sealed.data).ok()?;
     cipher
-        .decrypt(Nonce::from_slice(&nonce), Payload { msg: &ct, aad })
+        .decrypt(&Nonce::from(nonce), Payload { msg: &ct, aad })
         .ok()
         .map(Zeroizing::new)
 }
 
 pub fn random_key() -> Zeroizing<[u8; 32]> {
     let mut k = Zeroizing::new([0u8; 32]);
-    OsRng.fill_bytes(&mut *k);
+    super::random::fill(&mut *k);
     k
 }
 

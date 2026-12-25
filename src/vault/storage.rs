@@ -170,13 +170,12 @@ pub fn write_private(path: &std::path::Path, content: &str) -> std::io::Result<(
 /// next to the same target nor delete a file a person keeps beside it, and it is removed again if anything fails, so a
 /// failed export never leaves its secret behind as `*.tmp`.
 pub fn write_private_bytes(path: &std::path::Path, content: &[u8]) -> std::io::Result<()> {
-    use rand::RngCore;
     use std::io::Write;
     if let Some(p) = path.parent() {
         std::fs::create_dir_all(p)?;
     }
     let mut nonce = [0u8; 8];
-    rand::rngs::OsRng.fill_bytes(&mut nonce);
+    crate::crypto::random::fill(&mut nonce);
     let name = path
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())

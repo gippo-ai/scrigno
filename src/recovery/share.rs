@@ -8,8 +8,6 @@
 use super::shamir::{self, Point};
 use crate::crypto::normalize_secret_key;
 use data_encoding::BASE32_NOPAD;
-use rand::RngCore;
-use rand::rngs::OsRng;
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
@@ -186,7 +184,7 @@ pub fn create(secret_key: &str, threshold: u8, count: u8) -> Result<ShareSet, Re
     }
     let points = shamir::split(norm.as_bytes(), threshold, count).map_err(|_| RecoveryError::BadParameters)?;
     let mut set = [0u8; 3];
-    OsRng.fill_bytes(&mut set);
+    crate::crypto::random::fill(&mut set);
     let shares = points
         .into_iter()
         .map(|p| {

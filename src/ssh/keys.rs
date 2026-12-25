@@ -7,7 +7,6 @@ use rsa::sha2;
 use ssh_encoding::Encode;
 use ssh_key::private::{KeypairData, RsaKeypair};
 use ssh_key::{Algorithm, HashAlg, LineEnding, PrivateKey};
-use ssh_sha1 as sha1;
 
 /// RSA sizes offered and accepted (strings "RSA <2048-bit" / "RSA >4096-bit" mark the rest unsupported).
 pub const RSA_SIZES: [u32; 3] = [2048, 3072, 4096];

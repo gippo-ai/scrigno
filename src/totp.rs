@@ -1,6 +1,6 @@
 //! One-time passwords (RFC 6238). Defaults are the RFC's and every authenticator's: 6 digits, 30 s, SHA-1.
 
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Algo {
@@ -178,6 +178,30 @@ mod tests {
         let p = Totp::parse("otpauth://totp/Ex:alice?secret=JBSWY3DPEHPK3PXP&issuer=Ex").unwrap();
         assert_eq!(p.issuer, "Ex");
         assert_eq!(p.digits, 6);
+    }
+
+    #[test]
+    fn every_hash_gives_the_published_codes() {
+        // RFC 6238 appendix B (SHA-1, SHA-256, SHA-512: the secret is "1234567890" repeated to the hash's length);
+        // the SHA-384 line and the third time are the same construction, worked out with another implementation
+        for (algo, len, codes) in [
+            (Algo::Sha1, 20, ["94287082", "07081804", "65353130"]),
+            (Algo::Sha256, 32, ["46119246", "68084774", "77737706"]),
+            (Algo::Sha384, 48, ["12260385", "93607533", "33578931"]),
+            (Algo::Sha512, 64, ["90693936", "25091201", "47863826"]),
+        ] {
+            let t = Totp {
+                secret: b"1234567890".iter().copied().cycle().take(len).collect(),
+                digits: 8,
+                period: 30,
+                algo,
+                issuer: String::new(),
+                account: String::new(),
+            };
+            for (time, code) in [59, 1111111109, 20000000000].into_iter().zip(codes) {
+                assert_eq!(t.code_at(time), code, "{len} byte secret at {time}");
+            }
+        }
     }
 
     /// An address pasted from anywhere is untrusted input.

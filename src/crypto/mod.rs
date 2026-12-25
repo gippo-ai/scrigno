@@ -2,11 +2,13 @@
 //!
 //! `secret_key` makes and parses the Secret Key, `kdf` derives the unlock key from it and the master
 //! password (Argon2id, plus the legacy PBKDF2 of format 1 files), `seal` encrypts with AES-256-GCM and
-//! associated data. Keys are returned in `Zeroizing` wrappers so they are wiped when dropped.
+//! associated data, `random` is where every random value comes from (the system's generator). Keys are
+//! returned in `Zeroizing` wrappers so they are wiped when dropped.
 //! Format 1 follows the two-secret key derivation described in 1Password's public security white paper
 //! (PBKDF2 for the password, HKDF for the Secret Key); it is only read, to upgrade old files.
 
 mod kdf;
+pub mod random;
 mod seal;
 mod secret_key;
 

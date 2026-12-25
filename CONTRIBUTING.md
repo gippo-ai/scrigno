@@ -74,7 +74,7 @@ src/
 ├── main.rs        the entry point: calls `run`
 ├── lib.rs         every module, and `run`: hardening, the command line, window setup
 ├── i18n/          interface language: English (default) or Italian, the t!/tf! text pairs
-├── crypto/        Argon2id KDF, Secret Key, AES-256-GCM sealing with associated data
+├── crypto/        Argon2id KDF, Secret Key, AES-256-GCM sealing with associated data, random values
 ├── demo.rs        sample vault for the screenshot
 ├── fuzz_api.rs    entry points for the fuzzers in fuzz/ (only compiled when fuzzing)
 ├── hardening.rs   no core dumps, no debugger attach (Unix only)

@@ -1,9 +1,6 @@
 //! The Secret Key: a 128-bit device-independent secret that is mixed into the unlock key, so a stolen
 //! vault file cannot be attacked with the master password alone.
 
-use rand::RngCore;
-use rand::rngs::OsRng;
-
 /// Secret Key alphabet (no 0, 1, I, O, U).
 pub const SECRET_KEY_ALPHABET: &[u8] = b"23456789ABCDEFGHJKLMNPQRSTVWXYZ";
 /// Secret Key version prefix.
@@ -34,7 +31,7 @@ fn random_chars(n: usize) -> String {
     let alpha = SECRET_KEY_ALPHABET.len() as u32;
     while out.len() < n {
         let mut b = [0u8; 1];
-        OsRng.fill_bytes(&mut b);
+        super::random::fill(&mut b);
         // rejection sampling to avoid bias
         let v = b[0] as u32;
         if v < 256 - (256 % alpha) {

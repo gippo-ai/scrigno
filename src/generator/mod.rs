@@ -11,8 +11,7 @@ mod words_it;
 pub use settings::{GenType, GeneratorSettings, Separator, WordLanguage};
 pub use strength::{Strength, strength_from_bits, strength_of};
 
-use rand::Rng;
-use rand::rngs::OsRng;
+use crate::crypto::random;
 use words_en::WORDS;
 use words_it::{WORDS_IT, syllables};
 
@@ -29,7 +28,7 @@ fn without_look_alike(s: &str) -> Vec<char> {
 }
 
 fn pick<T: Copy>(pool: &[T]) -> T {
-    pool[OsRng.gen_range(0..pool.len())]
+    pool[random::below(pool.len())]
 }
 
 /// log2 of the number of strings of length n over a pool of `pool` characters that contain at
@@ -100,7 +99,7 @@ pub fn generate(s: &GeneratorSettings) -> (String, f32) {
             let mut bits = n as f32 * (list.len() as f32).log2();
             if s.capitalize {
                 // one randomly chosen word is capitalised: + log2(n) bits (which of the n words)
-                let i = OsRng.gen_range(0..parts.len());
+                let i = random::below(parts.len());
                 let mut c = parts[i].chars();
                 if let Some(f) = c.next() {
                     parts[i] = f.to_uppercase().collect::<String>() + c.as_str();
