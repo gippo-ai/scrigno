@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.11.0](https://github.com/gippo-ai/scrigno/compare/v0.10.1...v0.11.0) (2026-12-25)
+
+### Features
+
+* hold ECDSA and post-quantum SSH keys ([7e3578b](https://github.com/gippo-ai/scrigno/commit/7e3578b2490d254d36c49c01de770215a081be27))
+
 ## [0.10.1](https://github.com/gippo-ai/scrigno/compare/v0.10.0...v0.10.1) (2026-12-25)
 
 ### Bug Fixes
