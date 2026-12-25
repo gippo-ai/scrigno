@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.3](https://github.com/gippo-ai/scrigno/compare/v0.9.2...v0.9.3) (2026-12-25)
+
+### Bug Fixes
+
+* **deps:** bump dirs from 6.0.0 to 7.0.0 ([ab99fa6](https://github.com/gippo-ai/scrigno/commit/ab99fa60b75e3ae38c2ad6dc9b55a256daad792b))
+* **deps:** bump the rust-crates group across 1 directory with 6 updates ([69c7e61](https://github.com/gippo-ai/scrigno/commit/69c7e614f3bdd4d6d6d75e401ca78eb7d2eb20c4))
+
 ## [0.9.2](https://github.com/gippo-ai/scrigno/compare/v0.9.1...v0.9.2) (2026-12-25)
 
 ### Bug Fixes
