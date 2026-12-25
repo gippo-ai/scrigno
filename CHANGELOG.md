@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.10.1](https://github.com/gippo-ai/scrigno/compare/v0.10.0...v0.10.1) (2026-12-25)
+
+### Bug Fixes
+
+* lock the vault when the screen is locked while it is being opened ([26d0c33](https://github.com/gippo-ai/scrigno/commit/26d0c3353a394f4cadf5929215754f3ffaa3e65a))
+
 ## [0.10.0](https://github.com/gippo-ai/scrigno/compare/v0.9.4...v0.10.0) (2026-12-25)
 
 ### Features
