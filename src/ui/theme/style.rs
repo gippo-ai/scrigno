@@ -100,7 +100,7 @@ fn visuals(p: &Palette) -> egui::Visuals {
     v.faint_bg_color = p.raised;
     // text fields: the lifted white surface, with a hairline
     v.extreme_bg_color = p.raised;
-    v.code_bg_color = p.code;
+    v.code.bg_color = p.code;
     v.hyperlink_color = p.accent_text;
     // hints and placeholders keep 4.5:1
     v.weak_text_color = Some(p.muted);

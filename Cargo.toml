@@ -3,7 +3,7 @@ name = "scrigno"
 version = "0.9.3"
 edition = "2024"
 # the toolchain pinned in rust-toolchain.toml: the only compiler CI builds and tests with
-rust-version = "1.97"
+rust-version = "1.100"
 description = "Local-first password manager with a built-in SSH agent"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/gippo-ai/scrigno"
@@ -13,7 +13,7 @@ publish = false
 [dependencies]
 # eframe's defaults minus `links` (opens URLs in a browser: nothing here does) and `web_screen_reader` (web only).
 # `system_fonts` stays: it is the fallback for scripts Inter has no glyphs for (CJK titles, for example).
-eframe = { version = "0.37", default-features = false, features = [
+eframe = { version = "0.38", default-features = false, features = [
     "accesskit",
     "clipboard",
     "default_fonts",
@@ -58,7 +58,7 @@ sha2 = "0.11"
 rand = { version = "0.10", default-features = false, features = ["sys_rng", "unbiased"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-toml = "0.8"
+toml = "1"
 base64 = "0.22"
 data-encoding = "2"
 zeroize = { version = "1", features = ["derive"] }

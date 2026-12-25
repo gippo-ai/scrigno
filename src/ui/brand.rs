@@ -135,7 +135,7 @@ mod tests {
     fn a_transparent_edge_stays_transparent() {
         let img = vector::rasterise(SYMBOL, 64, 64).expect("symbol");
         // the corner of the symbol's square canvas is empty
-        let corner = img.pixels[0];
+        let corner = img.pixels()[0];
         assert_eq!(corner.a(), 0, "{corner:?}");
     }
 }

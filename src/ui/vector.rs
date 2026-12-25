@@ -91,7 +91,7 @@ pub(super) fn paint(
 /// How much ink an image holds (the sum of its alpha).
 #[cfg(test)]
 pub(super) fn alpha_sum(image: &ColorImage) -> u64 {
-    image.pixels.iter().map(|p| u64::from(p.a())).sum()
+    image.pixels().iter().map(|p| u64::from(p.a())).sum()
 }
 
 #[cfg(test)]
@@ -114,7 +114,7 @@ mod tests {
     fn a_square_svg_fills_the_pixels_it_is_given() {
         let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#fff"/></svg>"##;
         let image = rasterise(svg, 7, 3).expect("renders");
-        assert_eq!(image.size, [7, 3]);
+        assert_eq!(image.resolution(), [7, 3]);
         assert_eq!(alpha_sum(&image), 7 * 3 * 255);
     }
 

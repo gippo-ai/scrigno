@@ -254,11 +254,8 @@ impl App {
             let path = shot.path.clone();
             let done = shot.done.clone();
             ctx.request_screenshot(move |img| {
-                let [w, h] = img.size;
-                let mut buf = Vec::with_capacity(w * h * 4);
-                for p in &img.pixels {
-                    buf.extend_from_slice(&p.to_array());
-                }
+                let [w, h] = img.resolution();
+                let buf = img.as_raw().to_vec();
                 if let Some(dir) = path.parent() {
                     let _ = std::fs::create_dir_all(dir);
                 }

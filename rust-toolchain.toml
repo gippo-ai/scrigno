@@ -1,5 +1,5 @@
 # Pinned so local builds and CI lint with the same compiler. Dependabot ("rust-toolchain" ecosystem) bumps it.
 [toolchain]
-channel = "1.97.1"
+channel = "1.100.1"
 profile = "minimal"
 components = ["rustfmt", "clippy"]
