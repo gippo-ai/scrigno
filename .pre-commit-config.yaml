@@ -30,9 +30,9 @@ repos:
       - id: check-yaml
       # Scrigno handles SSH keys: never let a private key into the repository
       - id: detect-private-key
-        # naive substring match: these two files only mention the PEM markers (format detection, UI hint);
+        # naive substring match: these files only mention the PEM markers (format detection, UI hint, a test);
         # gitleaks below still scans them for actual key bodies
-        exclude: ^(src/(ssh/keys|ui/detail/ssh_editor)\.rs|fuzz/seeds/ssh_key_import/.*)$
+        exclude: ^(src/(ssh/keys|ui/detail/ssh_editor|vault/item)\.rs|fuzz/seeds/ssh_key_import/.*)$
       # the fuzzers' starting inputs are exact bytes: a final newline or an LF added here would change them
       - id: end-of-file-fixer
         exclude: ^fuzz/seeds/

@@ -154,7 +154,7 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
   tests and OpenSSH interoperability tests.
 - Pre-commit: the cargo hooks use `language: system`, so `cargo` must be on PATH (GUI git clients often miss
   `~/.cargo/bin`). The commit type must be lower case (`Feat:` is accepted by conventional-pre-commit but never
-  releases, so `commit-type-lowercase` rejects it). `detect-private-key` skips `ssh/keys.rs` and `ssh_editor.rs`
-  (they only mention PEM markers); `.gitleaks.toml` allowlists the fake Stripe key in `src/demo.rs`.
+  releases, so `commit-type-lowercase` rejects it). `detect-private-key` skips `ssh/keys.rs`, `ssh_editor.rs` and
+  `vault/item.rs` (they only mention PEM markers); `.gitleaks.toml` allowlists the fake Stripe key in `src/demo.rs`.
 - CodeQL, dependency review and build attestations only run when the repo is public (private repos need paid
   GitHub features); the jobs skip themselves via `github.event.repository.private`.
