@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.9.2](https://github.com/gippo-ai/scrigno/compare/v0.9.1...v0.9.2) (2026-12-25)
+
+### Bug Fixes
+
+* **deps:** move the vault cryptography to the current RustCrypto generation ([3731b8d](https://github.com/gippo-ai/scrigno/commit/3731b8dfc84e9ffcd95adbe7f82beb848716f391))
+
 ## [0.9.1](https://github.com/gippo-ai/scrigno/compare/v0.9.0...v0.9.1) (2026-12-25)
 
 ### Bug Fixes
