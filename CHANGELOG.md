@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.9.4](https://github.com/gippo-ai/scrigno/compare/v0.9.3...v0.9.4) (2026-12-25)
+
+### Bug Fixes
+
+* **deps:** update eframe to 0.38, toml to 1 and the compiler to Rust 1.100 ([798ce25](https://github.com/gippo-ai/scrigno/commit/798ce2536ea63290b404fbe2ba1b5ecb022e386f))
+
 ## [0.9.3](https://github.com/gippo-ai/scrigno/compare/v0.9.2...v0.9.3) (2026-12-25)
 
 ### Bug Fixes
