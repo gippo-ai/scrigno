@@ -1,7 +1,8 @@
 //! Standing approvals: what they cover, what they never cover, when they end, and how a flood of requests is held back.
 
-use super::super::protocol::{SSH_AGENT_FAILURE, SSH_AGENT_SIGN_RESPONSE};
-use super::super::request::tests::key as new_key;
+use super::super::protocol::{SSH_AGENT_FAILURE, SSH_AGENT_SIGN_RESPONSE, SSH_AGENT_SUCCESS, put_string};
+use super::super::request::SESSION_BIND;
+use super::super::request::tests::{bind_body, key as new_key};
 use super::super::server::Conn;
 use super::behaviour::{
     Person, agent_with, approves, bind, declines, login, sign_msg, sign_request, sshsig, this_program,
@@ -179,6 +180,65 @@ fn what_cannot_be_scoped_is_asked_every_time_even_after_being_approved() {
         }
     }
     assert_eq!(agent.with(|s| s.approvals.len()), 0, "nothing was remembered");
+}
+
+/// Sign a Git commit with an approval that lasts, so that any later request for the same is answered without asking.
+fn approve_git_until_lock(agent: &Agent, blob: &[u8]) {
+    let person = approves(agent);
+    let reply = agent.handle(&mut this_program(), &sign_msg(blob, &sshsig("git"), 0));
+    assert_eq!(reply[0], SSH_AGENT_SIGN_RESPONSE);
+    assert!(person.asked().is_some());
+    assert_eq!(agent.approval_count(), 1);
+}
+
+#[test]
+fn a_binding_that_cannot_be_verified_keeps_standing_approvals_off_the_connection() {
+    let (agent, blob) = agent_with(KeyGenType::Ed25519, false);
+    approve_git_until_lock(&agent, &blob);
+
+    // the client says the connection is forwarded, in a binding whose signature the agent cannot check
+    let (host, _) = new_key();
+    let mut msg = vec![27u8];
+    put_string(&mut msg, SESSION_BIND.as_bytes());
+    let mut body = bind_body(&host, &[1; 32], true);
+    let last_of_signature = body.len() - 2;
+    body[last_of_signature] ^= 1;
+    msg.extend(body);
+    let mut conn = this_program();
+    assert_eq!(agent.handle(&mut conn, &msg), vec![SSH_AGENT_FAILURE]);
+    // a good binding afterwards does not make up for it
+    assert_eq!(bind(&agent, &mut conn, &host, &[2; 32], false), vec![SSH_AGENT_SUCCESS]);
+
+    let person = declines(&agent);
+    assert_eq!(
+        agent.handle(&mut conn, &sign_msg(&blob, &sshsig("git"), 0)),
+        vec![SSH_AGENT_FAILURE]
+    );
+    let asked = person.asked().expect("the person is asked");
+    assert!(sign_request(&asked).always_ask && !sign_request(&asked).ask_reason.is_empty());
+}
+
+#[test]
+fn a_binding_refused_because_the_connection_is_full_keeps_standing_approvals_off_it() {
+    let (agent, blob) = agent_with(KeyGenType::Ed25519, false);
+    approve_git_until_lock(&agent, &blob);
+
+    let (host, _) = new_key();
+    let mut conn = this_program();
+    let mut session = 0u8;
+    while bind(&agent, &mut conn, &host, &[session; 32], false) == vec![SSH_AGENT_SUCCESS] {
+        session += 1;
+    }
+
+    let person = declines(&agent);
+    assert_eq!(
+        agent.handle(&mut conn, &sign_msg(&blob, &sshsig("git"), 0)),
+        vec![SSH_AGENT_FAILURE]
+    );
+    assert!(
+        person.asked().is_some(),
+        "what the refused binding said about forwarding is not known"
+    );
 }
 
 #[test]

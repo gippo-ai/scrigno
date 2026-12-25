@@ -31,6 +31,9 @@ pub(super) struct Conn {
     /// Some session on this connection came through agent forwarding. Kept apart from `bindings` and never cleared,
     /// so nothing sent later on the connection can make it look local again.
     forwarded: bool,
+    /// A binding on this connection was refused (a host key or signature that cannot be checked, or one too many). It may
+    /// have been the one saying that the connection is forwarded, so this is never cleared either.
+    binding_refused: bool,
 }
 
 impl Conn {
@@ -43,6 +46,7 @@ impl Conn {
             exe: None,
             bindings: vec![],
             forwarded: false,
+            binding_refused: false,
         }
     }
 
@@ -166,13 +170,15 @@ impl Agent {
             SSH_AGENTC_EXTENSION => match r.string().as_deref() {
                 Some(name) if name == SESSION_BIND.as_bytes() => match parse_session_bind(&mut r) {
                     // a full connection refuses more (as OpenSSH's agent does) rather than forget an older binding
-                    Some(_) if conn.bindings.len() >= MAX_BINDINGS => vec![SSH_AGENT_FAILURE],
-                    Some(binding) => {
+                    Some(binding) if conn.bindings.len() < MAX_BINDINGS => {
                         conn.forwarded |= binding.forwarded;
                         conn.bindings.push(binding);
                         vec![SSH_AGENT_SUCCESS]
                     }
-                    None => vec![SSH_AGENT_FAILURE],
+                    _ => {
+                        conn.binding_refused = true;
+                        vec![SSH_AGENT_FAILURE]
+                    }
                 },
                 _ => vec![SSH_AGENT_FAILURE],
             },
@@ -257,6 +263,13 @@ impl Agent {
                 "Forwarded connection (agent forwarding): it must be confirmed every time.",
                 "Connessione inoltrata (agent forwarding): va confermata ogni volta."
             )
+        } else if conn.binding_refused {
+            t!(
+                "The server behind this connection could not be verified, so the request may come from another computer: \
+                 it must be confirmed every time.",
+                "Non è stato possibile verificare il server di questa connessione, quindi la richiesta potrebbe arrivare \
+                 da un altro computer: va confermata ogni volta."
+            )
         } else if confirm_each_use {
             t!(
                 "This key is set to ask for confirmation on every use.",
@@ -274,7 +287,8 @@ impl Agent {
         let summary = summarize(&classified.kind, host.as_ref());
 
         // a standing approval covers this key, this very login or kind of signature, this program (by content) and this
-        // terminal session; it never covers a forwarded connection, a key set to ask every time, or what has no scope
+        // terminal session; it never covers a connection that is or may be forwarded, a key set to ask every time, or
+        // what has no scope
         let exe = conn.exe_hash();
         let approved = !always_ask
             && self.with(|s| {

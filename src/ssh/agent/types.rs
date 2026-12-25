@@ -106,7 +106,8 @@ pub struct Pending {
 /// server key) or the kind of signature the person was shown. An approval never stretches to a different one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Scope {
-    /// A login as `user` to the server whose host key has this fingerprint (verified through the session binding).
+    /// A login as `user` to the server whose host key has this fingerprint: verified through the session binding, or
+    /// named in the signed data, which is then of no use on any other server.
     Login { user: String, host: String },
     /// A signature with this SSHSIG namespace (`git`, `file`, ...).
     Sshsig { namespace: String },

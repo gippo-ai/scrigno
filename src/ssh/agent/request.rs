@@ -10,6 +10,7 @@
 use super::protocol::Reader;
 use signature::Verifier;
 use ssh_encoding::Encode;
+use ssh_key::public::KeyData;
 use ssh_key::{HashAlg, PublicKey, Signature};
 use std::path::Path;
 
@@ -124,6 +125,16 @@ pub(super) struct Binding {
     pub forwarded: bool,
 }
 
+/// The key in a host key blob. A server with a certificate sends that instead of its bare key: the session is signed by
+/// the key inside it, whose fingerprint is also the one OpenSSH shows.
+fn host_key_data(blob: &[u8]) -> Option<KeyData> {
+    let key = KeyData::from(PublicKey::from_bytes(blob).ok()?);
+    Some(match key.certificate() {
+        Some(certificate) => certificate.public_key().clone(),
+        None => key,
+    })
+}
+
 /// Parse the body of a `session-bind@openssh.com` request (after the extension name) and verify it:
 /// the server's host key must really have signed the session identifier.
 pub(super) fn parse_session_bind(r: &mut Reader) -> Option<Binding> {
@@ -134,9 +145,9 @@ pub(super) fn parse_session_bind(r: &mut Reader) -> Option<Binding> {
     if !r.is_empty() {
         return None;
     }
-    let key = PublicKey::from_bytes(&host_key).ok()?;
+    let key = host_key_data(&host_key)?;
     let sig = Signature::try_from(signature.as_slice()).ok()?;
-    key.key_data().verify(&session_id, &sig).ok()?;
+    key.verify(&session_id, &sig).ok()?;
     Some(Binding {
         fingerprint: key.fingerprint(HashAlg::Sha256).to_string(),
         session_id,
@@ -147,12 +158,7 @@ pub(super) fn parse_session_bind(r: &mut Reader) -> Option<Binding> {
 
 /// `SHA256:...` of a host key blob, when it parses.
 pub(super) fn fingerprint_of(host_key: &[u8]) -> Option<String> {
-    Some(
-        PublicKey::from_bytes(host_key)
-            .ok()?
-            .fingerprint(HashAlg::Sha256)
-            .to_string(),
-    )
+    Some(host_key_data(host_key)?.fingerprint(HashAlg::Sha256).to_string())
 }
 
 /// Host names `known_hosts` lists for this key. Hashed entries (`|1|...`), markers (`@revoked`,
@@ -351,6 +357,31 @@ pub(in crate::ssh::agent) mod tests {
         assert!(b.forwarded);
         assert!(b.fingerprint.starts_with("SHA256:"));
         assert_eq!(fingerprint_of(&host_blob), Some(b.fingerprint));
+    }
+
+    #[test]
+    fn a_binding_is_verified_for_every_kind_of_host_key_sshd_makes() {
+        use ssh_key::EcdsaCurve::{NistP256, NistP384, NistP521};
+        for algorithm in [
+            Algorithm::Ed25519,
+            Algorithm::Rsa {
+                hash: Some(HashAlg::Sha512),
+            },
+            Algorithm::Ecdsa { curve: NistP256 },
+            Algorithm::Ecdsa { curve: NistP384 },
+            Algorithm::Ecdsa { curve: NistP521 },
+        ] {
+            let mut rng = ssh_key::rand_core::UnwrapErr(getrandom::SysRng);
+            let host = PrivateKey::random(&mut rng, algorithm.clone())
+                .unwrap_or_else(|e| panic!("no support for {algorithm}: {e}"));
+            let mut body = bind_body(&host, &[9; 32], true);
+            let binding = parse_session_bind(&mut Reader::new(&body));
+            assert!(binding.is_some_and(|b| b.forwarded), "{algorithm}");
+            // and it is a check, not a nod: another session id does not pass
+            let at = body.windows(32).position(|w| w == [9u8; 32]).unwrap();
+            body[at] ^= 1;
+            assert!(parse_session_bind(&mut Reader::new(&body)).is_none(), "{algorithm}");
+        }
     }
 
     #[test]

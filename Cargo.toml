@@ -28,7 +28,17 @@ winit = "0.30"
 # eframe's `clipboard` feature turns on arboard's image support anyway; this only avoids asking for more
 arboard = { version = "3", default-features = false }
 image = { version = "0.25", default-features = false, features = ["png"] }
-ssh-key = { version = "0.7", features = ["ed25519", "rsa", "encryption", "getrandom", "std"] }
+# p256, p384 and p521 are for checking the signature of servers with an ECDSA host key; the agent holds no such keys
+ssh-key = { version = "0.7", features = [
+    "ed25519",
+    "encryption",
+    "getrandom",
+    "p256",
+    "p384",
+    "p521",
+    "rsa",
+    "std",
+] }
 rsa = { version = "0.10", features = ["pkcs1v15", "sha1"] }
 getrandom = { version = "0.4", features = ["sys_rng"] }
 ssh-sha1 = { package = "sha1", version = "0.11", features = ["oid"] }

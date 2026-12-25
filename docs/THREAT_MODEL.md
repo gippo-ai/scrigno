@@ -51,8 +51,11 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
   from the verified `session-bind@openssh.com` extension or the host-bound login, the server's host key and its
   `known_hosts` name), a Git or file signature (SSHSIG), or "not recognised", which is flagged. A connection that
   came through agent forwarding is asked every time (once a binding says so, the connection stays marked as forwarded, and
-  a connection holding 16 bindings refuses more instead of forgetting old ones), and so is any key set to "confirm each
-  use" (in any item holding that key), and so is anything
+  a connection holding 16 bindings refuses more instead of forgetting old ones). A connection with a binding that was
+  refused, because the server's signature could not be checked or the connection was full, may be a forwarded one, so it is
+  asked every time too. Signatures of Ed25519, RSA and ECDSA host keys, bare or inside a host certificate, can be checked.
+  Asked every time are also any key set to "confirm each
+  use" (in any item holding that key), and anything
   whose server or purpose cannot be established (unrecognised data, a login with no verified server). A standing approval
   is tied to the key, to the **login or kind of signature that was shown** (user and server, or the SSHSIG namespace), to
   the program's SHA-256 (the change time is part of the cache key, so a restored modification time does not reuse an old
@@ -191,9 +194,11 @@ Stated plainly, so you can weigh them:
   signed the session); the *name* is only what `known_hosts` says about that key, and any program of the user can add a
   line to that file, so the name is a hint and is labelled as one. Hashed entries show the fingerprint only. Clients that send
   neither a session binding nor a host-bound login are shown as "server not identified" and are asked every time. Whether a
-  connection is forwarded is known only if the client says so in its session binding. Destination constraints
+  connection is forwarded is known only if the client sends a session binding: one that sends none (OpenSSH before 8.9)
+  looks local. A server with another kind of host key (post-quantum, FIDO) cannot be verified and is asked about every
+  time. The authority behind a host certificate is not checked, only the key inside it. Destination constraints
   (`ssh-add -h`) are not enforced.
-- **The agent serves Ed25519 and RSA keys only** (no ECDSA, no FIDO security keys), 
+- **The agent serves Ed25519 and RSA keys only** (no ECDSA, no FIDO security keys).
   The activity log is sealed in the vault, but whoever holds the master password and Secret Key can rewrite it.
 - **A secret handed to a script or an AI agent is out of Scrigno's hands.** The command it feeds can print it, store
   it, send it to a model provider or put it in a log; the environment of a process started by `run` is readable by
