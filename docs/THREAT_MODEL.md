@@ -30,15 +30,21 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
   field forgets its undo history as soon as it is drawn: after a lock, Cmd+Z cannot bring a wiped password back. This covers
   freed memory, not memory still in use: a live secret is readable by anything that can read the process, and nothing is
   pinned against swap. On Linux and macOS core dumps are disabled, and debuggers cannot attach to a Linux process or a macOS
-  release build; Windows has no such step.
+  release build. On Windows the process has an access list of its own: your other programs may end it, wait for it and ask
+  which program it is, but not open it to read or write its memory, copy its handles or attach a debugger, and the
+  crash reports Windows makes leave out the heap (limits: see gaps).
 - **New device caches use only the system keystore.** If the keystore is unavailable, the user must enter the
   key manually. Older installations may still have a plaintext `device-secret-key` beside the vault. A successful
   unlock with that cache attempts migration, with read-back verification before removing the matching file.
   A rollback warning defers caching. Deletion is not secure erasure and does not reach snapshots or old backups.
-- **Locking.** Idle timeout (counting time asleep), lock on wake from sleep, manual lock (⌘⇧L), lock on quit. The timers,
-  the lock on wake and the clipboard clearing run even while the window is minimised or covered, when the toolkit draws
+- **Locking.** Idle timeout (counting time asleep), lock on wake from sleep, lock when the screen is locked or the
+  session is left to another user (asked of the system once a second), manual lock (⌘⇧L), lock on quit. The timers,
+  the lock on wake or with the screen and the clipboard clearing run even while the window is minimised or covered, when the toolkit draws
   nothing. Locking also closes every window that shows a key or shares, empties half-typed passwords and clears a copied
   secret from the clipboard at once.
+- **Screen captures (Windows only).** The window asks Windows to leave it out of screenshots, recordings and screen sharing.
+  It is on by default, always on while the vault is locked, and a setting turns it off for an open vault. It protects
+  against capturing by accident or by an ordinary program, not against malware that can reach the screen another way.
 - **Clipboard.** Copies are marked to stay out of clipboard history and cloud clipboards, and cleared after 90 s by default. If the protected write fails, copying is refused.
 - **Rollback and lost updates.** Saves are counted inside the sealed contents. A vault older than the newest one this
   device has opened is flagged before ordinary saves, CLI access or SSH signing. A format 1 migration keeps the
@@ -108,7 +114,7 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
   withdrawn from the window. Stopping kills the command's whole process
   group on Unix and its process tree on Windows (`taskkill /T`). Unlike `run`, which becomes the command,
   `scrigno mcp` holds the secrets in its own memory until the command ends, to conceal them; the process is hardened
-  like the app (on Linux and macOS no core dumps, and no debugger attach in release builds) and wipes them when done.
+  like the app (core dumps, debuggers, and on Windows the access list) and wipes them when done.
 - **Hostile input is tested.** The parsers that read untrusted text or bytes (CSV, `otpauth://` addresses, pasted
   keys, `agent.toml`, SSH agent messages, damaged vault files) have property tests that run with the normal test
   suite: they must never panic, and what is exported must import back unchanged. On top of that they are fuzzed with
@@ -118,8 +124,8 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
   signed checksum list, the release notes). CI runs every target nightly, from the corpus earlier runs grew. A hang or
   an out-of-memory counts as a failure, not only a panic; for instance an encrypted key that asks for more than 256
   rounds of key stretching is refused instead of freezing the window.
-- **`unsafe` is rationed.** It is denied by default; only the process hardening, the agent's peer lookup and the
-  wipe-on-drop text buffer allow it, and every block carries a `SAFETY` comment (enforced by Clippy).
+- **`unsafe` is rationed.** It is denied by default; only the few modules that call the system directly or wipe
+  memory allow it ([the list](ARCHITECTURE.md#rules-the-code-relies-on)), and every block carries a `SAFETY` comment (enforced by Clippy).
 - **Breach checking stays offline.** The security review can flag passwords found in a leaked-password list, but Scrigno never asks
   a service: you download Have I Been Pwned's "Pwned Passwords" (the SHA-1 list ordered by hash) yourself, and a lookup is a
   binary search over the file, which is never loaded. A password's SHA-1 exists only in memory, is wiped after the lookup, and is
@@ -147,9 +153,9 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
 | --- | --- | --- | --- |
 | 1 | Obtains `vault.scrigno` (stolen laptop disk, cloud backup, shared folder) | Offline guessing | Needs the Secret Key too (check for legacy plaintext caches). Without it, guessing is infeasible. |
 | 2 | Obtains the vault **and** the Secret Key (leaked Emergency Kit, full-disk image including the keystore) | Offline guessing of the master password | Resistance is the master password's strength under Argon2id. Weak password: lost. |
-| 3 | Physical access to a locked or sleeping machine | Opens the lid, reads memory later | Locked on wake and on idle. Memory is wiped on lock, but not locked against swap (see gaps). |
+| 3 | Physical access to a locked or sleeping machine | Opens the lid, reads memory later | Locked on wake, with the screen and on idle. Memory is wiped on lock, but not locked against swap (see gaps). |
 | 4 | Malware as the same user, vault **locked** | Reads the data directory, queries the keystore | Sees nothing in the vault. But it can usually read the Secret Key: the macOS Keychain may prompt, while on Linux (Secret Service) and Windows (Credential Manager) any process of the user can read it without a prompt. Then this is adversary 2: the master password is all that stands in the way. |
-| 5 | Malware as the same user, vault **unlocked** | Watches the clipboard, talks to the agent socket, screen-scrapes, logs keys | **Largely out of scope.** Core dumps are blocked on Linux and macOS, and debugger attach on Linux and macOS release builds (neither on Windows), and the agent asks the person before each new application or terminal session signs (and says what it is signing). A keylogger or screen reader defeats the whole design. |
+| 5 | Malware as the same user, vault **unlocked** | Watches the clipboard, talks to the agent socket, screen-scrapes, logs keys | **Largely out of scope.** Core dumps are blocked on Linux and macOS, debugger attach on Linux and macOS release builds, and opening the process to read its memory on Windows; the agent asks the person before each new application or terminal session signs (and says what it is signing). A keylogger or screen reader defeats the whole design. |
 | 6 | Replaces or rewrites the vault file | Swaps in an older copy, edits bytes, truncates | Edits and truncation fail authentication. An older copy is flagged as a rollback (with a keystore; without one the counter sits beside the file and only catches accidents). |
 | 7 | Hostile input | A crafted CSV, `otpauth://` address, pasted key or `agent.toml`; arbitrary bytes on the agent socket; a damaged vault file | Refused or handled without a crash: see "Hostile input is tested". The agent socket is `0600` (on Windows its pipe lets in your account alone). Property tests and nightly fuzzing cover the parsers (see "Hostile input is tested"), not the behaviour built on them. |
 | 8 | Supply chain | A malicious dependency or CI change, a tampered release | `cargo deny` (advisories, licenses, sources), actions pinned by commit SHA, `--locked` builds, checksums on releases signed with the release key (what the in-app updater checks), a CycloneDX SBOM per release target. Linux builds are reproducible from any directory and CI checks it; macOS builds only from the same checkout path on an Intel Mac (the release builds both Mac targets there); Windows is not covered. Releases are **not yet code-signed**. |
@@ -182,10 +188,16 @@ Stated plainly, so you can weigh them:
   (macOS reports it: `sysctl vm.swapusage` ends in `(encrypted)`; Linux: encrypt the swap partition or file, or have
   none; Windows: `fsutil behavior query EncryptPagingFile`), and no unencrypted hibernation image. Copies made by the
   windowing system, the clipboard daemon and the IME are outside our reach.
-- **Screen lock without sleep is not noticed**, and on Windows sleep is not noticed either (only the idle timer).
-- **No process hardening on Windows.** Core dumps and debugger attach are not blocked there (`src/hardening.rs`
-  is Unix only). On macOS, debug builds still let a debugger attach.
-- **No capture protection** for the window (screen recording, screenshots by other apps).
+- **The lock with the screen depends on what the system says.** On macOS it reads a key that Apple does not document: if a
+  release drops it, the screen lock goes unnoticed. On Linux it needs `systemd-logind` and a desktop that tells it (GNOME
+  and KDE do; a window manager with a locker of its own may not). Where the system cannot say, only the idle timer and the
+  lock on wake are left, and the app does not warn about it.
+- **Process hardening has limits.** On Windows the access list does not stop an administrator or the system, nor the
+  program that started Scrigno (it was handed full access at that moment) or one that opened the process before the list was
+  set; it covers the process, not its threads, which have lists of their own; and full crash dumps that an administrator turned on
+  for the machine still hold the memory. On macOS, debug builds still let a debugger attach.
+- **No capture protection on macOS and Linux** (screen recording, screenshots by other apps). Linux has no such request, and on
+  macOS we could not show that it holds, so the app does not offer it.
 - **The SSH agent identifies callers by the contents of their program file and their terminal session, not by a
   code signature.** Replacing the program at an approved path voids the approval, but a process that is the
   approved program, or a script run by an approved interpreter, inherits it. The hash is of the file on disk, read
@@ -235,7 +247,7 @@ Stated plainly, so you can weigh them:
   changed after its process started (a running program can be renamed away and another put at its path) is not
   identified, so nothing is remembered for it; a replacement made before the process started is what runs; (4) the parent of a process is what
   Windows records, checked to be older than its child and still running, and a parent that cannot be inspected is
-  not named. There is no process hardening on Windows either (above).
+  not named.
 - **Backups made before a password change or a Secret Key rotation still open with the old password and key,** and
   nothing here can reach them (they keep the contents they had; the vault key changes with the password, so they cannot open
   anything saved later): delete them (the settings page has the button). A backup folder on the same disk as the

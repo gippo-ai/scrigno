@@ -143,6 +143,7 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
   newer `$/...`, because actionlint rejects it (see `.github/zizmor.yml`).
 - Platform split: the agent and the command line run everywhere. `ipc/` and `peer/` each have a `unix` and a `windows` side
   with the same functions (on Unix `ipc::Stream` is `UnixStream`, so the serving code is shared); `winuser.rs` is Windows only.
+  `screen_lock/` has one file per system behind the same `Session::is_locked`; `None` means "cannot say" and never locks.
   `libc` is a unix-only dependency and `windows-sys` a Windows-only one. Windows code cannot run here: check it with the
   cross clippy above and read the Windows CI run before trusting it. A pipe has no timeouts of its own, so `ipc::windows`
   does every read, write and accept as an overlapped call that is waited for and cancelled at the deadline; any new call on a

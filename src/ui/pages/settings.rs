@@ -11,7 +11,9 @@ use crate::ui::widgets::segmented;
 use crate::ui::widgets::tonal_button;
 use crate::ui::widgets::{check_box, shortcut};
 use crate::ui::widgets::{combo_box, language_combo};
-use crate::vault::{ApprovalDuration, AuthModel, CLIPBOARD_CLEAR_SECS, KeyGenType, csv, data_dir, write_private};
+use crate::vault::{
+    ApprovalDuration, AuthModel, CAPTURE_PROTECTION, CLIPBOARD_CLEAR_SECS, KeyGenType, csv, data_dir, write_private,
+};
 use eframe::egui::{self, RichText};
 
 impl App {
@@ -122,6 +124,10 @@ impl App {
                         });
                         check_box(ui, &mut st.clear_clipboard, tf!("Clear copied items from the clipboard after {CLIPBOARD_CLEAR_SECS} seconds", "Rimuovi gli elementi copiati dagli appunti dopo {CLIPBOARD_CLEAR_SECS} secondi"));
                         check_box(ui, &mut st.lock_on_sleep, t!("Lock when the computer wakes from sleep", "Blocca quando il computer esce dallo stop"));
+                        check_box(ui, &mut st.lock_with_screen, t!("Lock when the screen is locked", "Blocca quando si blocca lo schermo"));
+                        if CAPTURE_PROTECTION {
+                            check_box(ui, &mut st.hide_from_capture, t!("Keep the window out of screenshots and screen sharing", "Escludi la finestra da screenshot e condivisione dello schermo"));
+                        }
                         check_box(ui, &mut st.reveal_passwords, t!("Always show passwords and hidden fields", "Mostra sempre password e campi nascosti"));
                         let keys = shortcut(t!("⌘⇧L lock · ⌘F search · ⌘N new item · ⌘, settings · ↑ ↓ move through the list", "⌘⇧L blocca · ⌘F cerca · ⌘N nuovo elemento · ⌘, impostazioni · ↑ ↓ scorrono l'elenco"));
                         ui.label(RichText::new(tf!("Shortcuts: {keys}", "Scorciatoie: {keys}")).size(12.0).color(muted()));

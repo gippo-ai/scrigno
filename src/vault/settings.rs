@@ -20,6 +20,10 @@ pub struct Settings {
     pub clear_clipboard: bool,
     /// Lock when the computer wakes from sleep (noticed by the clocks, so it needs the app to be running).
     pub lock_on_sleep: bool,
+    /// Lock when the person locks the screen, or switches to another user.
+    pub lock_with_screen: bool,
+    /// Keep the window out of screenshots, recordings and screen sharing. Only Windows can (`CAPTURE_PROTECTION`).
+    pub hide_from_capture: bool,
     pub reveal_passwords: bool,
     pub generator: GeneratorSettings,
     pub ssh_agent_enabled: bool,
@@ -49,6 +53,10 @@ pub const CLIPBOARD_CLEAR_SECS: u64 = 90;
 /// Longest idle setting honoured, in minutes; beyond it the lock uses 600 s.
 pub const AUTOLOCK_MAX_MINUTES: i64 = 20160;
 
+/// Whether this system can keep a window out of screen captures. macOS has a setting for it too, but it was not shown to
+/// hold against every way of capturing the screen, and Linux has none, so nothing is promised there.
+pub const CAPTURE_PROTECTION: bool = cfg!(windows);
+
 impl Settings {
     /// Seconds of inactivity before locking, or None for never.
     pub fn autolock_secs(&self) -> Option<u64> {
@@ -69,6 +77,8 @@ impl Default for Settings {
             autolock_minutes: 10,
             clear_clipboard: true,
             lock_on_sleep: true,
+            lock_with_screen: true,
+            hide_from_capture: true,
             reveal_passwords: false,
             generator: GeneratorSettings::default(),
             ssh_agent_enabled: true,

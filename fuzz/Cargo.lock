@@ -3711,7 +3711,7 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
 name = "scrigno"
-version = "0.9.2"
+version = "0.9.4"
 dependencies = [
  "aes-gcm",
  "apple-native-keyring-store",
@@ -3729,6 +3729,8 @@ dependencies = [
  "keyring-core",
  "libc",
  "minisign-verify",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
  "pbkdf2",
  "rand",
  "resvg",
@@ -3747,6 +3749,7 @@ dependencies = [
  "windows-native-keyring-store",
  "windows-sys 0.61.2",
  "winit",
+ "zbus",
  "zbus-secret-service-keyring-store",
  "zeroize",
  "zip",

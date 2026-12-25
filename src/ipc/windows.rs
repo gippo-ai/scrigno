@@ -9,7 +9,7 @@
     reason = "named pipes and overlapped I/O are only reachable through the Windows API"
 )]
 
-use crate::winuser::{OwnerOnly, own_user, process_user};
+use crate::winuser::{AccessList, own_user, process_user};
 use std::collections::HashMap;
 use std::io::{self, Read, Write};
 use std::mem::ManuallyDrop;
@@ -195,7 +195,7 @@ impl Write for Stream {
 /// A named pipe that accepts connections.
 pub struct Listener {
     name: Vec<u16>,
-    owner: OwnerOnly,
+    owner: AccessList,
     /// The instance that is waiting for the next client.
     next: Mutex<Option<Pipe>>,
 }
@@ -246,7 +246,7 @@ impl Drop for Pipe {
 /// (the next waiting instance, or a listener started again while clients still hold the old connections) needs no such
 /// check. The count is read and the instance made under one lock, so a name this program no longer holds is never
 /// joined by mistake.
-fn instance(name: &[u16], owner: &OwnerOnly) -> io::Result<Pipe> {
+fn instance(name: &[u16], owner: &AccessList) -> io::Result<Pipe> {
     let mut held = held().lock().unwrap();
     let ours = held.get(name).is_some_and(|count| *count > 0);
     let open = PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED | if ours { 0 } else { FILE_FLAG_FIRST_PIPE_INSTANCE };
@@ -276,7 +276,7 @@ fn instance(name: &[u16], owner: &OwnerOnly) -> io::Result<Pipe> {
 /// machine. Fails when another process already listens on that name.
 pub fn bind(path: &Path) -> io::Result<Listener> {
     let name = wide(path)?;
-    let owner = OwnerOnly::new()?;
+    let owner = AccessList::owner_only()?;
     let first = instance(&name, &owner)?;
     Ok(Listener {
         name,

@@ -1,7 +1,8 @@
-//! Windows accounts: which user a process runs as, and an access rule that lets only the current user in.
+//! Windows accounts: which user a process runs as, and the access lists that say who may use what Scrigno makes.
 //!
 //! The named pipes of the SSH agent and the command line (`ipc`) are in a namespace every user of the machine shares,
-//! so each one is created with an explicit access list, and each peer is checked against the user it claims to be.
+//! so each one is created with an explicit access list, and each peer is checked against the user it claims to be. The
+//! process itself has a list too, which keeps the user's other programs out of its memory (`hardening`).
 #![allow(
     unsafe_code,
     reason = "calls the Windows security APIs, which only take raw pointers"
@@ -124,25 +125,50 @@ pub fn own_user() -> Option<&'static Sid> {
         .as_ref()
 }
 
-/// Security attributes that give an object to the current user alone: no other account, administrators included, is
-/// let in by the access list (an administrator can still take ownership, as always on Windows).
-pub struct OwnerOnly {
+/// This user's SID as text, or an error to pass on.
+fn own_sid() -> io::Result<String> {
+    own_user()
+        .and_then(Sid::text)
+        .ok_or_else(|| io::Error::other("cannot tell which user this is"))
+}
+
+/// An access list and the security attributes that carry it.
+pub struct AccessList {
     descriptor: PSECURITY_DESCRIPTOR,
     attributes: SECURITY_ATTRIBUTES,
 }
 
 // SAFETY: the descriptor is a block of memory owned here and never changed after it is made.
-unsafe impl Send for OwnerOnly {}
+unsafe impl Send for AccessList {}
 // SAFETY: as above: shared references only read it.
-unsafe impl Sync for OwnerOnly {}
+unsafe impl Sync for AccessList {}
 
-impl OwnerOnly {
-    pub fn new() -> io::Result<OwnerOnly> {
-        let sid = own_user()
-            .and_then(Sid::text)
-            .ok_or_else(|| io::Error::other("cannot tell which user this is"))?;
+/// What the user's other programs may do with a Scrigno process: end it, wait for it, and ask which program it is and
+/// whose (`PROCESS_TERMINATE`, `SYNCHRONIZE`, `PROCESS_QUERY_LIMITED_INFORMATION`). Not read or write its memory, copy
+/// its handles, start threads in it or attach a debugger.
+const PROCESS_RIGHTS: u32 = 0x0010_1001;
+/// `PROCESS_ALL_ACCESS`.
+const ALL_PROCESS_RIGHTS: u32 = 0x001f_ffff;
+
+impl AccessList {
+    /// Gives an object to the current user alone: no other account, administrators included, is let in by the list (an
+    /// administrator can still take ownership, as always on Windows).
+    pub fn owner_only() -> io::Result<AccessList> {
         // a protected list (no inherited rules) with one rule: this user, every right
-        let sddl: Vec<u16> = format!("D:P(A;;GA;;;{sid})").encode_utf16().chain(Some(0)).collect();
+        Self::from_sddl(&format!("D:P(A;;GA;;;{})", own_sid()?))
+    }
+
+    /// For this process: the user's other programs get `PROCESS_RIGHTS`, the system itself everything. The owner of an
+    /// object can always rewrite its list unless a rule for "owner rights" (`OW`) says otherwise, so there is one.
+    pub fn own_process() -> io::Result<AccessList> {
+        let sid = own_sid()?;
+        Self::from_sddl(&format!(
+            "D:P(A;;{PROCESS_RIGHTS:#x};;;{sid})(A;;{PROCESS_RIGHTS:#x};;;OW)(A;;{ALL_PROCESS_RIGHTS:#x};;;SY)"
+        ))
+    }
+
+    fn from_sddl(sddl: &str) -> io::Result<AccessList> {
+        let sddl: Vec<u16> = sddl.encode_utf16().chain(Some(0)).collect();
         let mut descriptor: PSECURITY_DESCRIPTOR = null_mut();
         // SAFETY: `sddl` is NUL-terminated and outlives the call; `descriptor` receives a block that `Drop` releases.
         let ok = unsafe {
@@ -156,7 +182,7 @@ impl OwnerOnly {
         if ok == 0 {
             return Err(io::Error::last_os_error());
         }
-        Ok(OwnerOnly {
+        Ok(AccessList {
             descriptor,
             attributes: SECURITY_ATTRIBUTES {
                 nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
@@ -166,8 +192,7 @@ impl OwnerOnly {
         })
     }
 
-    /// The descriptor itself, for reading it back.
-    #[cfg(test)]
+    /// The descriptor itself.
     pub fn descriptor(&self) -> PSECURITY_DESCRIPTOR {
         self.descriptor
     }
@@ -178,7 +203,7 @@ impl OwnerOnly {
     }
 }
 
-impl Drop for OwnerOnly {
+impl Drop for AccessList {
     fn drop(&mut self) {
         // SAFETY: the descriptor was allocated by the system for this value and is released once.
         unsafe { LocalFree(self.descriptor) };
@@ -202,8 +227,8 @@ mod tests {
 
     #[test]
     fn the_access_list_is_made_and_released() {
-        let owner = OwnerOnly::new().unwrap();
-        assert!(!owner.attributes().is_null());
-        drop(owner);
+        for list in [AccessList::owner_only().unwrap(), AccessList::own_process().unwrap()] {
+            assert!(!list.attributes().is_null());
+        }
     }
 }

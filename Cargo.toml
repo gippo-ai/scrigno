@@ -83,25 +83,38 @@ libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 apple-native-keyring-store = { version = "1.0.2", features = ["keychain"] }
+# Whether the screen is locked (`screen_lock/`)
+objc2-core-foundation = { version = "0.3", default-features = false, features = [
+    "std",
+    "CFDictionary",
+    "CFNumber",
+    "CFString",
+] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGSession"] }
 
 [target."cfg(windows)".dependencies]
 windows-native-keyring-store = "1.1.0"
-# Named pipes, process and account information for the SSH agent and the command line (`ipc/`, `peer/`, `winuser.rs`)
+# Named pipes, process and account information for the SSH agent and the command line (`ipc/`, `peer/`, `winuser.rs`),
+# process hardening, sleep and the screen lock (`hardening.rs`, `idle.rs`, `screen_lock/`)
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_Security_Authorization",
     "Win32_Storage_FileSystem",
     "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_ErrorReporting",
     "Win32_System_IO",
     "Win32_System_Pipes",
     "Win32_System_RemoteDesktop",
     "Win32_System_Threading",
     "Win32_System_Time",
+    "Win32_System_WindowsProgramming",
 ] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus-secret-service-keyring-store = { version = "1.0.1", features = ["rt-async-io-crypto-rust"] }
+# Whether the screen is locked, from systemd-logind (`screen_lock/`)
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
 
 # `fuzzing` is set by cargo-fuzz (see fuzz/), never in a normal build
 [lints.rust]

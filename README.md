@@ -53,9 +53,9 @@ The name is Italian for *casket*. The interface is in English, and in Italian to
 - **Encrypted vault**: one file, AES-256-GCM, with a key derived from your master password **and** the Secret Key
   (Argon2id, 64 MiB). The header is authenticated, so tampering and format downgrades are refused, and a vault older
   than one already opened on this device is flagged (rollback protection).
-- **Secrets are wiped**: keys, items and typed secrets are zeroized when no longer needed; the vault locks when idle
-  and, on macOS and Linux, on wake from sleep; copied secrets stay out of clipboard history and are cleared after
-  90 seconds.
+- **Secrets are wiped**: keys, items and typed secrets are zeroized when no longer needed; the vault locks when idle,
+  on wake from sleep and when you lock the screen; copied secrets stay out of clipboard history and are cleared after
+  90 seconds. On Windows the window also stays out of screenshots and screen sharing.
 - **Item types**: logins, passwords, secure notes, credit cards, identities, SSH keys and API credentials, with
   custom fields, tags, favourites, archive, a 30-day trash and password history. Several vaults, full-text search.
 - **Password generator**: random, memorable (English or Italian words) and PIN, with entropy-based strength; typed

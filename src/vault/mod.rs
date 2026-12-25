@@ -18,7 +18,7 @@ pub use data::{ACTIVITY_KEEP, ActivityEntry, RecoveryInfo, VaultData, VaultInfo,
 pub use device_key::{Location, device_key_hint};
 pub use item::{Category, Field, FieldKind, Item, Known, SshData, known, short_fp};
 pub use session::Session;
-pub use settings::{ApprovalDuration, AuthModel, CLIPBOARD_CLEAR_SECS, KeyGenType, Settings};
+pub use settings::{ApprovalDuration, AuthModel, CAPTURE_PROTECTION, CLIPBOARD_CLEAR_SECS, KeyGenType, Settings};
 pub use storage::{data_dir, stored_account_id_here, stored_account_name, vault_exists, write_private};
 
 pub fn new_id() -> String {

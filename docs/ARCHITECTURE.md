@@ -17,7 +17,7 @@ run on their own threads (one listener, one per connection) and share state with
 | --- | --- |
 | `src/main.rs` | the entry point: calls `scrigno::run` |
 | `src/lib.rs` | the module tree, the global allocator and `run`: applies hardening first, loads the interface language, parses `--screenshot` (with `--view`, `--dark`, `--size`, `--lang`), opens the window |
-| `src/hardening.rs` | best-effort process hardening (no core dumps, no debugger attach); Unix only |
+| `src/hardening.rs` | best-effort process hardening: no core dumps and no debugger attach on Unix; on Windows an access list for the process and crash reports without the heap |
 | `src/crypto/` | Secret Key, key derivation (Argon2id; legacy PBKDF2 for format 1), AES-256-GCM sealing with associated data, and `random`: the one place random values come from (the operating system's generator) |
 | `src/vault/` | items, settings, the decrypted `VaultData`, the on-disk envelope, `Session`, device key, rollback revision, backups and restore, CSV |
 | `src/generator/` | password generation, strength meter, word lists |
@@ -26,13 +26,14 @@ run on their own threads (one listener, one per connection) and share state with
 | `src/cli/` | `scrigno read` / `run` / `status` / `mcp`: references, what the command line may see, the socket and queue (`hub`), the rules for asking (`broker`), the commands (`client`), the MCP server for AI agents (`mcp`) |
 | `src/ipc/` | the local transport of the agent and the command line: an owner-only Unix socket, or a named pipe that only your account can open (overlapped I/O with deadlines, so read and write timeouts work the same) |
 | `src/peer/` | who is on the other end of a local connection: pid, program path and SHA-256, terminal (logon) session, parent chain; read from the kernel on Unix and from the process APIs on Windows |
-| `src/winuser.rs` | Windows only: which account a process runs as, and the access list that gives a pipe to your account alone |
+| `src/winuser.rs` | Windows only: which account a process runs as, and the access lists: one gives a pipe to your account alone, one closes the process to your other programs |
 | `src/watchtower.rs` | security review of the vault (weak, reused, expiring, insecure, leaked) |
 | `src/fuzz_api.rs` | entry points for the fuzzers in `fuzz/`: one function per parser of untrusted input, over raw bytes; compiled only when `cargo fuzz` sets `--cfg fuzzing` (the agent's and the updater's private parsers are reached through `ssh/agent/fuzz.rs` and `update/fuzz.rs`) |
 | `src/update/` | in-app updates: ask GitHub for the latest release (through the system's `curl`), check the minisign signature of `SHA256SUMS` and the archive's SHA-256, take the program out of the archive, put it in place of the running one; makes no connection unless asked |
 | `src/breach.rs` | offline binary search of a leaked-password SHA-1 list (never loaded into memory) |
 | `src/totp.rs` | one-time codes |
 | `src/idle.rs` | idle time that counts time asleep, and suspend detection |
+| `src/screen_lock/` | notices that the screen was locked or the session left to another user: a thread that asks the system once a second, with one file per system |
 | `src/zeroizing_alloc.rs` | the global allocator: every freed block of memory is wiped before it is returned |
 | `src/i18n/` | the interface language (English by default, or Italian) and the `t!` / `tf!` macros that write every text as an English-Italian pair; a leaf every layer may use |
 | `src/textsafe.rs` | control and invisible characters in text from outside (program names, commands, user names) become a visible mark; long text is cut visibly |
@@ -133,8 +134,10 @@ built this way: [ADR 0001](adr/0001-in-app-updates.md).
 | Local transport (`ipc/`, `peer/`) | Unix socket `0600`; peer from `LOCAL_PEERPID`, libproc | Unix socket `0600`; peer from `SO_PEERCRED`, `/proc` | named pipe with an access list for your account; peer from the pipe's client process id and the process APIs; no terminal sessions (the logon session stands in) |
 | SSH agent (`ssh/agent/`) | yes | yes | yes, over the pipe |
 | Command line (`cli/`) | `hub`'s socket and `client`; `run` replaces itself with the command | same | the same over the pipe; `run` waits for the command and passes its exit status on |
-| Process hardening (`hardening.rs`) | no core dumps; no debugger attach in release builds | no core dumps, no debugger attach | none |
-| Suspend detection (`idle.rs`) | yes | yes | not needed for idle time; no wake-from-sleep lock |
+| Process hardening (`hardening.rs`) | no core dumps; no debugger attach in release builds | no core dumps, no debugger attach | access list that keeps your other programs from opening the process; no heap in crash reports |
+| Suspend detection (`idle.rs`) | yes | yes | yes, with the one clock that stops during sleep (`QueryUnbiasedInterruptTime`) |
+| Screen lock (`screen_lock/`) | the window server's session dictionary | `systemd-logind` over D-Bus | the session state from Remote Desktop Services |
+| Window kept out of captures (`ui/lifecycle.rs`) | no | no | yes |
 | Secret Key store (`device_key.rs`) | Keychain | Secret Service | Credential Manager |
 | Updates (`update/`) | `.tar.gz`; inside `Scrigno.app` the bundle is signed again | `.tar.gz` | `.zip`; the running `.exe` is renamed aside, and removed by the next update |
 
@@ -149,8 +152,8 @@ targets as described in CLAUDE.md (Commands).
 | Secret-bearing types are wiped on drop (`ZeroizeOnDrop`, `Zeroizing`) | `src/vault/item.rs`, `src/crypto/` |
 | Secrets typed into the window live in `SecretText`, never a plain `String` | `src/ui/secret.rs` |
 | Text stays readable in both themes: every text and tint colour in the palettes keeps its WCAG contrast (4.5:1 for text, 3:1 for icons and tiles) | tests in `src/ui/theme/mod.rs` |
-| `unsafe` is denied crate-wide; a few modules opt in with a stated reason | `src/lib.rs`, `src/hardening.rs`, `src/ui/secret.rs`, `src/peer/{unix,windows}.rs`, `src/ipc/windows.rs`, `src/winuser.rs`, `src/zeroizing_alloc.rs` |
-| Upkeep (idle lock, lock on wake, clipboard timer, prompts) runs from `eframe::App::logic`, which eframe calls even while the window is hidden; `ui` is not called then | `src/ui/mod.rs`, test in `src/ui/lifecycle.rs` |
+| `unsafe` is denied crate-wide; a few modules opt in with a stated reason | `src/lib.rs`, `src/hardening.rs`, `src/idle.rs`, `src/screen_lock/{macos,windows}.rs`, `src/ui/secret.rs`, `src/peer/{unix,windows}.rs`, `src/ipc/windows.rs`, `src/winuser.rs`, `src/time.rs`, `src/cli/mcp/tree.rs`, `src/zeroizing_alloc.rs` |
+| Upkeep (idle lock, lock on wake and with the screen, clipboard timer, prompts) runs from `eframe::App::logic`, which eframe calls even while the window is hidden; `ui` is not called then | `src/ui/mod.rs`, test in `src/ui/lifecycle.rs` |
 | Every secret text field is added with `secret_edit`, which clears egui's undo history for it | `src/ui/secret.rs`, test of every call site |
 | `Session::save` checks for a missing or changed file. Only one window can own the data directory | `src/vault/session/mod.rs`, `src/vault/lock.rs` |
 | Idle and clipboard timers use `idle::Activity`, never a bare `Instant` (which stops during sleep) | `src/idle.rs` |

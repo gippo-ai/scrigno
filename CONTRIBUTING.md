@@ -77,10 +77,11 @@ src/
 ├── crypto/        Argon2id KDF, Secret Key, AES-256-GCM sealing with associated data, random values
 ├── demo.rs        sample vault for the screenshot
 ├── fuzz_api.rs    entry points for the fuzzers in fuzz/ (only compiled when fuzzing)
-├── hardening.rs   no core dumps, no debugger attach (Unix only)
+├── hardening.rs   no core dumps, no debugger attach; on Windows an access list for the process
 ├── idle.rs        idle time and sleep detection that count the time the machine was suspended
+├── screen_lock/   notices that the screen was locked, one file per system
 ├── textsafe.rs    makes text from outside safe to show next to a decision
-├── winuser.rs     Windows only: which account a process runs as, and the pipe access list
+├── winuser.rs     Windows only: which account a process runs as, and the access lists of the pipes and the process
 ├── zeroizing_alloc.rs   global allocator that wipes every freed block
 ├── time.rs        clock helpers
 ├── totp.rs        one-time codes

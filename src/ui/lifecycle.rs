@@ -1,9 +1,9 @@
 //! Per-frame upkeep: unlock results, auto-lock, clipboard clearing, shortcuts, the check picture.
 
+use crate::screen_lock::ScreenLockWatch;
 use crate::ui::App;
 use crate::ui::state::{Nav, Screen, Screenshot, ShotArgs};
-use crate::vault::CLIPBOARD_CLEAR_SECS;
-use crate::vault::{Category, Session};
+use crate::vault::{CAPTURE_PROTECTION, CLIPBOARD_CLEAR_SECS, Category, Session, Settings};
 use eframe::egui;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -165,14 +165,17 @@ impl App {
         {
             self.lock();
         }
-        // the machine was suspended: lock on wake. (The copied-secret timer below already counts the sleep.)
-        if self.sleep.observe().is_some()
-            && self.shot.is_none()
+        // the machine was suspended (lock on wake: the copied-secret timer below already counts the sleep), or the person
+        // locked the screen. Both are read on every frame: one from before the vault was opened must not close it
+        let slept = self.sleep.observe().is_some();
+        let screen_locked = self.screen_lock.as_ref().is_some_and(ScreenLockWatch::take);
+        if self.shot.is_none()
             && let Some(s) = &self.session
-            && s.data.settings.lock_on_sleep
+            && locks_with_the_computer(&s.data.settings, slept, screen_locked)
         {
             self.lock();
         }
+        self.keep_out_of_captures(ctx);
         // remove a copied secret from the clipboard, if it is still there
         self.store_ssh_activity();
         self.poll_breach();
@@ -234,6 +237,15 @@ impl App {
         ctx.request_repaint_after(Duration::from_millis(500));
     }
 
+    /// Tell the system whether the window may appear in screen captures, when that changes.
+    fn keep_out_of_captures(&mut self, ctx: &egui::Context) {
+        let hide = hidden_from_capture(self.session.as_ref().map(|s| &s.data.settings));
+        if CAPTURE_PROTECTION && self.shot.is_none() && self.capture_hidden != Some(hide) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::ContentProtected(hide));
+            self.capture_hidden = Some(hide);
+        }
+    }
+
     pub(super) fn screenshot(&mut self, ctx: &egui::Context) {
         let Some(shot) = &mut self.shot else { return };
         ctx.request_repaint();
@@ -276,9 +288,45 @@ fn is_activity(hidden: bool, input_happened: bool) -> bool {
     !hidden && input_happened
 }
 
+/// Whether an open vault locks because the computer slept or its screen was locked: each has its own setting.
+fn locks_with_the_computer(settings: &Settings, slept: bool, screen_locked: bool) -> bool {
+    (slept && settings.lock_on_sleep) || (screen_locked && settings.lock_with_screen)
+}
+
+/// Whether the window is kept out of screen captures. With no vault open there is no setting to read, and the window may
+/// be asking for the password: hidden.
+fn hidden_from_capture(settings: Option<&Settings>) -> bool {
+    settings.is_none_or(|s| s.hide_from_capture)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sleep_and_the_screen_lock_each_follow_their_own_setting() {
+        let mut settings = Settings::default();
+        assert!(!locks_with_the_computer(&settings, false, false));
+        assert!(locks_with_the_computer(&settings, true, false));
+        assert!(locks_with_the_computer(&settings, false, true));
+        settings.lock_with_screen = false;
+        assert!(!locks_with_the_computer(&settings, false, true));
+        assert!(locks_with_the_computer(&settings, true, true));
+        settings.lock_on_sleep = false;
+        assert!(!locks_with_the_computer(&settings, true, true));
+        settings.lock_with_screen = true;
+        assert!(!locks_with_the_computer(&settings, true, false));
+    }
+
+    #[test]
+    fn captures_show_the_window_only_when_an_open_vault_allows_it() {
+        let mut settings = Settings::default();
+        assert!(hidden_from_capture(None), "the unlock screen");
+        assert!(hidden_from_capture(Some(&settings)));
+        settings.hide_from_capture = false;
+        assert!(!hidden_from_capture(Some(&settings)));
+        assert!(hidden_from_capture(None), "locked again");
+    }
 
     #[test]
     fn stale_input_from_a_hidden_window_is_not_activity() {

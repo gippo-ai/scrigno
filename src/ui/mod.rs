@@ -34,6 +34,7 @@ use crate::cli::broker::{Broker, Grant};
 use crate::cli::hub::Hub;
 use crate::generator::GeneratorSettings;
 use crate::idle::{Activity, SleepWatch};
+use crate::screen_lock::ScreenLockWatch;
 use crate::ssh::agent::Agent;
 use crate::vault::{ApprovalDuration, Location, Session, stored_account_name, vault_exists};
 pub use brand::window_icon;
@@ -144,6 +145,10 @@ pub struct App {
     toast: Option<(String, Instant)>,
     activity: Activity,
     sleep: SleepWatch,
+    /// Watches the screen being locked (not running in the check picture, nor in a window turned away as busy).
+    screen_lock: Option<ScreenLockWatch>,
+    /// What the system was last told about keeping the window out of screen captures.
+    capture_hidden: Option<bool>,
     frame: u64,
     shot: Option<Screenshot>,
     /// New versions: the daily check if turned on, and the window that offers one.
@@ -244,6 +249,8 @@ impl App {
             toast: None,
             activity: Activity::now(),
             sleep: SleepWatch::new(),
+            screen_lock: None,
+            capture_hidden: None,
             frame: 0,
             shot: None,
             updates: updates::Updates::load(),
@@ -269,6 +276,10 @@ impl App {
                 )),
             }
             app.refresh_device_key();
+            if app.screen != Screen::Busy {
+                let ctx = cc.egui_ctx.clone();
+                app.screen_lock = Some(ScreenLockWatch::start(move || ctx.request_repaint()));
+            }
         }
         app.regenerate();
         app

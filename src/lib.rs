@@ -23,6 +23,7 @@ mod idle;
 mod ipc;
 mod peer;
 mod recovery;
+mod screen_lock;
 mod ssh;
 mod textsafe;
 mod time;
