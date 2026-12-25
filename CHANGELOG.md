@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.9.1](https://github.com/gippo-ai/scrigno/compare/v0.9.0...v0.9.1) (2026-12-25)
+
+### Bug Fixes
+
+* **ssh:** verify ECDSA and certificate host keys, and always ask when a server cannot be verified ([aefa8ed](https://github.com/gippo-ai/scrigno/commit/aefa8edd4f412dd0178b01eecd309f6d63fa7134))
+
 ## [0.9.0](https://github.com/gippo-ai/scrigno/compare/v0.8.4...v0.9.0) (2026-12-19)
 
 ### Features
