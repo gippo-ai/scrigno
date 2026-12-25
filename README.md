@@ -63,7 +63,8 @@ The name is Italian for *casket*. The interface is in English, and in Italian to
 - **One-time codes (TOTP)**: SHA-1/256/384/512, 6–8 digits, `otpauth://` URLs or bare secrets.
 - **Security review**: flags weak, reused, leaked (offline, against a hash list you download) and expiring
   credentials, insecure `http://` sites and weak RSA keys, with an overall score.
-- **SSH agent**: generate or import Ed25519 and RSA keys and serve them over a Unix socket (a named pipe on Windows). Each new
+- **SSH agent**: generate or import Ed25519, ECDSA, RSA and post-quantum (`ssh-mldsa44-ed25519`, for
+  OpenSSH 10.6 or later) keys and serve them over a Unix socket (a named pipe on Windows). Each new
   application (and terminal session) must be approved; the prompt says what is being signed, a login as which user
   on which server or a Git signature. Approvals last until lock, for 4/12/24 hours or until quit, are tied to the
   program's contents, and never cover agent forwarding or a key set to "confirm each use". Supports

@@ -4,10 +4,57 @@ use crate::generator::GeneratorSettings;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
+/// The kinds of SSH key that can be generated.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum KeyGenType {
     Ed25519,
+    /// Ed25519 and ML-DSA-44 together (`ssh-mldsa44-ed25519`).
+    PostQuantum,
+    EcdsaP256,
+    EcdsaP384,
     Rsa,
+}
+
+impl KeyGenType {
+    pub const ALL: [KeyGenType; 5] = [
+        KeyGenType::Ed25519,
+        KeyGenType::PostQuantum,
+        KeyGenType::EcdsaP256,
+        KeyGenType::EcdsaP384,
+        KeyGenType::Rsa,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            KeyGenType::Ed25519 => "Ed25519",
+            KeyGenType::PostQuantum => "Post-quantum (Ed25519 + ML-DSA)",
+            KeyGenType::EcdsaP256 => "ECDSA P-256",
+            KeyGenType::EcdsaP384 => "ECDSA P-384",
+            KeyGenType::Rsa => "RSA",
+        }
+    }
+
+    /// When to choose it, in one sentence or two.
+    pub fn hint(self) -> &'static str {
+        match self {
+            KeyGenType::Ed25519 => t!(
+                "Ed25519 is modern, fast and compact: recommended for most services.",
+                "Ed25519 è moderna, veloce e compatta: consigliata per la maggior parte dei servizi."
+            ),
+            KeyGenType::PostQuantum => t!(
+                "Also resists a future quantum computer. It needs OpenSSH 10.6 or later here and on the server: check that the service accepts it.",
+                "Resiste anche a un futuro computer quantistico. Richiede OpenSSH 10.6 o successivo qui e sul server: verifica che il servizio la accetti."
+            ),
+            KeyGenType::EcdsaP256 | KeyGenType::EcdsaP384 => t!(
+                "For services and company rules that ask for a NIST curve. Otherwise prefer Ed25519.",
+                "Per i servizi e le regole aziendali che chiedono una curva NIST. Altrimenti preferisci Ed25519."
+            ),
+            KeyGenType::Rsa => t!(
+                "RSA works with older servers too. More bits = safer but slower.",
+                "RSA è compatibile anche con server più vecchi. Più bit = più sicura ma più lenta."
+            ),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -27,6 +74,9 @@ pub struct Settings {
     pub reveal_passwords: bool,
     pub generator: GeneratorSettings,
     pub ssh_agent_enabled: bool,
+    /// Saved under a new name since it has more than two values: a version that knows only those would refuse the whole
+    /// vault over a value it cannot read, while a name it does not know is skipped.
+    #[serde(rename = "new_key_type", alias = "keygen_type")]
     pub keygen_type: KeyGenType,
     pub rsa_bits: u32,
     pub approval_duration: ApprovalDuration,
@@ -162,6 +212,28 @@ impl AuthModel {
                 )
             }
             AuthModel::Application => t!("each new application", "ogni nuova applicazione"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The kinds of key the first versions could store under `keygen_type`. Any other value there makes them refuse the
+    /// whole vault, so it must never be written under that name.
+    #[test]
+    fn the_kind_of_new_keys_is_read_from_old_vaults_and_never_breaks_an_old_version() {
+        let old: Settings = serde_json::from_str(r#"{"keygen_type":"Rsa"}"#).unwrap();
+        assert_eq!(old.keygen_type, KeyGenType::Rsa);
+        for kind in KeyGenType::ALL {
+            let settings = Settings {
+                keygen_type: kind,
+                ..Settings::default()
+            };
+            let saved = serde_json::to_value(&settings).unwrap();
+            assert!(saved.get("keygen_type").is_none(), "{saved}");
+            assert_eq!(serde_json::from_value::<Settings>(saved).unwrap(), settings);
         }
     }
 }

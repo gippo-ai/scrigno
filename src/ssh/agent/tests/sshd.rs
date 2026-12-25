@@ -31,12 +31,12 @@ impl Drop for Cleanup {
     }
 }
 
-fn on_path(program: &str) -> bool {
-    Command::new(program).arg("-V").output().is_ok() || Command::new(program).arg("-h").output().is_ok()
-}
-
 fn ssh_keygen(args: &[&str], file: &Path) {
-    let made = Command::new("ssh-keygen").args(args).arg(file).status().unwrap();
+    let made = Command::new(openssh("ssh-keygen").unwrap())
+        .args(args)
+        .arg(file)
+        .status()
+        .unwrap();
     assert!(made.success(), "ssh-keygen {args:?}");
 }
 
@@ -46,21 +46,24 @@ struct Setup {
     _daemon: Daemon,
     _cleanup: Cleanup,
     dir: PathBuf,
+    ssh: PathBuf,
     port: u16,
     user: String,
     agent: Agent,
 }
 
 impl Setup {
-    /// `name` keeps the directories of tests running at once apart; `host_key` is what `ssh-keygen` is told to make.
-    /// With `certified`, the server presents a certificate for that key instead of the bare key.
-    fn start(name: &str, host_key: &[&str], certified: bool) -> Option<Setup> {
-        let sshd = Path::new("/usr/sbin/sshd");
+    /// `name` keeps the directories of tests running at once apart; `client` is the kind of the key in the agent, and
+    /// `host_key` what `ssh-keygen` is told to make. With `certified`, the server presents a certificate for that key
+    /// instead of the bare key.
+    fn start(name: &str, client: KeyGenType, host_key: &[&str], certified: bool) -> Option<Setup> {
         let user = std::env::var("USER").unwrap_or_default();
-        if !sshd.exists() || !on_path("ssh") || !on_path("ssh-keygen") || user.is_empty() {
+        let (Some(program), Some(sshd), Some(_), false) =
+            (openssh("ssh"), openssh("sshd"), openssh("ssh-keygen"), user.is_empty())
+        else {
             eprintln!("skipped: needs ssh, ssh-keygen, /usr/sbin/sshd and $USER");
             return None;
-        }
+        };
         // a short path of its own: Unix socket paths are limited to about 100 bytes, and sshd_config needs quoting
         // for anything with spaces, which the project directory can have
         let dir = std::env::temp_dir().join(format!("scrigno-{}-{name}", std::process::id()));
@@ -69,7 +72,7 @@ impl Setup {
         let cleanup = Cleanup(dir.clone());
 
         // the client key lives in the agent; the server trusts it
-        let ssh = crate::ssh::keys::generate(KeyGenType::Ed25519, 0, "e2e").unwrap();
+        let ssh = crate::ssh::keys::generate(client, 2048, "e2e").unwrap();
         let mut data = VaultData::new("t");
         let vault = data.vaults[0].id.clone();
         let mut item = Item::new(Category::SshKey, &vault);
@@ -129,6 +132,7 @@ impl Setup {
             _daemon: daemon,
             _cleanup: cleanup,
             dir,
+            ssh: program,
             port,
             user,
             agent,
@@ -161,7 +165,7 @@ impl Setup {
 
     /// Log in through the agent and run `command` there, forwarding the agent if told to.
     fn ssh(&self, forward: bool, command: &str) -> Output {
-        Command::new("ssh")
+        Command::new(&self.ssh)
             .args(self.login_options())
             .arg(if forward { "-A" } else { "-a" })
             .arg(format!("-oIdentityAgent=\"{}\"", self.dir.join("agent.sock").display()))
@@ -174,7 +178,8 @@ impl Setup {
     /// The same login once more, as a command for the far end of a forwarded connection.
     fn login_from_there(&self) -> String {
         let options: Vec<_> = self.login_options().iter().map(|o| format!("'{o}'")).collect();
-        format!("ssh {} {}@127.0.0.1 echo from-there", options.join(" "), self.user)
+        let ssh = self.ssh.display();
+        format!("'{ssh}' {} {}@127.0.0.1 echo from-there", options.join(" "), self.user)
     }
 
     /// Fail, with what both sides said, unless `out` is a login that ran its command and printed `text`.
@@ -200,7 +205,7 @@ fn shown_fingerprint(asked: &Pending) -> Option<String> {
 
 #[test]
 fn openssh_logs_in_through_the_agent_and_the_request_names_user_and_server() {
-    let Some(server) = Setup::start("names", &["-t", "ed25519"], false) else {
+    let Some(server) = Setup::start("names", KeyGenType::Ed25519, &["-t", "ed25519"], false) else {
         return;
     };
     let person = approves(&server.agent);
@@ -226,7 +231,7 @@ fn openssh_logs_in_through_the_agent_and_the_request_names_user_and_server() {
 /// A login approved until lock covers the next login from here, and never the same login made from the far end of a
 /// forwarded connection.
 fn an_approval_stays_on_this_side(name: &str, host_key: &[&str], certified: bool) {
-    let Some(server) = Setup::start(name, host_key, certified) else {
+    let Some(server) = Setup::start(name, KeyGenType::Ed25519, host_key, certified) else {
         return;
     };
     let person = approves(&server.agent);
@@ -265,4 +270,30 @@ fn approvals_never_reach_the_far_end_of_a_server_with_an_ecdsa_key() {
 #[test]
 fn approvals_never_reach_the_far_end_of_a_server_with_a_certificate() {
     an_approval_stays_on_this_side("cert", &["-t", "ed25519"], true);
+}
+
+#[test]
+fn approvals_never_reach_the_far_end_of_a_server_with_a_post_quantum_key() {
+    if openssh_knows_post_quantum_keys() {
+        an_approval_stays_on_this_side("mldsa", &["-t", "mldsa44-ed25519"], false);
+    }
+}
+
+/// The server accepts what the agent signs, whatever the kind of key (Ed25519 is in every other test here).
+#[test]
+fn openssh_logs_in_with_every_other_kind_of_key() {
+    for kind in KeyGenType::ALL {
+        if kind == KeyGenType::Ed25519 || (kind == KeyGenType::PostQuantum && !openssh_knows_post_quantum_keys()) {
+            continue;
+        }
+        let Some(server) = Setup::start(&format!("{kind:?}"), kind, &["-t", "ed25519"], false) else {
+            return;
+        };
+        let person = approves(&server.agent);
+        let out = server.ssh(false, "echo logged-in");
+        let asked = person.asked();
+        server.logged_in(&out, "logged-in");
+        let asked = asked.expect("the agent asked before signing");
+        assert_eq!(shown_fingerprint(&asked), Some(server.fingerprint()), "{kind:?}");
+    }
 }

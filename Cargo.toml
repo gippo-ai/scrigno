@@ -28,11 +28,13 @@ winit = "0.30"
 # eframe's `clipboard` feature turns on arboard's image support anyway; this only avoids asking for more
 arboard = { version = "3", default-features = false }
 image = { version = "0.25", default-features = false, features = ["png"] }
-# p256, p384 and p521 are for checking the signature of servers with an ECDSA host key; the agent holds no such keys
+# every kind of key the agent holds, which are also the kinds of host key whose signature it can check. The post-quantum
+# one is a pair: a signature is good only if both its ML-DSA and its Ed25519 half are (`ml-dsa` has not been audited)
 ssh-key = { version = "0.7", features = [
     "ed25519",
     "encryption",
     "getrandom",
+    "mldsa44-ed25519",
     "p256",
     "p384",
     "p521",

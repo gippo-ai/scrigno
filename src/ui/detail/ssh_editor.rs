@@ -1,5 +1,6 @@
 //! SSH key part of the draft editor: generate a key or import one.
 
+use crate::ui::detail::field_row::glance;
 use crate::ui::icons::Icon;
 use crate::ui::secret::SecretUi;
 use crate::ui::state::Draft;
@@ -12,13 +13,21 @@ pub(super) fn ssh_editor(ui: &mut egui::Ui, d: &mut Draft, w: f32) {
     ui.add_space(6.0);
     if let Some(ssh) = &d.item.ssh {
         card_frame().inner_margin(Margin::same(12)).show(ui, |ui| {
-            ui.set_width(w);
+            ui.set_width(w - 24.0);
             ui.label(
                 RichText::new(t!("public key", "chiave pubblica"))
                     .size(12.0)
                     .color(accent()),
             );
-            ui.add(egui::Label::new(RichText::new(&ssh.public_key).monospace().size(12.0).color(ink())).wrap());
+            ui.add(
+                egui::Label::new(
+                    RichText::new(glance(&ssh.public_key))
+                        .monospace()
+                        .size(12.0)
+                        .color(ink()),
+                )
+                .wrap(),
+            );
             ui.label(
                 RichText::new(format!("{} · {}", ssh.key_type, ssh.fingerprint))
                     .size(12.0)
@@ -31,7 +40,7 @@ pub(super) fn ssh_editor(ui: &mut egui::Ui, d: &mut Draft, w: f32) {
         return;
     }
     card_frame().inner_margin(Margin::same(14)).show(ui, |ui| {
-        ui.set_width(w);
+        ui.set_width(w - 28.0);
         segmented(
             ui,
             &mut d.ssh_mode_import,
@@ -44,15 +53,11 @@ pub(super) fn ssh_editor(ui: &mut egui::Ui, d: &mut Draft, w: f32) {
         if !d.ssh_mode_import {
             ui.horizontal(|ui| {
                 ui.label(t!("Key type", "Tipo di chiave"));
-                combo_box("kt")
-                    .selected_text(match d.ssh_kind {
-                        KeyGenType::Ed25519 => "Ed25519",
-                        KeyGenType::Rsa => "RSA",
-                    })
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut d.ssh_kind, KeyGenType::Ed25519, "Ed25519");
-                        ui.selectable_value(&mut d.ssh_kind, KeyGenType::Rsa, "RSA");
-                    });
+                combo_box("kt").selected_text(d.ssh_kind.label()).show_ui(ui, |ui| {
+                    for kind in KeyGenType::ALL {
+                        ui.selectable_value(&mut d.ssh_kind, kind, kind.label());
+                    }
+                });
                 if d.ssh_kind == KeyGenType::Rsa {
                     combo_box("bits")
                         .selected_text(format!("{} bit", d.ssh_bits))
@@ -63,24 +68,7 @@ pub(super) fn ssh_editor(ui: &mut egui::Ui, d: &mut Draft, w: f32) {
                         });
                 }
             });
-            ui.label(
-                RichText::new(match d.ssh_kind {
-                    KeyGenType::Ed25519 => {
-                        t!(
-                            "Ed25519 is modern, fast and compact: recommended for most services.",
-                            "Ed25519 è moderna, veloce e compatta: consigliata per la maggior parte dei servizi."
-                        )
-                    }
-                    KeyGenType::Rsa => {
-                        t!(
-                            "RSA works with older servers too. More bits = safer but slower.",
-                            "RSA è compatibile anche con server più vecchi. Più bit = più sicura ma più lenta."
-                        )
-                    }
-                })
-                .size(12.0)
-                .color(muted()),
-            );
+            ui.label(RichText::new(d.ssh_kind.hint()).size(12.0).color(muted()));
             ui.add_space(6.0);
             if primary_button(ui, t!("Generate key", "Genera chiave")).clicked() {
                 let comment = if d.item.title.trim().is_empty() {
@@ -135,7 +123,7 @@ pub(super) fn ssh_editor(ui: &mut egui::Ui, d: &mut Draft, w: f32) {
                         Err(e) => d.ssh_error = Some(e),
                     }
                 }
-                for name in ["id_ed25519", "id_rsa"] {
+                for name in ["id_ed25519", "id_ecdsa", "id_rsa"] {
                     if tonal_button(ui, None, &tf!("Read ~/.ssh/{name}", "Leggi ~/.ssh/{name}")).clicked() {
                         let p = dirs::home_dir().unwrap_or_default().join(".ssh").join(name);
                         match std::fs::read_to_string(&p) {

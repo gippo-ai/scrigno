@@ -119,7 +119,11 @@ impl App {
             &name,
             if can_toggle { 78.0 } else { 38.0 },
             |ui| {
-                let text = if shown { value.to_string() } else { masked(value) };
+                let text = match shown {
+                    false => masked(value),
+                    true if mono && !concealed => glance(value),
+                    true => value.to_string(),
+                };
                 let size = if !shown {
                     17.0
                 } else if mono {
@@ -158,6 +162,37 @@ impl App {
         }
         if toggle && !self.revealed.remove(key) {
             self.revealed.insert(key.to_string());
+        }
+    }
+}
+
+/// A public value as it is shown: a post-quantum public key is 1,800 characters that nobody reads and that would push
+/// everything else off the page, so it is cut (visibly). Copying takes all of it.
+pub(super) fn glance(value: &str) -> String {
+    // the longest RSA key is under this
+    const WHOLE: usize = 800;
+    if value.chars().count() <= WHOLE {
+        value.to_string()
+    } else {
+        crate::textsafe::short(value, 160)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::glance;
+    use crate::ssh::keys::generate;
+    use crate::vault::KeyGenType;
+
+    #[test]
+    fn only_a_very_long_public_key_is_cut_when_shown() {
+        for (kind, cut) in [
+            (KeyGenType::Ed25519, false),
+            (KeyGenType::Rsa, false),
+            (KeyGenType::PostQuantum, true),
+        ] {
+            let key = generate(kind, 4096, "me@laptop").unwrap().public_key.clone();
+            assert_eq!(glance(&key) != key, cut, "{kind:?}");
         }
     }
 }

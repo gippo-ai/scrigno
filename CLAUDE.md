@@ -117,7 +117,11 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
   `change_password`, `rotate_secret_key`) check first and then use `save_inner`. The rollback counter only goes up
   (`revision::record`); `lower_to` is for `accept_rollback` alone. `change_password` also replaces the vault key.
 - `openssh_tools_talk_to_agent` returns early (reports "ok") when `ssh-add` is missing, so a green run
-  doesn't prove the OpenSSH end-to-end test ran.
+  doesn't prove the OpenSSH end-to-end test ran. The post-quantum cases also skip themselves below OpenSSH 10.6 (CI has
+  an older one): after touching SSH keys, run them with `SCRIGNO_TEST_OPENSSH=<prefix> cargo test --lib ssh::`, where
+  `<prefix>` is a newer OpenSSH built from source and installed there.
+- `KeyGenType` is saved as `new_key_type`, not `keygen_type`: a value an older version does not know, under a name it does
+  know, makes that version refuse the whole vault. Do the same for any enum in `Settings` that gains a value.
 - Never commit `vault.scrigno`, `device-secret-key`, `agent.sock` (kept in `.gitignore`).
 - The toolchain is pinned in `rust-toolchain.toml` (Dependabot bumps it) and rustfmt uses `max_width = 120`.
   rustfmt silently leaves a whole block unformatted when one line in it cannot fit (a long call chain inside a closure),
@@ -154,7 +158,7 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
   tests and OpenSSH interoperability tests.
 - Pre-commit: the cargo hooks use `language: system`, so `cargo` must be on PATH (GUI git clients often miss
   `~/.cargo/bin`). The commit type must be lower case (`Feat:` is accepted by conventional-pre-commit but never
-  releases, so `commit-type-lowercase` rejects it). `detect-private-key` skips `ssh/keys.rs`, `ssh_editor.rs` and
+  releases, so `commit-type-lowercase` rejects it). `detect-private-key` skips `ssh/keys.rs` and its tests, `ssh_editor.rs` and
   `vault/item.rs` (they only mention PEM markers); `.gitleaks.toml` allowlists the fake Stripe key in `src/demo.rs`.
 - CodeQL, dependency review and build attestations only run when the repo is public (private repos need paid
   GitHub features); the jobs skip themselves via `github.event.repository.private`.

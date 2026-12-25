@@ -34,7 +34,18 @@ fn the_default_config_names_the_first_vault_whatever_it_is_called() {
 
 /// The OpenSSH tool called `name`, or `None` when it is missing (the test then skips itself). On Windows that is the
 /// one Windows ships, never one that comes with another program (Git for Windows has its own, which cannot reach a pipe).
+/// `SCRIGNO_TEST_OPENSSH=<prefix>` uses the OpenSSH installed there instead, to test with a newer one than the system's.
 fn openssh(name: &str) -> Option<std::path::PathBuf> {
+    if let Some(prefix) = std::env::var_os("SCRIGNO_TEST_OPENSSH") {
+        let dir = if name == "sshd" { "sbin" } else { "bin" };
+        let tool = std::path::PathBuf::from(prefix).join(dir).join(name);
+        assert!(tool.exists(), "SCRIGNO_TEST_OPENSSH has no {}", tool.display());
+        return Some(tool);
+    }
+    if name == "sshd" {
+        let tool = std::path::PathBuf::from("/usr/sbin/sshd");
+        return tool.exists().then_some(tool);
+    }
     if cfg!(windows) {
         let root = std::env::var_os("SystemRoot")?;
         let tool = std::path::PathBuf::from(root)
@@ -50,6 +61,21 @@ fn openssh(name: &str) -> Option<std::path::PathBuf> {
         .map(|_| std::path::PathBuf::from(name))
 }
 
+/// Whether the installed OpenSSH knows the post-quantum keys (10.6 and later do). Says so when it does not.
+fn openssh_knows_post_quantum_keys() -> bool {
+    let known = openssh("ssh")
+        .and_then(|ssh| std::process::Command::new(ssh).args(["-Q", "key"]).output().ok())
+        .is_some_and(|out| {
+            String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .any(|l| l == "ssh-mldsa44-ed25519")
+        });
+    if !known {
+        eprintln!("skipped for post-quantum keys: needs OpenSSH 10.6 (see SCRIGNO_TEST_OPENSSH)");
+    }
+    known
+}
+
 /// End to end with the system's OpenSSH tools: list keys, then sign after approval.
 #[test]
 fn openssh_tools_talk_to_agent() {
@@ -63,7 +89,10 @@ fn openssh_tools_talk_to_agent() {
     // SAFETY: test-only. Other tests in this binary use their own directories and do not read the environment
     // while this one sets it (see the SCRIGNO_HOME gotcha in CLAUDE.md).
     unsafe { std::env::set_var("SCRIGNO_HOME", &home) };
-    for kind in [crate::vault::KeyGenType::Ed25519, crate::vault::KeyGenType::Rsa] {
+    for kind in crate::vault::KeyGenType::ALL {
+        if kind == crate::vault::KeyGenType::PostQuantum && !openssh_knows_post_quantum_keys() {
+            continue;
+        }
         let mut d = VaultData::new("t");
         let v = d.vaults[0].id.clone();
         let mut i = Item::new(Category::SshKey, &v);

@@ -258,16 +258,18 @@ impl App {
                         check_box(ui, &mut st.allow_sha1_rsa, t!("Allow RSA signatures with SHA-1 (ssh-rsa) for very old servers", "Consenti firme RSA con SHA-1 (ssh-rsa) per server molto vecchi"));
                         ui.label(RichText::new(t!("Off by default: SHA-1 is no longer considered safe, and recent OpenSSH clients use rsa-sha2.", "Disattivato per impostazione predefinita: SHA-1 non è più considerato sicuro e i client OpenSSH recenti usano rsa-sha2.")).size(12.0).color(muted()));
                         setting_row(ui, t!("Default type for new keys", "Tipo predefinito per le nuove chiavi"), |ui| {
-                            segmented(
-                                ui,
-                                &mut st.keygen_type,
-                                &[(KeyGenType::Ed25519, Icon::Key, "Ed25519"), (KeyGenType::Rsa, Icon::Key, "RSA")],
-                            );
-                            combo_box("rb").selected_text(format!("{} bit", st.rsa_bits)).show_ui(ui, |ui| {
-                                for b in crate::ssh::keys::RSA_SIZES {
-                                    ui.selectable_value(&mut st.rsa_bits, b, format!("{b} bit"));
+                            combo_box("kt").selected_text(st.keygen_type.label()).show_ui(ui, |ui| {
+                                for kind in KeyGenType::ALL {
+                                    ui.selectable_value(&mut st.keygen_type, kind, kind.label());
                                 }
                             });
+                            if st.keygen_type == KeyGenType::Rsa {
+                                combo_box("rb").selected_text(format!("{} bit", st.rsa_bits)).show_ui(ui, |ui| {
+                                    for b in crate::ssh::keys::RSA_SIZES {
+                                        ui.selectable_value(&mut st.rsa_bits, b, format!("{b} bit"));
+                                    }
+                                });
+                            }
                         });
                     });
                     super::cli_settings::cli_card(ui, st, &cli_recent, cli_error.as_deref());

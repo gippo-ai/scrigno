@@ -59,7 +59,7 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
   came through agent forwarding is asked every time (once a binding says so, the connection stays marked as forwarded, and
   a connection holding 16 bindings refuses more instead of forgetting old ones). A connection with a binding that was
   refused, because the server's signature could not be checked or the connection was full, may be a forwarded one, so it is
-  asked every time too. Signatures of Ed25519, RSA and ECDSA host keys, bare or inside a host certificate, can be checked.
+  asked every time too. Signatures of Ed25519, RSA, ECDSA and post-quantum (`ssh-mldsa44-ed25519`) host keys, bare or inside a host certificate, can be checked.
   Asked every time are also any key set to "confirm each
   use" (in any item holding that key), and anything
   whose server or purpose cannot be established (unrecognised data, a login with no verified server). A standing approval
@@ -207,11 +207,14 @@ Stated plainly, so you can weigh them:
   line to that file, so the name is a hint and is labelled as one. Hashed entries show the fingerprint only. Clients that send
   neither a session binding nor a host-bound login are shown as "server not identified" and are asked every time. Whether a
   connection is forwarded is known only if the client sends a session binding: one that sends none (OpenSSH before 8.9)
-  looks local. A server with another kind of host key (post-quantum, FIDO) cannot be verified and is asked about every
+  looks local. A server with another kind of host key (such as `ssh-mldsa87-p384`) cannot be verified and is asked about every
   time. The authority behind a host certificate is not checked, only the key inside it. Destination constraints
   (`ssh-add -h`) are not enforced.
-- **The agent serves Ed25519 and RSA keys only** (no ECDSA, no FIDO security keys).
-  The activity log is sealed in the vault, but whoever holds the master password and Secret Key can rewrite it.
+- **The agent does not serve FIDO security keys**: their secret is inside the device, which Scrigno does not talk to.
+- **Post-quantum SSH keys rest on young code.** A `ssh-mldsa44-ed25519` signature is made of an ML-DSA-44 and an Ed25519
+  one, and a server must accept both, so a flaw in the first still leaves the strength of the second. The `ml-dsa` crate has not been independently
+  audited. Such a key protects the login, not the vault or the connection.
+- **The SSH activity log is sealed in the vault**, but whoever holds the master password and Secret Key can rewrite it.
 - **A secret handed to a script or an AI agent is out of Scrigno's hands.** The command it feeds can print it, store
   it, send it to a model provider or put it in a log; the environment of a process started by `run` is readable by
   the same user (`ps eww`, `/proc/<pid>/environ`) and inherited by its children. Scrigno shows who asked, not what

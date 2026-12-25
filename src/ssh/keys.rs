@@ -6,7 +6,7 @@ use rsa::rand_core::UnwrapErr;
 use rsa::sha2;
 use ssh_encoding::Encode;
 use ssh_key::private::{KeypairData, RsaKeypair};
-use ssh_key::{Algorithm, HashAlg, LineEnding, PrivateKey};
+use ssh_key::{Algorithm, EcdsaCurve, HashAlg, LineEnding, PrivateKey};
 
 /// RSA sizes offered and accepted (strings "RSA <2048-bit" / "RSA >4096-bit" mark the rest unsupported).
 pub const RSA_SIZES: [u32; 3] = [2048, 3072, 4096];
@@ -20,6 +20,12 @@ pub fn type_label(k: &PrivateKey) -> String {
     match k.key_data() {
         KeypairData::Ed25519(_) => "Ed25519".into(),
         KeypairData::Rsa(r) => format!("RSA {}", rsa_bits(r)),
+        KeypairData::MlDsa44Ed25519(_) => "Ed25519 + ML-DSA-44".into(),
+        KeypairData::Ecdsa(pair) => match pair.curve() {
+            EcdsaCurve::NistP256 => "ECDSA P-256".into(),
+            EcdsaCurve::NistP384 => "ECDSA P-384".into(),
+            EcdsaCurve::NistP521 => "ECDSA P-521".into(),
+        },
         other => other.algorithm().map(|a| a.to_string()).unwrap_or_else(|_| "?".into()),
     }
 }
@@ -46,10 +52,13 @@ pub fn ssh_data(k: &PrivateKey) -> Result<SshData, String> {
 }
 
 pub fn generate(kind: KeyGenType, rsa_bits: u32, comment: &str) -> Result<SshData, String> {
+    let of = |algorithm| PrivateKey::random(&mut UnwrapErr(SysRng), algorithm).map_err(|e| e.to_string());
+    let ecdsa = |curve| of(Algorithm::Ecdsa { curve });
     let mut key = match kind {
-        KeyGenType::Ed25519 => {
-            PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).map_err(|e| e.to_string())?
-        }
+        KeyGenType::Ed25519 => of(Algorithm::Ed25519)?,
+        KeyGenType::PostQuantum => of(Algorithm::MlDsa44Ed25519)?,
+        KeyGenType::EcdsaP256 => ecdsa(EcdsaCurve::NistP256)?,
+        KeyGenType::EcdsaP384 => ecdsa(EcdsaCurve::NistP384)?,
         KeyGenType::Rsa => {
             let bits = rsa_bits.clamp(RSA_MIN as u32, RSA_MAX as u32) as usize;
             let kp = RsaKeypair::random(&mut UnwrapErr(SysRng), bits).map_err(|e| e.to_string())?;
@@ -106,6 +115,12 @@ pub fn import(text: &str, passphrase: &str, comment: &str) -> Result<SshData, St
             "Le chiavi PKCS#8 cifrate non sono supportate: convertila in formato OpenSSH"
         )
         .into());
+    } else if text.contains("BEGIN EC PRIVATE KEY") {
+        return Err(t!(
+            "This ECDSA key is in the old PEM format: convert a copy with `ssh-keygen -p -f <file>` and import that",
+            "Questa chiave ECDSA è nel vecchio formato PEM: convertine una copia con `ssh-keygen -p -f <file>` e importa quella"
+        )
+        .into());
     } else {
         return Err(t!(
             "This does not look like an SSH private key",
@@ -114,7 +129,7 @@ pub fn import(text: &str, passphrase: &str, comment: &str) -> Result<SshData, St
         .into());
     };
     match key.key_data() {
-        KeypairData::Ed25519(_) => {}
+        KeypairData::Ed25519(_) | KeypairData::Ecdsa(_) | KeypairData::MlDsa44Ed25519(_) => {}
         KeypairData::Rsa(r) => {
             let b = rsa_bits(r);
             if b < RSA_MIN {
@@ -130,10 +145,17 @@ pub fn import(text: &str, passphrase: &str, comment: &str) -> Result<SshData, St
                 ));
             }
         }
+        KeypairData::SkEd25519(_) | KeypairData::SkEcdsaSha2NistP256(_) => {
+            return Err(t!(
+                "This key belongs to a FIDO security key: the secret is inside the device, so Scrigno cannot sign with it",
+                "Questa chiave appartiene a un dispositivo FIDO: il segreto è dentro il dispositivo, quindi Scrigno non può usarla per firmare"
+            )
+            .into());
+        }
         _ => {
             return Err(t!(
-                "Unsupported key type: use Ed25519 or RSA",
-                "Tipo di chiave non supportato: usa Ed25519 o RSA"
+                "Unsupported key type: use Ed25519, ECDSA, RSA or ssh-mldsa44-ed25519",
+                "Tipo di chiave non supportato: usa Ed25519, ECDSA, RSA o ssh-mldsa44-ed25519"
             )
             .into());
         }
@@ -195,8 +217,8 @@ pub fn sign(k: &PrivateKey, data: &[u8], flags: u32) -> Result<Vec<u8>, String> 
     sign_with_rng(k, data, flags, &mut SysRng)
 }
 
-/// Pass OS randomness to RSA signing for blinding. The randomized signer reduces exposure
-/// to timing side channels. The test checks that each supported hash consumes randomness.
+/// Pass OS randomness to RSA signing for blinding, and to ML-DSA signing as its hedged variant asks (FIPS 204,
+/// section 3.4). Both reduce exposure to side channels. The tests check that randomness is consumed.
 pub(crate) fn sign_with_rng(
     k: &PrivateKey,
     data: &[u8],
@@ -228,6 +250,7 @@ pub(crate) fn sign_with_rng(
             }
             return Ok(v);
         }
+        KeypairData::MlDsa44Ed25519(pair) => pair.try_sign_with_rng(rng, data).map_err(|e| e.to_string())?,
         _ => k.try_sign(data).map_err(|e| e.to_string())?,
     };
     let mut v = Vec::new();
@@ -236,205 +259,4 @@ pub(crate) fn sign_with_rng(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn ed25519_roundtrip() {
-        let d = generate(KeyGenType::Ed25519, 0, "test").unwrap();
-        assert!(d.public_key.starts_with("ssh-ed25519 "));
-        assert!(d.fingerprint.starts_with("SHA256:"));
-        let again = import(&d.private_key, "", "x").unwrap();
-        assert_eq!(again.fingerprint, d.fingerprint);
-        let enc = export_private(&d, "segreto").unwrap();
-        assert!(import(&enc, "", "x").is_err());
-        assert_eq!(import(&enc, "segreto", "x").unwrap().fingerprint, d.fingerprint);
-        let k = PrivateKey::from_openssh(&d.private_key).unwrap();
-        assert!(!sign(&k, b"hello", 0).unwrap().is_empty());
-    }
-    #[test]
-    fn an_rsa_key_reports_its_exact_size_so_a_short_one_fails_the_minimum() {
-        // rsa 0.10 also rejects short keys on generation. Test our own import boundary on a
-        // synthetic short public modulus in an otherwise well-formed OpenSSH container.
-        let pair = RsaKeypair::random(&mut UnwrapErr(SysRng), 2048).unwrap();
-        let mut bytes = pair.public().n().as_bytes().to_vec();
-        bytes[0] = 0x7f;
-        let public =
-            ssh_key::public::RsaPublicKey::new(pair.public().e().clone(), ssh_key::Mpint::from_bytes(&bytes).unwrap())
-                .unwrap();
-        let short = RsaKeypair::new(public, pair.private().clone()).unwrap();
-        assert_eq!(rsa_bits(&short), 2047, "not rounded up to 2048");
-        let pem = PrivateKey::from(short).to_openssh(LineEnding::LF).unwrap();
-        assert!(import(&pem, "", "x").is_err(), "below the 2048-bit minimum");
-        let normal = RsaKeypair::try_from(rsa::PrivateKey::new(&mut SysRng, 2048).unwrap()).unwrap();
-        assert_eq!(rsa_bits(&normal), 2048);
-    }
-
-    /// An RNG that counts the bytes asked of it, to see whether a signature drew any randomness at all.
-    struct Counting {
-        inner: SysRng,
-        bytes: usize,
-    }
-
-    impl rsa::rand_core::TryRng for Counting {
-        type Error = <SysRng as rsa::rand_core::TryRng>::Error;
-        fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
-            self.bytes += 4;
-            self.inner.try_next_u32()
-        }
-        fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
-            self.bytes += 8;
-            self.inner.try_next_u64()
-        }
-        fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), Self::Error> {
-            self.bytes += dest.len();
-            self.inner.try_fill_bytes(dest)
-        }
-    }
-    impl rsa::rand_core::TryCryptoRng for Counting {}
-
-    #[test]
-    fn rsa_signatures_are_blinded_for_every_hash_and_still_verify() {
-        use signature::Verifier;
-        let d = generate(KeyGenType::Rsa, 2048, "r").unwrap();
-        let k = PrivateKey::from_openssh(&d.private_key).unwrap();
-        for (flags, name) in [
-            (FLAG_RSA_SHA2_256, "rsa-sha2-256"),
-            (FLAG_RSA_SHA2_512, "rsa-sha2-512"),
-            (0, "ssh-rsa"),
-        ] {
-            let mut rng = Counting {
-                inner: SysRng,
-                bytes: 0,
-            };
-            let blob = sign_with_rng(&k, b"dati scelti da chi chiede", flags, &mut rng).unwrap();
-            assert!(
-                rng.bytes > 0,
-                "{name}: no randomness was drawn, so the exponentiation was not blinded"
-            );
-            assert_eq!(&blob[4..4 + name.len()], name.as_bytes());
-        }
-        // blinding changes how the signature is computed, not what it is: it verifies as before
-        let blob = sign_with_rng(&k, b"hello", FLAG_RSA_SHA2_256, &mut SysRng).unwrap();
-        let sig = rsa::pkcs1v15::Signature::try_from(&blob[4 + 12 + 4..]).unwrap();
-        let vk = rsa::pkcs1v15::VerifyingKey::<sha2::Sha256>::new(
-            to_rsa(k.key_data().rsa().unwrap()).unwrap().to_public_key(),
-        );
-        assert!(vk.verify(b"hello", &sig).is_ok());
-    }
-
-    #[test]
-    fn rsa_sign_flags() {
-        let d = generate(KeyGenType::Rsa, 2048, "r").unwrap();
-        let k = PrivateKey::from_openssh(&d.private_key).unwrap();
-        let r = k.key_data().rsa().unwrap();
-        assert!(to_rsa(r).is_ok());
-        assert!(export_pkcs8(&d).unwrap().contains("BEGIN PRIVATE KEY"));
-        for f in [0, FLAG_RSA_SHA2_256, FLAG_RSA_SHA2_512] {
-            assert!(
-                sign(&k, b"hello", f).is_ok(),
-                "flag {f}: {:?}",
-                sign(&k, b"hello", f).err()
-            );
-        }
-        // no flag: legacy ssh-rsa with SHA-1, verifiable with the public key
-        use signature::Verifier;
-        let blob = sign(&k, b"hello", 0).unwrap();
-        assert_eq!(&blob[4..11], b"ssh-rsa");
-        let sig = rsa::pkcs1v15::Signature::try_from(&blob[15..]).unwrap();
-        let vk = rsa::pkcs1v15::VerifyingKey::<sha1::Sha1>::new(to_rsa(r).unwrap().to_public_key());
-        assert!(vk.verify(b"hello", &sig).is_ok());
-    }
-
-    /// An OpenSSH Ed25519 key really encrypted with `password` at 16 bcrypt rounds, as `ssh-keygen` writes it.
-    fn encrypted_key(password: &str) -> String {
-        use ssh_key::{Cipher, Kdf};
-        let plain = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
-        let kdf = Kdf::Bcrypt {
-            salt: vec![7; 16],
-            rounds: 16,
-        };
-        let encrypted = plain.encrypt_with(Cipher::Aes256Ctr, kdf, 1, password).unwrap();
-        encrypted.to_openssh(LineEnding::LF).unwrap().to_string()
-    }
-
-    /// The same key text, rewritten to say it needs `rounds` of bcrypt-pbkdf (the file says how many; really
-    /// encrypting with that many would make the test as slow as the attack).
-    fn claiming_rounds(text: &str, rounds: u32) -> String {
-        use base64::{Engine, engine::general_purpose::STANDARD as B64};
-        let body: String = text.lines().filter(|l| !l.starts_with("-----")).collect();
-        let mut raw = B64.decode(body).unwrap();
-        // "openssh-key-v1\0", string cipher, string kdf name, string kdf options = string salt + u32 rounds
-        let string_end = |at: usize| at + 4 + u32::from_be_bytes(raw[at..at + 4].try_into().unwrap()) as usize;
-        let options_end = string_end(string_end(string_end(15)));
-        raw[options_end - 4..options_end].copy_from_slice(&rounds.to_be_bytes());
-        let lines: Vec<String> = B64
-            .encode(raw)
-            .as_bytes()
-            .chunks(70)
-            .map(|c| String::from_utf8_lossy(c).into_owned())
-            .collect();
-        format!(
-            "-----BEGIN OPENSSH PRIVATE KEY-----\n{}\n-----END OPENSSH PRIVATE KEY-----\n",
-            lines.join("\n")
-        )
-    }
-
-    #[test]
-    fn a_key_asking_for_far_too_many_rounds_is_refused_at_once() {
-        // each round is about 5 ms and a file can ask for a million: the window would freeze for minutes
-        let key = encrypted_key("pw");
-        let started = std::time::Instant::now();
-        let err = import(&claiming_rounds(&key, 983_064), "pw", "c").unwrap_err();
-        assert!(
-            err.contains("983064") && err.contains(&MAX_KDF_ROUNDS.to_string()),
-            "{err}"
-        );
-        // asked for no passphrase either: the key is not worth typing one for
-        assert!(
-            import(&claiming_rounds(&key, MAX_KDF_ROUNDS + 1), "", "c")
-                .unwrap_err()
-                .contains("rounds")
-        );
-        assert!(
-            started.elapsed().as_secs() < 2,
-            "the refusals took {:?}",
-            started.elapsed()
-        );
-    }
-
-    #[test]
-    fn a_key_with_an_ordinary_cost_still_imports_and_a_wrong_passphrase_is_still_wrong() {
-        let key = encrypted_key("pw");
-        assert!(import(&key, "pw", "c").is_ok());
-        assert!(import(&key, "other", "c").is_err());
-        // the cap itself is accepted as far as the cost goes: it gets to the passphrase check (the file lies about
-        // its rounds, so the passphrase fails, which is the point: it was not refused for its cost)
-        let err = import(&claiming_rounds(&key, MAX_KDF_ROUNDS), "pw", "c").unwrap_err();
-        assert!(!err.contains("rounds"), "{err}");
-    }
-
-    mod hostile_input {
-        use super::*;
-        use proptest::prelude::*;
-
-        proptest! {
-            #![proptest_config(ProptestConfig::with_cases(300))]
-
-            /// Text pasted into the import box.
-            #[test]
-            fn import_never_panics_on_text(text in any::<String>(), pass in any::<String>()) {
-                let _ = import(&text, &pass, "c");
-            }
-
-            /// Right markers around garbage: the parsers behind them must refuse it, not crash.
-            #[test]
-            fn import_never_panics_inside_pem_markers(
-                kind in prop::sample::select(vec!["OPENSSH PRIVATE KEY", "RSA PRIVATE KEY", "PRIVATE KEY", "ENCRYPTED PRIVATE KEY"]),
-                body in "[A-Za-z0-9+/=\\n]{0,400}",
-            ) {
-                let text = format!("-----BEGIN {kind}-----\n{body}\n-----END {kind}-----\n");
-                prop_assert!(import(&text, "", "c").is_err());
-            }
-        }
-    }
-}
+mod tests;
