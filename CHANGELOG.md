@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.10.0](https://github.com/gippo-ai/scrigno/compare/v0.9.4...v0.10.0) (2026-12-25)
+
+### Features
+
+* lock with the screen and close the process and window on Windows ([b3e010a](https://github.com/gippo-ai/scrigno/commit/b3e010af0e46b42b568c4aeae6c3583e73079979))
+
 ## [0.9.4](https://github.com/gippo-ai/scrigno/compare/v0.9.3...v0.9.4) (2026-12-25)
 
 ### Bug Fixes
