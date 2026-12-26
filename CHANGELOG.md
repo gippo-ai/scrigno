@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.12.0](https://github.com/gippo-ai/scrigno/compare/v0.11.0...v0.12.0) (2026-12-26)
+
+### Features
+
+* fill in logins in the browser, on request ([f107b55](https://github.com/gippo-ai/scrigno/commit/f107b557dfb962d35bc2ae497bbeaa76b0fda39b))
+
+### Bug Fixes
+
+* recognise the scrigno command on Linux ([c1c5b20](https://github.com/gippo-ai/scrigno/commit/c1c5b208e2063d774afd6eefe33c543fc8e028ab))
+
 ## [0.11.0](https://github.com/gippo-ai/scrigno/compare/v0.10.1...v0.11.0) (2026-12-25)
 
 ### Features
