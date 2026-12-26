@@ -114,7 +114,11 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
   withdrawn from the window. Stopping kills the command's whole process
   group on Unix and its process tree on Windows (`taskkill /T`). Unlike `run`, which becomes the command,
   `scrigno mcp` holds the secrets in its own memory until the command ends, to conceal them; the process is hardened
-  like the app (core dumps, debuggers, and on Windows the access list) and wipes them when done.
+  like the app (core dumps, debuggers, and on Windows the access list) and wipes them when done. On Linux the
+  command stays open to your other processes while it asks, since that is how the app recognises it, and closes when the
+  answer starts to arrive. That keeps later programs out, not one that attached a debugger or opened its memory before
+  (where the system lets a program debug others of the same user), and a second request of `scrigno mcp` opens it again
+  while the first may still hold its secrets.
 - **Hostile input is tested.** The parsers that read untrusted text or bytes (CSV, `otpauth://` addresses, pasted
   keys, `agent.toml`, SSH agent messages, damaged vault files) have property tests that run with the normal test
   suite: they must never panic, and what is exported must import back unchanged. On top of that they are fuzzed with

@@ -1,6 +1,7 @@
 //! Asking the running app: one request over its socket, and the reply, with a wait that can be given up.
 
 use crate::cli::protocol::{Cancellable, Code, MAX_PURPOSE, Request, Response, VERSION, read_message, write_message};
+use std::io::Read;
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
@@ -23,8 +24,21 @@ pub(super) fn fail(status: i32, message: impl Into<String>) -> Failure {
     }
 }
 
+/// A reader that closes this process to others as soon as the first bytes of the answer are there. `read_message` reads
+/// the length before the body, so the process is closed before any secret is in its memory.
+struct CloseOnAnswer<R>(R);
+
+impl<R: Read> Read for CloseOnAnswer<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.0.read(buf)?;
+        crate::hardening::close_to_others();
+        Ok(n)
+    }
+}
+
 /// Send one request and read the reply. Setting `stop` gives up the wait and hangs up, which withdraws the request.
 pub(in crate::cli) fn request(socket: &Path, req: &Request, stop: &AtomicBool) -> Result<Response, Failure> {
+    crate::hardening::open_to_identification();
     let mut stream = crate::ipc::connect(socket).map_err(|_| {
         fail(
             3,
@@ -38,11 +52,11 @@ pub(in crate::cli) fn request(socket: &Path, req: &Request, stop: &AtomicBool) -
     let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
     write_message(&mut stream, req).map_err(|e| fail(1, tf!("sending failed: {e}", "invio non riuscito: {e}")))?;
     let deadline = Instant::now() + WAIT;
-    read_message(&mut Cancellable {
+    read_message(&mut CloseOnAnswer(Cancellable {
         inner: &mut stream,
         stop,
         deadline,
-    })
+    }))
     .map_err(|e| {
         fail(
             1,

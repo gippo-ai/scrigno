@@ -5,21 +5,63 @@
 //! the bar for another process running as the same user; it does not stop root, an administrator or the kernel, nor
 //! the program that started this one, which on Windows was handed full access to it at that moment.
 
-/// Apply every hardening step this platform supports.
-pub fn apply() {
+/// Apply every hardening step this platform supports. A `command` (`scrigno read`, `run`, `mcp`) is not yet closed to
+/// other processes on Linux: see `open_to_identification`.
+pub fn apply(command: bool) {
     #[cfg(unix)]
-    unix::apply();
+    unix::apply(command);
     #[cfg(windows)]
-    windows::apply();
+    {
+        let _ = command;
+        windows::apply();
+    }
+}
+
+/// Let the app see which program this is, before asking it for something. On Linux the flag that keeps debuggers away
+/// also hides `/proc/<pid>/exe` from the user's other processes, the app included, which would then take its own command
+/// for a stranger. So a command asks while it is open, holding no secret, and calls `close_to_others` when the answer
+/// starts to arrive. `scrigno mcp` opens again for its next request; if a command it started is still running then, that
+/// command's environment holds the same secrets and is as readable. Closing keeps later programs out; it does not throw
+/// out a debugger attached before, nor close a file already open on this memory. Does nothing in the app, which is
+/// always closed.
+pub fn open_to_identification() {
+    #[cfg(target_os = "linux")]
+    unix::open_to_identification();
+}
+
+/// The answer is arriving: from here on this process may hold secrets.
+pub fn close_to_others() {
+    #[cfg(target_os = "linux")]
+    unix::set_dumpable(false);
 }
 
 #[cfg(unix)]
 mod unix {
     #![allow(unsafe_code, reason = "process-wide limits and flags that only libc can set")]
 
-    pub(super) fn apply() {
+    /// The app itself, which is closed from its start and never opens.
+    #[cfg(target_os = "linux")]
+    static ALWAYS_CLOSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+    pub(super) fn apply(command: bool) {
         disable_core_dumps();
-        deny_debugger_attach();
+        #[cfg(target_os = "linux")]
+        if !command {
+            ALWAYS_CLOSED.store(true, std::sync::atomic::Ordering::SeqCst);
+            set_dumpable(false);
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = command;
+            deny_debugger_attach();
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(super) fn open_to_identification() {
+        if !ALWAYS_CLOSED.load(std::sync::atomic::Ordering::SeqCst) {
+            set_dumpable(true);
+        }
     }
 
     /// A crash must not write the decrypted vault into a core file.
@@ -32,15 +74,16 @@ mod unix {
         unsafe { libc::setrlimit(libc::RLIMIT_CORE, &none) };
     }
 
-    /// Other processes of the same user must not be able to attach a debugger and read memory.
+    /// Off: other processes of the same user cannot attach a debugger, read memory, or see which program this is.
     #[cfg(target_os = "linux")]
-    fn deny_debugger_attach() {
+    pub(super) fn set_dumpable(on: bool) {
         // SAFETY: PR_SET_DUMPABLE takes plain integers. A non-dumpable process cannot be ptrace-attached by
         // non-root peers and its /proc/<pid>/mem is closed to them.
-        unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) };
+        unsafe { libc::prctl(libc::PR_SET_DUMPABLE, libc::c_ulong::from(on), 0, 0, 0) };
     }
 
-    /// Release builds only: a debug build would otherwise refuse the developer's own debugger.
+    /// Other processes of the same user must not be able to attach a debugger and read memory. Release builds only: a
+    /// debug build would otherwise refuse the developer's own debugger.
     #[cfg(all(target_os = "macos", not(debug_assertions)))]
     fn deny_debugger_attach() {
         // SAFETY: PT_DENY_ATTACH ignores its other arguments.

@@ -44,14 +44,15 @@ use eframe::egui;
 
 /// The program: hardening, the command line or the window. `main` only calls this.
 pub fn run() -> eframe::Result {
-    hardening::apply();
+    // `env::args` would panic on an argument that is not UTF-8: refuse it with a message instead
+    let args = std::env::args_os()
+        .map(|a| a.into_string())
+        .collect::<Result<Vec<String>, _>>();
+    let command = args.as_ref().is_ok_and(|args| cli::is_command(args));
+    hardening::apply(command);
     // before anything is said, the command line included
     i18n::set(i18n::load_from(&vault::data_dir()));
-    // `env::args` would panic on an argument that is not UTF-8: refuse it with a message instead
-    let Ok(args) = std::env::args_os()
-        .map(|a| a.into_string())
-        .collect::<Result<Vec<String>, _>>()
-    else {
+    let Ok(args) = args else {
         eprintln!(
             "scrigno: {}",
             t!(
@@ -62,7 +63,7 @@ pub fn run() -> eframe::Result {
         std::process::exit(2);
     };
     // `scrigno read|run|status|mcp` is the command line, not the window
-    if cli::is_command(&args) {
+    if command {
         std::process::exit(cli::main(&args));
     }
     let flag_value = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1));
