@@ -1,5 +1,6 @@
 //! Pop-up windows, one per file.
 
+mod browser_approval;
 mod cli_approval;
 mod decision;
 mod delete_item;

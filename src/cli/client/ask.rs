@@ -1,14 +1,10 @@
 //! Asking the running app: one request over its socket, and the reply, with a wait that can be given up.
 
-use crate::cli::protocol::{Cancellable, Code, MAX_PURPOSE, Request, Response, VERSION, read_message, write_message};
-use std::io::Read;
+use crate::cli::protocol::{Code, MAX_PURPOSE, Request, Response, VERSION};
+use crate::hub::client::{Trouble, exchange};
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
-use std::time::{Duration, Instant};
 use zeroize::Zeroizing;
-
-/// How long to wait for the app: a little more than the app waits for the person.
-const WAIT: Duration = Duration::from_secs(75);
 
 /// Why a command failed: the message for the person and the exit status.
 #[derive(Debug)]
@@ -24,47 +20,24 @@ pub(super) fn fail(status: i32, message: impl Into<String>) -> Failure {
     }
 }
 
-/// A reader that closes this process to others as soon as the first bytes of the answer are there. `read_message` reads
-/// the length before the body, so the process is closed before any secret is in its memory.
-struct CloseOnAnswer<R>(R);
-
-impl<R: Read> Read for CloseOnAnswer<R> {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        let n = self.0.read(buf)?;
-        crate::hardening::close_to_others();
-        Ok(n)
-    }
-}
-
 /// Send one request and read the reply. Setting `stop` gives up the wait and hangs up, which withdraws the request.
 pub(in crate::cli) fn request(socket: &Path, req: &Request, stop: &AtomicBool) -> Result<Response, Failure> {
-    crate::hardening::open_to_identification();
-    let mut stream = crate::ipc::connect(socket).map_err(|_| {
-        fail(
+    exchange(socket, req, stop).map_err(|trouble| match trouble {
+        Trouble::NotThere => fail(
             3,
             t!(
                 "Scrigno is not running, or the command line is turned off (Settings → SSH / CLI)",
                 "Scrigno non è in esecuzione, oppure la riga di comando è disattivata (Impostazioni → SSH / CLI)"
             ),
-        )
-    })?;
-    let _ = stream.set_read_timeout(Some(Duration::from_millis(200)));
-    let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
-    write_message(&mut stream, req).map_err(|e| fail(1, tf!("sending failed: {e}", "invio non riuscito: {e}")))?;
-    let deadline = Instant::now() + WAIT;
-    read_message(&mut CloseOnAnswer(Cancellable {
-        inner: &mut stream,
-        stop,
-        deadline,
-    }))
-    .map_err(|e| {
-        fail(
+        ),
+        Trouble::Sending(e) => fail(1, tf!("sending failed: {e}", "invio non riuscito: {e}")),
+        Trouble::Receiving(e) => fail(
             1,
             tf!(
                 "no valid answer from Scrigno: {e}",
                 "nessuna risposta valida da Scrigno: {e}"
             ),
-        )
+        ),
     })
 }
 

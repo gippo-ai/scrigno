@@ -12,6 +12,7 @@
 mod i18n;
 
 mod breach;
+mod browser;
 mod cli;
 mod crypto;
 mod demo;
@@ -19,6 +20,7 @@ mod demo;
 pub mod fuzz_api;
 mod generator;
 mod hardening;
+mod hub;
 mod idle;
 mod ipc;
 mod peer;
@@ -48,7 +50,9 @@ pub fn run() -> eframe::Result {
     let args = std::env::args_os()
         .map(|a| a.into_string())
         .collect::<Result<Vec<String>, _>>();
-    let command = args.as_ref().is_ok_and(|args| cli::is_command(args));
+    let command = args
+        .as_ref()
+        .is_ok_and(|args| cli::is_command(args) || browser::host::is_start(args));
     hardening::apply(command);
     // before anything is said, the command line included
     i18n::set(i18n::load_from(&vault::data_dir()));
@@ -63,6 +67,9 @@ pub fn run() -> eframe::Result {
         std::process::exit(2);
     };
     // `scrigno read|run|status|mcp` is the command line, not the window
+    if browser::host::is_start(&args) {
+        std::process::exit(browser::host::main(&args));
+    }
     if command {
         std::process::exit(cli::main(&args));
     }

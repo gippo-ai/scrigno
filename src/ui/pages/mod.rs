@@ -2,6 +2,7 @@
 
 mod backup_settings;
 mod breach_check;
+mod browser_settings;
 mod cli_settings;
 mod home;
 mod home_facts;

@@ -1,7 +1,7 @@
 # Scrigno
 
 Local-first password manager (Rust, egui/eframe) with a built-in SSH agent. Ships for macOS, Linux and Windows;
-the SSH agent and the command line talk over `ipc` (a Unix socket, or a named pipe on Windows).
+the SSH agent, the command line and the browser extension's local program talk over `ipc` (a Unix socket, or a named pipe on Windows).
 The git repo root is this `app/` dir only. Nothing outside it belongs to the project or may be committed.
 
 ## Commands
@@ -9,7 +9,7 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
 - `cargo run --release` - launch the app
 - `cargo test` - unit + end-to-end tests (fast once built)
 - `cargo run -- --screenshot docs/screenshot.png --view home` - render the UI from `demo::sample()` and exit; never touches a real vault.
-  `--view home|item|login|issue|security|ssh|settings|edit|generator|new|menu|approval|cli|lock|create|updates|update`, `--dark`, `--size 960x600`,
+  `--view home|item|login|issue|security|ssh|settings|edit|generator|new|menu|approval|cli|browser|browsers|lock|create|updates|update`, `--dark`, `--size 960x600`,
   `--lang it` pick what to draw, `--ppp 1` draws at 1x (a 1080p monitor) whatever screen the window opens on (by default
   the picture has the scale of that screen, so check crispness with `--ppp 1`). `lock` and `create` read the data dir (account hint, "a vault exists"): run them with `SCRIGNO_HOME=<empty dir>`
 - `SCRIGNO_HOME=<dir> cargo run` - use a throwaway data dir instead of the real vault
@@ -26,6 +26,8 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
 - `bash scripts/repro-build.sh [target]` - release build with normalised paths, the same one the release job runs;
   Linux output is identical from any checkout path (CI checks it in `security.yml`), macOS only from the same path
   on an Intel Mac (the release builds both Mac targets on `macos-15-intel`).
+- `node tests/extension/run.mjs target/debug/scrigno` (after `cargo build`) - the browser extension in a real Chrome with a temporary profile
+  and a stand-in app; run it after touching `extension/`, `src/browser/` or `src/hub/`. `SCRIGNO_TEST_CHROME=<path>` picks the browser
 - `fuzz/run.sh <target> [seconds]` - fuzz one parser (`cargo install cargo-fuzz --locked` once; the nightly compiler is pinned in
   `fuzz/rust-toolchain.toml`). Seeds are in `fuzz/seeds/`, the grown corpus (`fuzz/corpus/`) and crashes (`fuzz/artifacts/`) are not committed
 - `python3 scripts/check-docs.py` and `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --document-private-items --locked` -
@@ -78,12 +80,16 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
   `behaviour` drives `Agent::handle` with a stand-in `Person`; `sshd` runs the real `ssh` against a throwaway `sshd`
   (skips itself, with a note, where they are missing).
 - Command line (`src/cli/`): `Broker` (pure rules: what may be asked, standing approvals, cooldown) is separate from `Hub`
-  (socket and queue) and the window (`ui/cli.rs`, `ui/windows/cli_approval.rs`). A reference to anything the command line
+  (`src/hub/`: socket and queue, shared with the browser) and the window (`ui/cli.rs`, `ui/windows/cli_approval.rs`). A reference to anything the command line
   may not see must answer exactly like a missing one (`resolve.rs`). Tests: in-process end to end in `cli/tests.rs`, and
   `tests/cli.rs` runs the real `scrigno` binary against a hand-written fake app (`CARGO_BIN_EXE_scrigno`; its socket or
   pipe side is `tests/cli/transport.rs`, written without the program's own `ipc`).
   `scrigno mcp` (`cli/mcp/`) is one more client of that socket: never give it a tool that returns a secret's value, and
   every command output it writes to stdout (the agent's context) goes through `run::conceal` first.
+- Browser (`src/browser/`, `extension/`): the app decides from the origin the browser reports, never from what the page or the extension
+  says (`address.rs`). Do not widen the extension's permissions, draw in a page, or pass a value as a script argument: the page's script asks
+  for it with a one-time number and the worker checks tab, frame and origin. An address with no login is never logged. The extension is
+  embedded (`bundle.rs` lists its files: a new one goes there too) and its `version` is filled in when it is written out.
 - Recovery shares (`src/recovery/`): pure maths and text, no dependency on `vault` or `ui`. Share arithmetic must not branch on
   secret values (`gf256.rs`). Never log or persist a share: the vault keeps only `RecoveryInfo` (set id, threshold, date). Rotating
   the Secret Key (`Session::rotate_secret_key`) is what retires old shares and Emergency Kits.

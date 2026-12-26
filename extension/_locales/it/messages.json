@@ -1,0 +1,61 @@
+{
+  "description": {
+    "message": "Compila i login salvati in Scrigno, solo quando lo chiedi e solo sul sito a cui appartengono."
+  },
+  "action": {
+    "message": "Compila con Scrigno"
+  },
+  "asking": {
+    "message": "Chiedo a Scrigno… Se si apre la sua finestra, conferma lì."
+  },
+  "filled": {
+    "message": "compilato"
+  },
+  "pick": {
+    "message": "Quale login?"
+  },
+  "moved": {
+    "message": "La pagina è cambiata prima della compilazione: riprova."
+  },
+  "page": {
+    "message": "Questa pagina non si può compilare."
+  },
+  "no_fields": {
+    "message": "Qui non ci sono campi di accesso."
+  },
+  "not_found": {
+    "message": "Nessun login è salvato per $ORIGIN$. Se il sito è quello giusto, aggiungi questo indirizzo al login in Scrigno.",
+    "placeholders": {
+      "origin": {
+        "content": "$1"
+      }
+    }
+  },
+  "locked": {
+    "message": "Scrigno è bloccato: sbloccalo e riprova."
+  },
+  "disabled": {
+    "message": "La compilazione nel browser è spenta: accendila in Scrigno, Impostazioni → Browser."
+  },
+  "unreachable": {
+    "message": "Scrigno non risponde. Aprilo, sbloccalo e controlla che Impostazioni → Browser sia acceso."
+  },
+  "not_connected": {
+    "message": "Questo browser non è collegato: collegalo in Scrigno, Impostazioni → Browser."
+  },
+  "denied": {
+    "message": "Rifiutato in Scrigno. Puoi chiedere di nuovo tra mezzo minuto."
+  },
+  "timeout": {
+    "message": "Nessuna risposta in tempo: riprova."
+  },
+  "busy": {
+    "message": "Troppe richieste in attesa: rispondi in Scrigno."
+  },
+  "stranger": {
+    "message": "Scrigno non ha riconosciuto il proprio programma. Chiudilo e riaprilo."
+  },
+  "bad_request": {
+    "message": "L'estensione e Scrigno non si capiscono: ricarica l'estensione."
+  }
+}

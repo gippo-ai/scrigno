@@ -1,5 +1,6 @@
 //! The broker's rules, one by one, with stand-ins for the hub's requests and for the person.
 
+use super::super::hub::Question;
 use super::super::protocol::Response;
 use super::super::reference::Reference;
 use super::*;
@@ -40,7 +41,8 @@ fn ask(names: &[&str], who: PeerInfo) -> (Incoming, Receiver<Response>) {
         .iter()
         .map(|n| Reference::parse(&format!("scrigno://Personal/{n}/password")).unwrap())
         .collect();
-    Incoming::for_test(refs, who)
+    let purpose = "prova".into();
+    Incoming::for_test(Question { refs, purpose }, who)
 }
 
 fn answer(rx: &Receiver<Response>) -> Response {
@@ -113,7 +115,7 @@ fn a_timed_approval_covers_the_command_the_person_saw_and_no_other() {
     let (d, mut b) = (data(), Broker::default());
     let with = |purpose: &str| {
         let (mut inc, rx) = ask(&["GitHub"], peer("/usr/bin/node", 1, 7));
-        inc.purpose = purpose.into();
+        inc.question.purpose = purpose.into();
         (inc, rx)
     };
     let (inc, _rx) = with("scrigno mcp -- make deploy");

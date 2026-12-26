@@ -4,7 +4,8 @@
 use super::broker::{Broker, Grant};
 use super::client::{Failure, read_values, request};
 use super::hub::Hub;
-use super::protocol::{MAX_MESSAGE, Request, VERSION};
+use super::protocol::{Request, VERSION};
+use crate::hub::wire::MAX_MESSAGE;
 use crate::vault::{Category, Item, VaultData};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};

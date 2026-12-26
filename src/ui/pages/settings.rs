@@ -44,6 +44,7 @@ impl App {
                 (Protection, Icon::Lock, t!("Security", "Sicurezza")),
                 (Recovery, Icon::Refresh, t!("Recovery", "Recupero")),
                 (Data, Icon::Layers, t!("Data", "Dati")),
+                (Browser, Icon::Globe, "Browser"),
                 (Developer, Icon::Terminal, "SSH / CLI"),
                 (General, Icon::Monitor, t!("General", "Generali")),
             ],
@@ -81,6 +82,8 @@ impl App {
         let cli_recent: Vec<_> = s.data.cli_activity.iter().rev().take(8).cloned().collect();
         let cli_error = self.cli.error();
         let recovery_info = s.data.recovery.clone();
+        let browser_view = super::browser_settings::View::of(&mut self.browser, &s.data, tab == Browser);
+        let mut browser_choice = super::browser_settings::Choice::default();
         let mut recovery_choice = super::recovery_settings::Choice::None;
         let mut backup_choice = super::backup_settings::Choice::None;
         let mut update_choice = super::update_settings::Choice::None;
@@ -238,6 +241,7 @@ impl App {
                         ui.label(RichText::new(tf!("Encrypted vault: {}", "Archivio cifrato: {}", data_dir().join("vault.scrigno").display())).size(12.0).color(muted()));
                     });
                 }
+                Browser => browser_choice = super::browser_settings::browser_card(ui, st, &browser_view),
                 Developer => {
                     settings_card(ui, t!("SSH agent and keys", "Agente SSH e chiavi"), |ui| {
                         check_box(ui, &mut st.ssh_agent_enabled, t!("Use the SSH agent", "Usa l'agente SSH"));
@@ -336,6 +340,7 @@ impl App {
             super::recovery_settings::Choice::Rotate => self.open_rotate(),
             super::recovery_settings::Choice::None => {}
         }
+        self.browser_choice(ui.ctx(), &browser_choice, &browser_view);
         if forget_device {
             self.forget_device();
         }

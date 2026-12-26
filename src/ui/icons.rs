@@ -89,6 +89,7 @@ icons! {
     CircleAlert,
     Git,
     Rotate,
+    Globe,
 }
 
 /// How much larger than the size asked for an icon is drawn: the artwork leaves a margin inside its square, and call

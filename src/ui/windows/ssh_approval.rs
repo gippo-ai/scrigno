@@ -12,6 +12,12 @@ use crate::vault::ApprovalDuration;
 use eframe::egui::{self, RichText};
 
 impl App {
+    /// Whether the window for a signature is on screen.
+    pub(super) fn ssh_asks(&self) -> bool {
+        let sign = |p: &crate::ssh::agent::Pending| matches!(p.kind, PendingKind::Sign(_));
+        self.agent.with(|s| s.pending.iter().any(sign))
+    }
+
     pub(in crate::ui) fn approval_window(&mut self, ctx: &egui::Context) {
         if self.session.is_none() {
             return;

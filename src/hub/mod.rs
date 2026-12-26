@@ -1,22 +1,26 @@
-//! The queue between the command line's socket and the app, and the types both sides share.
+//! The queue between a local endpoint and the app, and the types both sides share. The command line and the browser each
+//! have one: a `Service` says what is asked, what is answered, and what is refused before the app is troubled with it.
 //!
 //! One thread per connection (see `socket`) reads a request, checks it, hands it to the app through this queue and waits
 //! for the app's answer. The app (its window thread) takes requests with `take_incoming`, decides, and replies through
-//! the request it was handed. Nothing in here reads the vault: the app resolves references and holds the secrets.
+//! the request it was handed. Nothing in here reads the vault: the app finds and holds the secrets.
 //!
 //! This file holds the queue and the types; `socket` is the part that listens (`crate::ipc`).
 
-use super::protocol::{Code, Response};
-use super::reference::Reference;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use zeroize::Zeroizing;
+use wire::Code;
 
+pub mod client;
 mod socket;
+pub use socket::requester_of;
+pub mod wire;
 
 /// How long a request waits for the person.
 const PROMPT_TIMEOUT: Duration = Duration::from_secs(60);
@@ -24,6 +28,28 @@ const PROMPT_TIMEOUT: Duration = Duration::from_secs(60);
 pub const MAX_WAITING: usize = 4;
 /// How many generations of parent processes are shown.
 const CHAIN_DEPTH: usize = 8;
+
+/// What one endpoint is for.
+pub trait Service: Send + Sync + 'static {
+    type Request: DeserializeOwned;
+    /// A request that passed `check`, as the app sees it.
+    type Question: Send;
+    type Response: Serialize + Send;
+
+    /// Turn a request into a question for the app, or answer it at once. `enabled`: this service is switched on;
+    /// `unlocked`: the vault is open.
+    fn check(req: Self::Request, enabled: bool, unlocked: bool) -> Result<Self::Question, Box<Self::Response>>;
+
+    fn failure(code: Code, message: &str) -> Self::Response;
+
+    /// What to tell the person when the endpoint cannot be opened.
+    fn cannot_start(error: &std::io::Error) -> String;
+
+    /// Who started the peer, given the processes above it, nearest first.
+    fn requester(chain: &[(i32, String)]) -> (String, Option<[u8; 32]>) {
+        requester_of(chain)
+    }
+}
 
 /// Who is on the other end of a request, as the kernel reports it.
 #[derive(Clone, Debug)]
@@ -43,16 +69,14 @@ pub struct PeerInfo {
 }
 
 /// One request waiting for the app. Reply with `ok` or `fail`; dropping it unanswered makes the caller time out.
-pub struct Incoming {
+pub struct Incoming<S: Service> {
     /// Different for every request, so the window can tell one from the next even when the same process asks for the
     /// same thing again (`scrigno mcp` makes all of an agent's requests from one process).
     pub serial: u64,
-    pub refs: Vec<Reference>,
-    /// What the caller says it is for. Untrusted text, already cleaned for display.
-    pub purpose: String,
+    pub question: S::Question,
     pub peer: PeerInfo,
     pub deadline: Instant,
-    reply: Sender<Response>,
+    reply: Sender<S::Response>,
     /// Set when the caller hangs up before the answer: nobody is waiting for it any more.
     gone: Arc<AtomicBool>,
 }
@@ -63,12 +87,11 @@ fn next_serial() -> u64 {
     NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
-impl Incoming {
-    fn new(refs: Vec<Reference>, purpose: String, peer: PeerInfo, wait: Duration, reply: Sender<Response>) -> Incoming {
+impl<S: Service> Incoming<S> {
+    fn new(question: S::Question, peer: PeerInfo, wait: Duration, reply: Sender<S::Response>) -> Self {
         Incoming {
             serial: next_serial(),
-            refs,
-            purpose,
+            question,
             peer,
             deadline: Instant::now() + wait,
             reply,
@@ -93,39 +116,30 @@ impl Incoming {
         self.gone.clone()
     }
 
-    /// Hand over the secrets, one per reference, in order.
-    pub fn ok(self, values: Vec<Zeroizing<String>>) {
-        let _ = self.reply.send(Response {
-            ok: true,
-            values: values.iter().map(|v| (**v).clone()).collect(),
-            code: String::new(),
-            message: String::new(),
-        });
+    pub fn answer(self, response: S::Response) {
+        let _ = self.reply.send(response);
     }
 
     pub fn fail(self, code: Code, message: &str) {
-        let _ = self.reply.send(Response::failure(code, message));
+        self.answer(S::failure(code, message));
     }
 
     /// A request nobody waits for the answer to: what the screenshot mode shows in the approval window.
-    pub fn detached(refs: Vec<Reference>, purpose: String, peer: PeerInfo) -> Incoming {
+    pub fn detached(question: S::Question, peer: PeerInfo) -> Self {
         let (reply, _) = std::sync::mpsc::channel();
-        Incoming::new(refs, purpose, peer, Duration::from_secs(600), reply)
+        Incoming::new(question, peer, Duration::from_secs(600), reply)
     }
 
     /// A request not tied to any connection, with the channel its answer arrives on, for tests.
     #[cfg(test)]
-    pub(super) fn for_test(refs: Vec<Reference>, peer: PeerInfo) -> (Incoming, std::sync::mpsc::Receiver<Response>) {
+    pub(crate) fn for_test(question: S::Question, peer: PeerInfo) -> (Self, std::sync::mpsc::Receiver<S::Response>) {
         let (tx, rx) = std::sync::mpsc::channel();
-        (
-            Incoming::new(refs, "prova".into(), peer, Duration::from_secs(60), tx),
-            rx,
-        )
+        (Incoming::new(question, peer, Duration::from_secs(60), tx), rx)
     }
 }
 
-struct State {
-    incoming: VecDeque<Incoming>,
+struct State<S: Service> {
+    incoming: VecDeque<Incoming<S>>,
     /// Requests handed out or queued and not yet answered.
     waiting: usize,
     running: bool,
@@ -137,21 +151,31 @@ struct State {
 
 type RepaintHook = Arc<dyn Fn() + Send + Sync>;
 
-#[derive(Clone)]
-pub struct Hub {
-    state: Arc<Mutex<State>>,
+pub struct Hub<S: Service> {
+    state: Arc<Mutex<State<S>>>,
     repaint: Arc<Mutex<Option<RepaintHook>>>,
     timeout: Duration,
 }
 
-impl Default for Hub {
+// by hand: a derived `Clone` would ask it of the service too
+impl<S: Service> Clone for Hub<S> {
+    fn clone(&self) -> Self {
+        Hub {
+            state: self.state.clone(),
+            repaint: self.repaint.clone(),
+            timeout: self.timeout,
+        }
+    }
+}
+
+impl<S: Service> Default for Hub<S> {
     fn default() -> Self {
         Hub::with_timeout(PROMPT_TIMEOUT)
     }
 }
 
-impl Hub {
-    pub(super) fn with_timeout(timeout: Duration) -> Self {
+impl<S: Service> Hub<S> {
+    pub(crate) fn with_timeout(timeout: Duration) -> Self {
         Hub {
             state: Arc::new(Mutex::new(State {
                 incoming: VecDeque::new(),
@@ -186,7 +210,7 @@ impl Hub {
     }
 
     /// Requests that arrived since the last call, oldest first.
-    pub fn take_incoming(&self) -> Vec<Incoming> {
+    pub fn take_incoming(&self) -> Vec<Incoming<S>> {
         self.state.lock().unwrap().incoming.drain(..).collect()
     }
 

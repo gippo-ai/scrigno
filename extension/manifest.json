@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Scrigno",
+  "description": "__MSG_description__",
+  "version": "0.0.0",
+  "default_locale": "en",
+  "minimum_chrome_version": "116",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAm139LFa+atmxaBDqFC5ArfAcKMDDKhcJ78BZkUPSV/nVVEb02H8my/ofXkRcvYnGZK8V9uGfHE2aPy/tWhHyAxgL7hyalH+pth1yfhzyboZPLTWKkT4B+9GMfo3cfGLpSU1I8ydehDEY5Fk+Xw1KuuzhH6SvfKpbs/NskGpx7/F9Slh+KacrfSaMnYhvXyMEaNnDB9H/1PCSZ7H7fQfkR7+boekh5rgn6YptMXZsWe2T1i+8uUEvcUcX7zPlbkmpq0kA7ic6HsjqaTK1cRzWoJMb+7LIGm8HYB9CnYSwACTi4tqFvNIJZtHXlYU4Lgi7HsTi5Bp3gddko7QVFEfQ7wIDAQAB",
+  "permissions": ["activeTab", "nativeMessaging", "scripting"],
+  "externally_connectable": { "ids": [] },
+  "background": { "service_worker": "worker.js", "type": "module" },
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "action": { "default_title": "__MSG_action__", "default_popup": "popup.html" },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": { "default": "Alt+Shift+F" }
+    }
+  }
+}

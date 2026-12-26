@@ -156,6 +156,7 @@ on dark) and disabled states, and reporting a name and a role to the accessibili
   on a small well-tinted key; focus is a 2 px ring in place of the rim. Escape clears it, then leaves it.
 - **Checkbox**: a 20 px box whose edge holds 3:1 before it is ticked, the accent with a white check when it is, in a row
   at least 32 high. Egui's own checkbox is not used.
+- **Radio row** (`radio_row`): one choice of a short list, drawn like the checkbox with a round mark.
 - **Drop-down**: egui's combo box with a stroked chevron like the other icons, not egui's solid triangle.
 - **Score ring** (`src/ui/widgets/score.rs`): a raised chip with the number, ringed by an arc as long as the score over
   a faint track: brand colours from 70, amber from 40, red below.
@@ -163,8 +164,8 @@ on dark) and disabled states, and reporting a name and a role to the accessibili
   tint for everything else. A thin strength bar (6 high) sits beside a password's strength word.
 - **Pop-up windows**: centred, opaque panel colour, with the page dimmed behind them by a neutral scrim (black at 96 of
   255 in light, 110 in dark). The scrim only paints; the page stays usable.
-- **Decision windows** (`src/ui/windows/decision.rs`, used by `src/ui/windows/ssh_approval.rs` and
-  `src/ui/windows/cli_approval.rs`): a well 92 high with what is asking on its chip, the title, one sentence that says
+- **Decision windows** (`src/ui/windows/decision.rs`, used by `src/ui/windows/ssh_approval.rs`,
+  `src/ui/windows/cli_approval.rs` and `src/ui/windows/browser_approval.rs`): a well 92 high with what is asking on its chip, the title, one sentence that says
   who wants what, a white sheet of facts with a 104 label column (it scrolls so the answers stay on screen), then the
   two answers at the far end, the action last. A request that needs care tints the well amber and draws the icon in
   the warning ink; a caution about one fact is an amber pill beside it, a warning to read is a red-tinted row. The

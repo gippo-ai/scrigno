@@ -1,0 +1,61 @@
+{
+  "description": {
+    "message": "Fills in the logins saved in Scrigno, only when you ask and only on the site they are for."
+  },
+  "action": {
+    "message": "Fill in with Scrigno"
+  },
+  "asking": {
+    "message": "Asking Scrigno… If its window opens, confirm there."
+  },
+  "filled": {
+    "message": "filled in"
+  },
+  "pick": {
+    "message": "Which login?"
+  },
+  "moved": {
+    "message": "The page changed before it could be filled in: try again."
+  },
+  "page": {
+    "message": "This page cannot be filled in."
+  },
+  "no_fields": {
+    "message": "There is no login field here."
+  },
+  "not_found": {
+    "message": "No login is saved for $ORIGIN$. If this is the right site, add this address to the login in Scrigno.",
+    "placeholders": {
+      "origin": {
+        "content": "$1"
+      }
+    }
+  },
+  "locked": {
+    "message": "Scrigno is locked: unlock it and try again."
+  },
+  "disabled": {
+    "message": "Filling in the browser is off: turn it on in Scrigno, Settings → Browser."
+  },
+  "unreachable": {
+    "message": "Scrigno does not answer. Open it, unlock it, and check that Settings → Browser is on."
+  },
+  "not_connected": {
+    "message": "This browser is not connected: connect it in Scrigno, Settings → Browser."
+  },
+  "denied": {
+    "message": "Refused in Scrigno. You can ask again in half a minute."
+  },
+  "timeout": {
+    "message": "No answer in time: try again."
+  },
+  "busy": {
+    "message": "Too many requests are waiting: answer them in Scrigno."
+  },
+  "stranger": {
+    "message": "Scrigno did not recognise its own program. Quit Scrigno and open it again."
+  },
+  "bad_request": {
+    "message": "The extension and Scrigno do not understand each other: reload the extension."
+  }
+}

@@ -28,6 +28,7 @@ pub(super) enum SettingsTab {
     Protection,
     Recovery,
     Data,
+    Browser,
     Developer,
     General,
 }

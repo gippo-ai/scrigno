@@ -22,7 +22,7 @@ pub(super) use cards::{
     CARD_RADIUS, PANEL_RADIUS, ROW_RADIUS, RowState, card_frame, group_frame, item_icon, paint_card,
     paint_category_tile, paint_icon, paint_row_card, panel_frame, strength_bar,
 };
-pub(super) use fields::{check_box, combo_box, language_combo, search_field};
+pub(super) use fields::{check_box, combo_box, language_combo, radio_row, search_field};
 pub(super) use score::{paint_score_ring, score_tone};
 pub(super) use well::{paint_chip, paint_tinted_chip, paint_well, paint_well_icon};
 

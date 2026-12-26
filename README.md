@@ -73,6 +73,8 @@ The name is Italian for *casket*. The interface is in English, and in Italian to
   for items you switch on, each request approved in the window.
 - **MCP server for AI agents**: `scrigno mcp` runs commands for an agent with secrets in their environment and
   returns their output with the secret values concealed. There is no tool that reveals a value.
+- **Browser logins**: on a login page, one click on the extension fills in the username, password and one-time code, only
+  on the address saved in the login. Chrome and Chromium, and on macOS Arc and Dia. Off by default.
 - **Recovery**: an Emergency Kit, Secret Key shares you can give to people you trust (Shamir's secret sharing, any
   *k* of *n*), and Secret Key rotation that retires old kits and shares.
 - **Backups, import and export**: verified copies of the sealed vault in a folder you choose, restorable on a new
@@ -178,6 +180,19 @@ For an AI agent that speaks the Model Context Protocol, register `scrigno mcp` a
 in a client's `mcpServers` setting. The agent then calls `scrigno_run` with a command and `scrigno://` references;
 you approve in the window, and the output it reads has the secrets replaced by `<concealed by Scrigno>`.
 
+### Fill in logins in the browser
+
+Turn it on in **Settings → Browser**, press **Connect** next to your browser and follow the page to add the extension: it
+comes inside Scrigno, and you load its folder once per browser, in developer mode. Then, on a login page, click Scrigno's
+icon in the toolbar or press `Alt+Shift+F`. The first time on a site you confirm in Scrigno's window; the confirmation
+lasts until Scrigno locks. You press the site's own button to log in.
+
+A login is filled in only on an address saved in it: the scheme, host and port must match, `www.` aside, and a subdomain
+such as `accounts.example.com` must be saved too. If nothing happens on a page you expected to work, check the address
+before you add it: it may be a look-alike. Dia looks for local programs in Chrome's folder, so connecting or disconnecting
+one of the two does the same to the other. On macOS keep Scrigno in the Applications folder: the system may stop a
+browser from starting programs that are in Documents, Desktop or Downloads.
+
 ## Configuration
 
 | Variable       | Purpose                                                                   |
@@ -185,7 +200,7 @@ you approve in the window, and the output it reads has the secrets replaced by `
 | `SCRIGNO_HOME` | Override the data directory (default: the platform data dir + `Scrigno`) |
 
 The data directory holds `vault.scrigno` (the encrypted vault), `agent.toml`, `agent.sock` and `cli.sock`, plus
-`vault.scrigno.revision` (the newest revision seen, also recorded in the keystore when available), and
+`browser.sock` and `browser-extension/` once the browser is switched on, `vault.scrigno.revision` (the newest revision seen, also recorded in the keystore when available), and
 `vault.scrigno.v1.bak` after an upgrade from an older version (a later upgrade never overwrites it: its copy gets the
 time appended). `appearance` holds the theme choice (`system`, `light` or `dark`) and `language` the interface
 language (`en`, the default, or `it`), both as plain text: they are not secret and are read before unlocking.
@@ -207,7 +222,7 @@ New and changed master passwords need at least 15 characters after trimming. Exi
   Rotate the key in **Settings → Recovery** if exposed. Save the new key before activating it.
 - The vault file is `0600` and authenticated end to end; every save checks that the file on disk was not changed by
   someone else.
-- The SSH agent and command-line sockets are `0600` (on Windows their pipes let in your account alone), and every new
+- The SSH agent, command-line and browser sockets are `0600` (on Windows their pipes let in your account alone), and every new
   program must be approved.
 - Nothing is sent over the network, except an update check you ask for (or turn on) to GitHub; an update is installed
   only with a valid release signature. The breach check compares password hashes with a list you download yourself.
@@ -220,7 +235,9 @@ vulnerability, follow [SECURITY.md](SECURITY.md); please do not open a public is
 
 - **No sync, by design.** Move the vault between machines with a backup and restore; a synced folder works for one
   writer at a time (concurrent edits are refused, not merged).
-- **No browser extension or autofill** and no mobile app.
+- **No mobile app**, and the browser extension only fills in logins: it does not save them, and it skips login
+  forms embedded from another page. No Firefox or Safari, nor browsers installed as Snap or Flatpak packages. Filling is tested in Chrome on macOS
+  and Chromium on Linux, and was tried by hand in Dia; Windows and Arc have not been tried by hand.
 - **On Windows** an approval for a program covers it anywhere in your Windows session (there are no terminal sessions
   to tell apart), and `scrigno run` waits for its command instead of becoming it. Details in the
   [threat model](docs/THREAT_MODEL.md).

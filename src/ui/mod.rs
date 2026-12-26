@@ -12,6 +12,7 @@ mod appearance;
 mod backup;
 mod brand;
 mod breach;
+mod browser;
 mod cli;
 mod clipboard;
 mod detail;
@@ -122,6 +123,8 @@ pub struct App {
     /// Whether the command line was switched on the last time the vault was open.
     cli_enabled: bool,
     cli_waiting_seen: bool,
+    // filling in the browser
+    browser: browser::BrowserUi,
     // ssh agent
     agent: Agent,
     agent_config_text: String,
@@ -166,6 +169,9 @@ impl App {
         let cli = Hub::default();
         let ctx = cc.egui_ctx.clone();
         cli.set_repaint_hook(move || ctx.request_repaint());
+        let browser = browser::BrowserUi::default();
+        let ctx = cc.egui_ctx.clone();
+        browser.hub.set_repaint_hook(move || ctx.request_repaint());
         let exists = vault_exists();
         let appearance = appearance::load();
         cc.egui_ctx.set_theme(appearance.preference());
@@ -227,6 +233,7 @@ impl App {
             revealed_for: None,
             review_cache: None,
             cli,
+            browser,
             broker: Broker::default(),
             cli_grant: Grant::Once,
             cli_enabled: false,
@@ -307,6 +314,7 @@ impl eframe::App for App {
         self.scrim(&ctx, ui.layer_id());
         self.approval_window(&ctx);
         self.cli_approval_window(&ctx);
+        self.browser_approval_window(&ctx);
         self.recovery_window(&ctx);
         self.restore_window(&ctx);
         self.rollback_window(&ctx);
@@ -347,6 +355,7 @@ impl eframe::App for App {
         self.housekeeping(ctx);
         widgets::prompt_unseen(&mut self.ssh_prompt_since, ctx);
         widgets::prompt_unseen(&mut self.cli_prompt_since, ctx);
+        widgets::prompt_unseen(&mut self.browser.prompt_since, ctx);
     }
 
     fn on_exit(&mut self) {
@@ -354,5 +363,6 @@ impl eframe::App for App {
         self.backup_if_due(true);
         self.agent.stop();
         self.cli.stop();
+        self.browser.hub.stop();
     }
 }

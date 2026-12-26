@@ -8,8 +8,8 @@ with `cargo doc --no-deps --document-private-items --open`.
 ## Overview
 
 Scrigno is one Rust binary. A window built on egui/eframe owns an unlocked `Session`; everything that is not
-drawing lives in domain modules that know nothing about the window. The SSH agent and the command line's socket
-run on their own threads (one listener, one per connection) and share state with the window through a mutex.
+drawing lives in domain modules that know nothing about the window. The SSH agent and the sockets of the command
+line and the browser run on their own threads (one listener, one per connection) and share state with the window through a mutex.
 
 ## Modules
 
@@ -23,8 +23,11 @@ run on their own threads (one listener, one per connection) and share state with
 | `src/generator/` | password generation, strength meter, word lists |
 | `src/ssh/` | key creation, import, export and signing; `agent/` serves keys over a local socket (`ipc`) |
 | `src/recovery/` | splitting the Secret Key into shares and putting it back: GF(256) arithmetic, Shamir's scheme, the share text format with its integrity check |
-| `src/cli/` | `scrigno read` / `run` / `status` / `mcp`: references, what the command line may see, the socket and queue (`hub`), the rules for asking (`broker`), the commands (`client`), the MCP server for AI agents (`mcp`) |
-| `src/ipc/` | the local transport of the agent and the command line: an owner-only Unix socket, or a named pipe that only your account can open (overlapped I/O with deadlines, so read and write timeouts work the same) |
+| `src/cli/` | `scrigno read` / `run` / `status` / `mcp`: references, what the command line may see, the rules for asking (`broker`), the commands (`client`), the MCP server for AI agents (`mcp`) |
+| `src/browser/` | logins for the browser extension: which address may have which login (`address`), the rules for asking (`broker`), the local program a browser starts (`host`), connecting a browser to it (`connect`), writing out the extension (`bundle`) |
+| `src/hub/` | what the command line and the browser share: the listening thread and its queue, the message framing, the client's side of an exchange |
+| `extension/` (outside `src/`) | the browser extension, plain JavaScript compiled into the program: `worker.js` asks, `page.js` looks at the page and fills it, `popup.*` is its small window |
+| `src/ipc/` | the local transport of the agent, the command line and the browser: an owner-only Unix socket, or a named pipe that only your account can open (overlapped I/O with deadlines, so read and write timeouts work the same) |
 | `src/peer/` | who is on the other end of a local connection: pid, program path and SHA-256, terminal (logon) session, parent chain; read from the kernel on Unix and from the process APIs on Windows |
 | `src/winuser.rs` | Windows only: which account a process runs as, and the access lists: one gives a pipe to your account alone, one closes the process to your other programs |
 | `src/watchtower.rs` | security review of the vault (weak, reused, expiring, insecure, leaked) |
@@ -52,6 +55,7 @@ flowchart LR
   ui --> vault
   ui --> ssh
   ui --> cli
+  ui --> browser
   ui --> recovery
   ui --> update
   ui --> watchtower
@@ -59,6 +63,9 @@ flowchart LR
   ui --> helpers["totp, idle, time, breach"]
   ssh --> vault
   cli --> vault
+  cli --> hub
+  browser --> hub
+  browser --> vault
   watchtower --> vault
   watchtower --> generator
   vault --> crypto
@@ -109,7 +116,7 @@ the vault (`App::store_ssh_activity`). The window shares `AgentState` through a 
 (`Agent::with`, `Agent::decide`) and feeds keys only while the vault is unlocked.
 
 **Command-line request** (`src/cli/`): `scrigno read|run` connects to `cli.sock` (`client`), and a hub thread
-(`hub/socket.rs`) reads the request, checks the peer is the same user and reads its process chain (`peer`). The window
+(`src/hub/socket.rs`) reads the request, checks the peer is the same user and reads its process chain (`peer`). The window
 takes the request once per frame (`App::serve_cli`): `Broker::intake` resolves every reference against the unlocked
 vault (`resolve`), answers at once when it can (nothing visible, a standing approval, a recent refusal), or queues it
 for the approval window (`App::cli_approval_window`). `Broker::decide` sends the secrets back and records an
@@ -117,6 +124,13 @@ approval; the hub thread writes the reply. While it waits, the hub thread checks
 and `Broker::expire` withdraws a request whose caller hung up or ran out of time. `Broker` knows nothing of the window or the socket, so its rules are tested
 directly. `scrigno mcp` (`cli/mcp/`) is one more client: it reads JSON-RPC lines from the agent, asks through the same
 socket, runs the command itself (`run.rs`) and conceals the secrets in its output before answering.
+
+**Browser request** (`src/browser/`): on the person's gesture the extension's worker looks at the page's top frame, then
+starts `scrigno chrome-extension://<id>/` through native messaging and sends it the origin and the kinds of field it
+found. That process (`host`) passes the message to `browser.sock` and the answer back. The window takes it once per frame
+(`App::serve_browser`): `Broker::intake` finds the logins whose address covers the origin, answers at once when it can,
+or queues the request for the approval window. The worker hands the values to a script in the page that asks for them,
+after checking tab, frame and origin. Why: [ADR 0002](adr/0002-browser-fill-on-request.md).
 
 **Update** (`src/update/`, driven by `src/ui/updates.rs` on a thread): `github::latest` reads the latest release and
 offers it only if it is newer and lists this target's archive, `SHA256SUMS` and `SHA256SUMS.minisig` at the expected
@@ -134,6 +148,7 @@ built this way: [ADR 0001](adr/0001-in-app-updates.md).
 | Local transport (`ipc/`, `peer/`) | Unix socket `0600`; peer from `LOCAL_PEERPID`, libproc | Unix socket `0600`; peer from `SO_PEERCRED`, `/proc` | named pipe with an access list for your account; peer from the pipe's client process id and the process APIs; no terminal sessions (the logon session stands in) |
 | SSH agent (`ssh/agent/`) | yes | yes | yes, over the pipe |
 | Command line (`cli/`) | `hub`'s socket and `client`; `run` replaces itself with the command | same | the same over the pipe; `run` waits for the command and passes its exit status on |
+| Browser (`browser/`) | Chrome, Chromium, Arc, Dia; a file in each browser's `NativeMessagingHosts` folder (Dia reads Chrome's, so the two are connected together) | Chrome, Chromium; the same; Snap and Flatpak packages are recognised as unsupported | Chrome, Chromium; a registry value of the account that names a file in the data directory |
 | Process hardening (`hardening.rs`) | no core dumps; no debugger attach in release builds | no core dumps, no debugger attach | access list that keeps your other programs from opening the process; no heap in crash reports |
 | Suspend detection (`idle.rs`) | yes | yes | yes, with the one clock that stops during sleep (`QueryUnbiasedInterruptTime`) |
 | Screen lock (`screen_lock/`) | the window server's session dictionary | `systemd-logind` over D-Bus | the session state from Remote Desktop Services |

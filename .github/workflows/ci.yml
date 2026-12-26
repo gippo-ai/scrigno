@@ -65,6 +65,12 @@ jobs:
         run: command -v ssh-add ssh-keygen
       - name: Tests
         run: cargo test --locked
+      - name: Browser extension in Chrome
+        # one system is enough: the code is the same, and this runner has Chrome and Node.js
+        if: runner.os == 'Linux'
+        run: |
+          cargo build --locked
+          SCRIGNO_TEST_CHROME="$(command -v google-chrome)" node tests/extension/run.mjs target/debug/scrigno
 
   loc:
     name: Source file size

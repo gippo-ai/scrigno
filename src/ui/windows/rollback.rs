@@ -60,6 +60,7 @@ impl App {
             }
             self.sync_agent();
             self.sync_cli();
+            self.sync_browser();
         }
     }
 }

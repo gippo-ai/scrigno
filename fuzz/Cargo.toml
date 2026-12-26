@@ -128,3 +128,17 @@ path = "fuzz_targets/update_notes.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "browser_address"
+path = "fuzz_targets/browser_address.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "browser_message"
+path = "fuzz_targets/browser_message.rs"
+test = false
+doc = false
+bench = false

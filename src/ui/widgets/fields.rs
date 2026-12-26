@@ -137,6 +137,46 @@ pub(in crate::ui) fn check_box(ui: &mut egui::Ui, value: &mut bool, label: impl 
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
+/// One of several choices: a round mark in the violet accent, a name and a quieter detail beside it, cut to one line.
+pub(in crate::ui) fn radio_row(ui: &mut egui::Ui, picked: bool, name: &str, detail: &str) -> Response {
+    const MARK: f32 = 18.0;
+    let width = ui.available_width();
+    let mut job = egui::text::LayoutJob::default();
+    job.append(name, 0.0, egui::TextFormat::simple(FontId::proportional(13.5), ink()));
+    if !detail.is_empty() {
+        job.append(
+            detail,
+            8.0,
+            egui::TextFormat::simple(FontId::proportional(13.0), muted()),
+        );
+    }
+    job.wrap = egui::text::TextWrapping::truncate_at_width((width - MARK - 10.0).max(60.0));
+    let galley = ui.painter().layout_job(job);
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, MARK + 10.0), Sense::click());
+    let said = format!("{name} {detail}");
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, picked, &said));
+    if ui.is_rect_visible(rect) {
+        let p = ui.painter();
+        let center = egui::pos2(rect.left() + MARK / 2.0 + 1.0, rect.center().y);
+        let edge = if picked { pal().accent } else { pal().control_edge };
+        let fill = if resp.hovered() {
+            pal().raised_hover
+        } else {
+            pal().raised
+        };
+        p.circle(center, MARK / 2.0, fill, Stroke::new(1.5, edge));
+        if picked {
+            p.circle_filled(center, 4.5, pal().accent);
+        }
+        if resp.has_focus() {
+            p.circle_stroke(center, MARK / 2.0 + 2.5, Stroke::new(2.0, super::focus_color()));
+        }
+        let at = egui::pos2(rect.left() + MARK + 10.0, rect.center().y - galley.size().y / 2.0);
+        p.galley(at, galley, ink());
+    }
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
 /// A drop-down with the same stroked chevron as the other icons, in place of egui's solid triangle.
 /// The interface language, each one named in itself.
 pub(in crate::ui) fn language_combo(ui: &mut egui::Ui, value: &mut crate::i18n::Lang) {

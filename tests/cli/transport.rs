@@ -10,9 +10,9 @@ pub struct Listener(std::os::unix::net::UnixListener);
 
 #[cfg(unix)]
 impl Listener {
-    /// Start listening for a command whose data directory is `dir`.
-    pub fn bind(dir: &std::path::Path) -> Listener {
-        Listener(std::os::unix::net::UnixListener::bind(dir.join("cli.sock")).unwrap())
+    /// Start listening on `endpoint` for a command whose data directory is `dir`.
+    pub fn bind(dir: &std::path::Path, endpoint: &str) -> Listener {
+        Listener(std::os::unix::net::UnixListener::bind(dir.join(format!("{endpoint}.sock"))).unwrap())
     }
 
     pub fn incoming(&self) -> impl Iterator<Item = std::io::Result<Conn>> + '_ {
@@ -120,12 +120,12 @@ mod pipe {
     }
 
     impl Listener {
-        /// Start listening for a command whose data directory is `dir`. The pipe's name is what the command works out
-        /// from the directory: "scrigno-cli-" and the first 8 bytes of the SHA-256 of its lower-cased path, in hex.
-        pub fn bind(dir: &Path) -> Listener {
+        /// Start listening on `endpoint` for a command whose data directory is `dir`. The pipe's name is what the
+        /// command works out from the directory: "scrigno-", the endpoint, "-" and the first 8 bytes of the SHA-256 of its lower-cased path, in hex.
+        pub fn bind(dir: &Path, endpoint: &str) -> Listener {
             let digest = Sha256::digest(dir.to_string_lossy().to_lowercase().as_bytes());
             let id: String = digest.iter().take(8).map(|b| format!("{b:02x}")).collect();
-            let name: Vec<u16> = format!(r"\\.\pipe\scrigno-cli-{id}")
+            let name: Vec<u16> = format!(r"\\.\pipe\scrigno-{endpoint}-{id}")
                 .encode_utf16()
                 .chain(Some(0))
                 .collect();

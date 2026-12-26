@@ -88,6 +88,8 @@ pub struct Settings {
     /// nothing listens until it is switched on, and even then only items that have command-line access enabled
     /// are visible to it.
     pub cli_enabled: bool,
+    /// Fill logins in the browser when the person asks for it there. Off by default: nothing listens until it is on.
+    pub browser_enabled: bool,
     /// Keep verified copies of the (sealed) vault file in `backup_dir`: when something changed, at lock and at quit.
     pub backup_enabled: bool,
     /// Where the copies go: another disk, or a cloud-synced folder (the file is sealed, so this is safe).
@@ -138,6 +140,7 @@ impl Default for Settings {
             approval_model: AuthModel::ApplicationAndTerminalSession,
             allow_sha1_rsa: false,
             cli_enabled: false,
+            browser_enabled: false,
             backup_enabled: false,
             backup_dir: String::new(),
             backup_keep: 10,

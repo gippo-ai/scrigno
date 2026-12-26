@@ -9,6 +9,32 @@ pub fn vault_envelope(data: &[u8]) {
     let _ = Envelope::parse(&String::from_utf8_lossy(data));
 }
 
+/// An address saved in a login, and a page's origin: whatever is saved must be read back as itself.
+pub fn browser_address(data: &[u8]) {
+    use crate::browser::address::Address;
+    let text = String::from_utf8_lossy(data);
+    let (saved, page) = text.split_once('\n').unwrap_or((&text, ""));
+    if let Some(a) = Address::saved(saved) {
+        assert_eq!(
+            Address::page(&a.to_string()).as_ref(),
+            Some(&a),
+            "an address did not survive being written"
+        );
+        assert!(a.covers(&a), "an address does not cover itself");
+        if let Some(p) = Address::page(page) {
+            assert!(
+                !a.covers(&p) || p.is_https() || !a.is_https(),
+                "a safe address was used on an unsafe page"
+            );
+        }
+    }
+}
+
+/// A message from the extension to the local program that the browser starts.
+pub fn browser_message(data: &[u8]) {
+    crate::browser::host::fuzz_message(data);
+}
+
 /// A leaked-password list: a file the person points the security review at, so it is written out and opened.
 pub fn breach_list(data: &[u8]) {
     let path = std::env::temp_dir().join(format!("scrigno-fuzz-breach-{}", std::process::id()));

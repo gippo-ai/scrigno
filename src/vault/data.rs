@@ -81,6 +81,9 @@ pub struct VaultData {
     /// Command-line access requests (granted and refused), oldest first.
     #[serde(default)]
     pub cli_activity: Vec<ActivityEntry>,
+    /// Requests to fill a login in the browser (granted and refused), oldest first.
+    #[serde(default)]
+    pub browser_activity: Vec<ActivityEntry>,
     /// The last set of recovery shares made for the Secret Key, if any.
     #[serde(default)]
     pub recovery: Option<RecoveryInfo>,
@@ -100,6 +103,7 @@ impl VaultData {
             revision: 0,
             ssh_activity: vec![],
             cli_activity: vec![],
+            browser_activity: vec![],
             recovery: None,
         }
     }

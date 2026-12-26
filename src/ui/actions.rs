@@ -21,6 +21,7 @@ impl App {
         }
         self.sync_agent();
         self.sync_cli();
+        self.sync_browser();
     }
 
     pub(super) fn sync_agent(&mut self) {
@@ -93,7 +94,9 @@ impl App {
         self.account_hint = stored_account_name().unwrap_or_default();
         self.agent.set_unlocked(false, vec![]);
         self.broker.lock();
+        self.browser.broker.lock();
         self.sync_cli();
+        self.sync_browser();
         self.refresh_device_key();
     }
 
@@ -151,6 +154,7 @@ impl App {
         self.regenerate();
         self.sync_agent();
         self.sync_cli();
+        self.sync_browser();
     }
 
     /// Closes the edit in progress before going somewhere else. An edit with changes stays open, so a click elsewhere

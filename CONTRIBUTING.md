@@ -40,6 +40,16 @@ After touching `#[cfg]` code, also run Clippy for the other platforms (analysis 
 `cargo clippy --target x86_64-pc-windows-msvc --all-targets -- -D warnings`, and the same for
 `x86_64-unknown-linux-gnu`.
 
+### Try the browser extension
+
+After a change to `extension/` or `src/browser/`, run it in a real Chrome (or Chromium) with a temporary profile, the real
+local program and a stand-in for the app. It needs Node.js 18 or later, takes a few seconds, and never touches your own browser:
+
+```sh
+cargo build
+node tests/extension/run.mjs target/debug/scrigno    # SCRIGNO_TEST_CHROME=<path> picks the browser
+```
+
 ### Fuzz a parser
 
 The code that reads untrusted input is fuzzed (libFuzzer through `cargo-fuzz`, in `fuzz/`; CI runs every target nightly,
@@ -61,7 +71,7 @@ To look at the window without a vault, render it from sample data:
 
 ```sh
 cargo run -- --screenshot docs/screenshot.png --view home
-# options: --view home|item|login|issue|security|ssh|settings|edit|generator|new|menu|approval|lock|create, --dark,
+# options: --view home|item|login|issue|security|ssh|settings|edit|generator|new|menu|approval|browser|browsers|lock|create, --dark,
 #          --size 960x600, --lang it (this run only; the saved choice is untouched)
 #          --ppp 1 (draw at 1x, as on a 1080p monitor, whatever screen the window opens on)
 # use SCRIGNO_HOME=<empty dir> for lock and create, which read the data directory
@@ -90,8 +100,10 @@ src/
 ├── watchtower.rs  security review
 ├── generator/     password generation, strength meter, word lists
 ├── vault/         items, settings, storage, session, CSV, device key, rollback revision, backups
-├── cli/           command line: references, rules (broker), socket (hub), commands (client), MCP server (mcp)
-├── ipc/           local transport of the agent and the command line: Unix socket, or named pipe on Windows
+├── cli/           command line: references, rules (broker), commands (client), MCP server (mcp)
+├── browser/       logins for the browser extension: addresses, rules (broker), local program (host), connection
+├── hub/           listening thread, queue and messages shared by the command line and the browser
+├── ipc/           local transport of the agent, the command line and the browser: Unix socket, or named pipe on Windows
 ├── peer/          who is on the other end of a local connection
 ├── recovery/      Secret Key shares (Shamir) and the text form that guards against typos
 ├── ssh/           key handling and the SSH agent (config, protocol, request, server)
@@ -100,6 +112,9 @@ src/
 
 `fuzz/` (outside `src/`) holds the coverage-guided fuzzers: one target per parser of untrusted input, their
 starting inputs in `fuzz/seeds/`, and `fuzz/run.sh <target> [seconds]` to run one.
+
+`extension/` holds the browser extension: plain JavaScript with no build step, compiled into the program. `tests/extension/`
+tries it in a real Chrome.
 
 The domain layers (`crypto`, `vault`, `generator`, `ssh`) never depend on the UI. Module responsibilities, the
 unlock and save flows and the platform split are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); the visual system is
@@ -140,7 +155,7 @@ Never edit the version in `Cargo.toml` or `CHANGELOG.md`: the release job owns b
 
 ## Continuous integration and releases
 
-Every pull request runs formatting, Clippy and the tests on Linux, macOS and Windows, a dependency audit
+Every pull request runs formatting, Clippy and the tests on Linux, macOS and Windows, the browser extension in Chrome on Linux, a dependency audit
 ([cargo-deny](https://github.com/EmbarkStudios/cargo-deny): advisories, licences, sources), the file-size limit, the
 docs check (links, paths, layout, rustdoc warnings) and a lint of the workflows themselves. A scheduled job re-checks
 advisories daily.

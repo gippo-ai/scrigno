@@ -14,7 +14,7 @@
 //! - A request whose caller hung up is withdrawn from the window, so the person is never asked on behalf of no one, and
 //!   counts as a refusal, so hanging up cannot be used to show prompt after prompt that nobody can say no to.
 
-use super::hub::{Incoming, MAX_WAITING, PeerInfo};
+use super::hub::{Incoming, MAX_WAITING, PeerInfo, values};
 use super::protocol::Code;
 use super::resolve::{Resolved, resolve};
 use crate::idle::Activity;
@@ -139,7 +139,7 @@ impl Broker {
         Some(Prompt {
             serial: w.incoming.serial,
             peer: &w.incoming.peer,
-            purpose: &w.incoming.purpose,
+            purpose: &w.incoming.question.purpose,
             secrets: w
                 .resolved
                 .iter()
@@ -219,7 +219,7 @@ impl Broker {
                 );
                 continue;
             }
-            let resolved: Result<Vec<Resolved>, _> = inc.refs.iter().map(|r| resolve(data, r)).collect();
+            let resolved: Result<Vec<Resolved>, _> = inc.question.refs.iter().map(|r| resolve(data, r)).collect();
             let resolved = match resolved {
                 Ok(r) => r,
                 Err(e) => {
@@ -230,14 +230,17 @@ impl Broker {
                     continue;
                 }
             };
-            if resolved.iter().all(|r| self.covered(r, &inc.peer, &inc.purpose)) {
+            if resolved
+                .iter()
+                .all(|r| self.covered(r, &inc.peer, &inc.question.purpose))
+            {
                 lines.push(log(
                     &inc.peer,
                     secrets_text(&resolved),
                     outcome::ALLOWED,
                     t!("already approved", "già approvata"),
                 ));
-                inc.ok(resolved.into_iter().map(|r| r.value).collect());
+                inc.answer(values(resolved.into_iter().map(|r| r.value).collect()));
             } else if self.waiting.len() >= MAX_WAITING {
                 inc.fail(
                     Code::Busy,
@@ -275,14 +278,15 @@ impl Broker {
                             requester_path: peer.requester_path.clone(),
                             requester_exe: peer.requester_exe,
                             session: peer.session,
-                            purpose: w.incoming.purpose.clone(),
+                            purpose: w.incoming.question.purpose.clone(),
                             since: Activity::now(),
                             ttl: grant.ttl(),
                         });
                     }
                 }
                 let line = log(&peer, text, outcome::ALLOWED, grant.label());
-                w.incoming.ok(w.resolved.into_iter().map(|r| r.value).collect());
+                w.incoming
+                    .answer(values(w.resolved.into_iter().map(|r| r.value).collect()));
                 vec![line]
             }
             None => {

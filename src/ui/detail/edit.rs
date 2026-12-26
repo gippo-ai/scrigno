@@ -1,6 +1,7 @@
 //! The draft editor.
 
 use super::ssh_editor::ssh_editor;
+use crate::browser::address::Address;
 use crate::generator;
 use crate::ui::App;
 use crate::ui::detail::field_row::sentence_case;
@@ -36,6 +37,7 @@ impl App {
         let mut toggle_pw = false;
         // the password is hidden while editing, like everywhere else, unless the person chose to see passwords
         let reveal_pw = self.data().is_some_and(|d| d.settings.reveal_passwords) || self.revealed.contains("edit-pw");
+        let browser_on = self.data().is_some_and(|d| d.settings.browser_enabled);
         let Some(d) = self.draft.as_mut() else { return };
         let cat = d.item.category;
         ui.horizontal(|ui| {
@@ -151,6 +153,18 @@ impl App {
                             remove = Some(n);
                         }
                     });
+                }
+                if browser_on && d.item.urls.iter().any(|u| !u.trim().is_empty() && Address::saved(u).is_none()) {
+                    ui.label(
+                        RichText::new(t!(
+                            "The browser will not fill in on an address it cannot read: write it like https://example.com, \
+                             with the xn-- form for accented letters.",
+                            "Il browser non compila su un indirizzo che non sa leggere: scrivilo come https://esempio.it, \
+                             con la forma xn-- per le lettere accentate."
+                        ))
+                        .size(12.0)
+                        .color(muted()),
+                    );
                 }
                 if let Some(n) = remove {
                     d.item.urls.remove(n);

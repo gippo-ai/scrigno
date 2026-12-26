@@ -11,7 +11,7 @@ use std::time::Duration;
 impl App {
     /// Queue a request from an AI agent through `scrigno mcp`, as the approval window shows it (`--view cli`).
     fn show_cli_request(&mut self, data: &mut crate::vault::VaultData) {
-        use crate::cli::hub::{Incoming, PeerInfo};
+        use crate::cli::hub::{Incoming, PeerInfo, Question};
         let Some(item) = data.items.iter_mut().find(|i| i.category == Category::Login) else {
             return;
         };
@@ -34,8 +34,47 @@ impl App {
             chain: vec![(4100, "/usr/local/bin/claude".into()), (3900, "/bin/zsh".into())],
             is_scrigno: true,
         };
-        let request = Incoming::detached(vec![reference], purpose.into(), peer);
+        let request = Incoming::detached(
+            Question {
+                refs: vec![reference],
+                purpose: purpose.into(),
+            },
+            peer,
+        );
         let _ = self.broker.intake(vec![request], data);
+    }
+
+    /// Queue a request from a browser on a site with two logins (`--view browser`).
+    fn show_browser_request(&mut self, data: &mut crate::vault::VaultData) {
+        use crate::browser::address::Address;
+        use crate::browser::protocol::{Question, Want};
+        let Some(item) = data.items.iter().find(|i| i.category == Category::Login) else {
+            return;
+        };
+        let Some(page) = item.urls.first().and_then(|u| Address::saved(u)) else {
+            return;
+        };
+        let mut second = item.clone();
+        second.id = "second".into();
+        second.username = "anna@work.example.com".into();
+        data.items.push(second);
+        let question = Question {
+            page,
+            want: vec![Want::Username, Want::Password],
+            login: None,
+        };
+        let browser = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+        let peer = crate::hub::PeerInfo {
+            pid: 4242,
+            path: "/Applications/Scrigno.app/Contents/MacOS/scrigno".into(),
+            session: 1,
+            requester_path: browser.into(),
+            requester_exe: Some([7; 32]),
+            chain: vec![(4100, browser.into())],
+            is_scrigno: true,
+        };
+        let request = crate::hub::Incoming::detached(question, peer);
+        let _ = self.browser.broker.intake(vec![request], data);
     }
 
     /// Sets the window up to show one view of the sample vault in one theme, then close (`--screenshot`).
@@ -111,6 +150,12 @@ impl App {
                 self.selected = first(Category::SshKey);
             }
             "cli" => self.show_cli_request(&mut data),
+            "browser" => self.show_browser_request(&mut data),
+            "browsers" => {
+                self.nav = Nav::Settings;
+                self.settings_tab = crate::ui::state::SettingsTab::Browser;
+                data.settings.browser_enabled = true;
+            }
             "generator" => self.gen_open = true,
             "new" => self.show_new_item = true,
             // "item", and the default: the list with an SSH key open
@@ -181,6 +226,7 @@ impl App {
         self.store_ssh_activity();
         self.poll_breach();
         self.serve_cli(ctx);
+        self.serve_browser(ctx);
         self.backup_if_due(false);
         let due = self
             .copied
@@ -209,8 +255,10 @@ impl App {
         };
         if self.session.is_some() && self.screen == Screen::Main {
             // the lock shortcut works everywhere; the others wait while a window asks for a decision
-            let asking =
-                self.modal_open() || self.agent.with(|s| !s.pending.is_empty()) || self.broker.front().is_some();
+            let asking = self.modal_open()
+                || self.agent.with(|s| !s.pending.is_empty())
+                || self.broker.is_waiting()
+                || self.browser.broker.is_waiting();
             if lock {
                 self.lock();
             } else if !asking {

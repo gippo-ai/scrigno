@@ -15,6 +15,7 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
 | Secret Key | your Emergency Kit; optionally in the system keystore or a legacy plaintext cache |
 | SSH private keys served by the agent | inside the vault; in memory while unlocked |
 | Secrets handed to scripts and AI agents (`scrigno read` / `run` / `mcp`) | read from the unlocked vault, only for items switched on, each time with the person's approval |
+| Logins filled in the browser | read from the unlocked vault, only for the address the browser reports, with the person's approval |
 | Integrity of the vault file | AEAD tag, authenticated header, revision counter |
 
 ## How the vault is protected
@@ -151,6 +152,20 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
   repository or its dependencies and checks its own signature against `minisign.pub`
   (`.github/workflows/release.yml`).
 
+- **The browser gets a login only for its own address, and only when asked there.** It is off until switched on in the
+  settings (nothing listens before that). The extension can reach a page only after the person presses its button on that
+  page; it draws nothing in it, never submits a form, and skips frames, hidden fields and fields for a new password. The
+  app compares the origin the browser reports with the addresses saved in the login: same scheme (or `https` where `http`
+  was saved), host and port, one leading `www.` aside, so a look-alike or an unsaved subdomain gets nothing. The first
+  request of a browser (path and SHA-256) on an address opens a window that names both; the approval ends at lock, and a
+  browser that cannot be identified is asked about every time. Only the real `scrigno` program is heard, and refusals,
+  timeouts, withdrawn requests and the limit of four work as for the command line. The values go to a script in the page
+  that must ask for them with a one-time number, and only if the browser says it runs in the same tab, in the top frame
+  and on the approved origin. Requests for a saved login are logged in the sealed vault (refusals nobody was asked about
+  at most once every ten seconds for each reason); an address without one is not, so the log is not a list of the sites
+  you visit. Leaving the page for another site withdraws its request. Why it is built this way:
+  [ADR 0002](adr/0002-browser-fill-on-request.md).
+
 ## Adversaries
 
 | # | Adversary | Capability | Outcome |
@@ -166,6 +181,7 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
 | 13 | Gets the backup folder (cloud account, shared disk, stolen drive) | Reads every backup, offline guessing | The same as adversary 1: backups are copies of the sealed file. The names and sizes show when you worked and how often. Deleting backups is within reach of whoever can write the folder. |
 | 12 | Holds some recovery shares, or all of them | Combines them | Fewer than the threshold: nothing. Threshold or more: the Secret Key, which is what a leaked Emergency Kit gives, and still not the vault: the master password is needed. Rotating the Secret Key retires the shares. |
 | 11 | A script or AI agent running as you, asking for secrets | Connects to the command-line socket, runs `scrigno read` / `run` / `mcp`, spawns helpers, floods prompts | Sees nothing the person did not switch on, and gets nothing without a click. The prompt names who asks. See the command-line gaps below for what an approved request can still do. |
+| 14 | A hostile web page | Imitates a site, moves to another address while you decide, embeds or is embedded by another page, calls the extension | Gets nothing: it cannot start a fill, its address matches no login, and the values are delivered only to the approved origin. A page of the **right** site that was broken into gets what you fill in it. |
 | 9 | Network attacker | Anything on the wire | Nothing to attack until you check for updates. Then it can block the check or the download (you see an error), and one that can forge HTTPS can hide a newer release. It cannot make the app install anything the release key did not sign, or an older release. |
 | 10 | Root, kernel, or a malicious OS | Reads all memory | **Out of scope.** |
 
@@ -239,6 +255,13 @@ Stated plainly, so you can weigh them:
   nothing is remembered for it. Process ids can in theory be reused between the kernel's answer and the click. That the
   peer is the genuine `scrigno` command is a hint that only withholds long grants from other programs, not a boundary: on
   Linux the kernel reports the process that connected, which can hand the connection to another.
+- **Once filled in, a password belongs to the page.** The site's own scripts, and other extensions that can read the page,
+  can read it, and the values pass through the memory of the browser, which Scrigno cannot wipe. Over `http` anyone on the network
+  can change the page: a login saved with an `http` address is filled there.
+- **Another program of yours can use the browser too.** With the vault unlocked, it can alter the extension's folder (the
+  browser does not check it), or drive a browser you already approved, and receive what gets filled in. It can also start the
+  local program itself: the window then names that program. A request for an address with no login fails without a window, so
+  such a program can learn which addresses have one.
 - **The breach list is a snapshot you must fetch and refresh yourself,** from a source you trust: a tampered list could hide a
   leak (it cannot reveal a secret). Not being in the list does not make a password safe. The path to the file is kept in the
   vault settings, and a file on a network drive is read by the operating system over the network, not by Scrigno.

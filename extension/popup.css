@@ -1,0 +1,75 @@
+:root {
+  color-scheme: light dark;
+  --ground: light-dark(#f7f9ff, #0f172a);
+  --raised: light-dark(#ffffff, #1e293b);
+  --line: light-dark(#d5dcea, #334155);
+  --ink: light-dark(#0b1f5b, #f1f5f9);
+  --muted: light-dark(#475569, #b6c0d1);
+  --action: #7a3dff;
+}
+body {
+  width: 300px;
+  margin: 0;
+  padding: 14px;
+  background: var(--ground);
+  color: var(--ink);
+  font: 13px/1.45 Inter, system-ui, sans-serif;
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+h1 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+p {
+  margin: 10px 0 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+ul {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+ul[hidden] {
+  display: none;
+}
+button {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--raised);
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+button:hover {
+  border-color: var(--action);
+}
+button:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 1px;
+}
+button b,
+button span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+button b {
+  font-weight: 600;
+}
+button span {
+  color: var(--muted);
+  font-size: 12px;
+}

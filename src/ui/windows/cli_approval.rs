@@ -11,7 +11,9 @@ use eframe::egui::{self, RichText};
 
 impl App {
     pub(in crate::ui) fn cli_approval_window(&mut self, ctx: &egui::Context) {
-        if self.session.is_none() {
+        // one decision at a time: a signature comes first, and then this one is read from the start
+        if self.session.is_none() || self.ssh_asks() {
+            self.cli_prompt_since = None;
             return;
         }
         // copied out, so the window can change `self.cli_grant` while it is open
