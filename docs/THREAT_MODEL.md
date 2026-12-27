@@ -239,7 +239,11 @@ Stated plainly, so you can weigh them:
 - **The SSH agent identifies callers by the contents of their program file and their terminal session, not by a
   code signature.** Replacing the program at an approved path voids the approval, but a process that is the
   approved program, or a script run by an approved interpreter, inherits it. The hash is of the file on disk, read
-  when the first signing request arrives: on macOS that is the file at the peer's path, not the running image.
+  when the first signing request arrives. On macOS the system is then asked whether the process still runs what is in that
+  file, by comparing code signatures: a program replaced after it started, or altered in memory, is not identified and is
+  asked about every time. For a program without any signature, which only an Intel Mac runs, the file must not have changed since it started. The
+  system names the process that opened the connection: one that hands its connection to another and then becomes an approved
+  program is taken for that program.
 - **What the prompt shows about the server is only as good as the client.** The fingerprint is verified (the server's key
   signed the session); the *name* is only what `known_hosts` says about that key, and any program of the user can add a
   line to that file, so the name is a hint and is labelled as one. Hashed entries show the fingerprint only. Clients that send

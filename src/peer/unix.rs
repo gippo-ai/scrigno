@@ -106,6 +106,17 @@ pub fn program_path(pid: i32) -> String {
 /// The process that started `pid`, when the system says so.
 #[cfg(target_os = "macos")]
 pub fn parent_of(pid: i32) -> Option<i32> {
+    process_info(pid).map(|info| info.pbi_ppid as i32)
+}
+
+/// When `pid` started, in seconds and microseconds.
+#[cfg(target_os = "macos")]
+pub(super) fn started(pid: i32) -> Option<(i64, i64)> {
+    process_info(pid).map(|info| (info.pbi_start_tvsec as i64, info.pbi_start_tvusec as i64))
+}
+
+#[cfg(target_os = "macos")]
+fn process_info(pid: i32) -> Option<libc::proc_bsdinfo> {
     // SAFETY: `proc_bsdinfo` is a plain C struct of integers and byte arrays, valid when zeroed.
     let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
     let size = std::mem::size_of::<libc::proc_bsdinfo>() as libc::c_int;
@@ -119,7 +130,7 @@ pub fn parent_of(pid: i32) -> Option<i32> {
             size,
         )
     };
-    (n == size).then_some(info.pbi_ppid as i32)
+    (n == size).then_some(info)
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]

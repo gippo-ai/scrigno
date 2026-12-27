@@ -3817,6 +3817,7 @@ dependencies = [
  "rand",
  "resvg",
  "rsa",
+ "security-framework",
  "serde",
  "serde_json",
  "sha1",

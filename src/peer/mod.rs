@@ -4,6 +4,8 @@
 //! `unix` reads them from the socket and `/proc` or libproc, `windows` from the named pipe and the process APIs. What is
 //! the same everywhere lives here: walking up the process tree, and hashing a program file with a cache.
 
+#[cfg(target_os = "macos")]
+mod running;
 #[cfg(unix)]
 mod unix;
 #[cfg(windows)]
@@ -65,18 +67,12 @@ type ExeKey = [u64; 7];
 
 /// SHA-256 of the program the peer is running, so an approval covers that program and not whatever is later
 /// put at the same path. On Linux the running image itself is read (`/proc/<pid>/exe`), even if its file was
-/// replaced or deleted; elsewhere the path is all there is. `None` when it cannot be read, in which case no
-/// standing approval applies and the person is asked every time.
+/// replaced or deleted; elsewhere the file at the path is read, and must still be what the process runs. `None` when that
+/// is not so or it cannot be read, in which case no standing approval applies and the person is asked every time.
 ///
 /// Hashing a large application takes a moment, so results are remembered per file (see `ExeKey`): a changed file is
 /// hashed again, even if its modification time was put back.
 pub fn exe_hash(pid: i32, path: &str) -> Option<[u8; 32]> {
-    use sha2::{Digest, Sha256};
-    use std::collections::HashMap;
-    use std::io::Read;
-    use std::sync::{Mutex, OnceLock};
-    static CACHE: OnceLock<Mutex<HashMap<ExeKey, [u8; 32]>>> = OnceLock::new();
-
     let target = imp::image_to_read(pid, path);
     if target.is_empty() {
         return None;
@@ -87,6 +83,26 @@ pub fn exe_hash(pid: i32, path: &str) -> Option<[u8; 32]> {
         return None;
     }
     let key = imp::file_key(pid, &file, &meta)?;
+    let hash = hash_of(&mut file, key)?;
+    #[cfg(target_os = "macos")]
+    if pid > 0 {
+        // asked after reading, and the file must then be in the same state still
+        let same = |f: std::fs::File| imp::file_key(pid, &f, &f.metadata().ok()?);
+        if !running::is_file_at(pid, path, &meta) || std::fs::File::open(&target).ok().and_then(same) != Some(key) {
+            return None;
+        }
+    }
+    Some(hash)
+}
+
+/// The SHA-256 of a file in the state `key` stands for, remembered.
+fn hash_of(file: &mut std::fs::File, key: ExeKey) -> Option<[u8; 32]> {
+    use sha2::{Digest, Sha256};
+    use std::collections::HashMap;
+    use std::io::Read;
+    use std::sync::{Mutex, OnceLock};
+    static CACHE: OnceLock<Mutex<HashMap<ExeKey, [u8; 32]>>> = OnceLock::new();
+
     let cache = CACHE.get_or_init(Default::default);
     if let Some(h) = cache.lock().ok()?.get(&key) {
         return Some(*h);
