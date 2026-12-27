@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.15.0](https://github.com/gippo-ai/scrigno/compare/v0.14.1...v0.15.0) (2026-12-27)
+
+### Features
+
+* create and use passkeys in the browser, on request ([ecb7080](https://github.com/gippo-ai/scrigno/commit/ecb7080f5acb1742749cb61f69b46af3bd73a337))
+
 ## [0.14.1](https://github.com/gippo-ai/scrigno/compare/v0.14.0...v0.14.1) (2026-12-27)
 
 ### Bug Fixes
