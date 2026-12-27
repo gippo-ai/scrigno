@@ -119,3 +119,40 @@ fn the_same_key_in_two_items_has_the_limits_of_both() {
     let apart = twins(&[server(&other_blob)], &[server(&host_blob)]);
     assert_eq!((signs_on(&apart, &host), signs_on(&apart, &other)), (false, false));
 }
+
+#[test]
+fn a_permitted_server_cannot_pass_another_ones_session_for_its_own() {
+    let (host, host_blob) = new_key();
+    let (_, other_blob) = new_key();
+    let (agent, blobs) = agent_of(vec![key_for(&[server(&host_blob)])]);
+    let blob = &blobs[0];
+    // the agent is forwarded to the server, which opens a session with another one and signs its identifier itself
+    let mut conn = this_program();
+    bind(&agent, &mut conn, &host, &[1; 32], true);
+    bind(&agent, &mut conn, &host, &[2; 32], false);
+    let nobody = declines(&agent);
+    let reply = agent.handle(&mut conn, &sign_msg(blob, &login(blob, &[2; 32], "anna"), 0));
+    assert_eq!(reply, [SSH_AGENT_FAILURE]);
+    let named = userauth(&[2; 32], "anna", HOSTBOUND, blob, Some(&other_blob));
+    assert_eq!(agent.handle(&mut conn, &sign_msg(blob, &named, 0)), [SSH_AGENT_FAILURE]);
+    assert!(nobody.asked().is_none());
+    // a login that names the server is of no use on another, so it goes on to be asked about
+    let named = userauth(&[2; 32], "anna", HOSTBOUND, blob, Some(&host_blob));
+    let _person = approves(&agent);
+    assert!(signed(&agent.handle(&mut conn, &sign_msg(blob, &named, 0))));
+}
+
+#[test]
+fn a_forwarded_login_that_names_no_server_is_shown_as_such() {
+    let (host, _) = new_key();
+    let (agent, blobs) = agent_of(vec![key_for(&[])]);
+    let mut conn = this_program();
+    bind(&agent, &mut conn, &host, &[1; 32], true);
+    bind(&agent, &mut conn, &host, &[2; 32], false);
+    let person = approves(&agent);
+    assert!(signed(&agent.handle(
+        &mut conn,
+        &sign_msg(&blobs[0], &login(&blobs[0], &[2; 32], "anna"), 0)
+    )));
+    assert_eq!(super::behaviour::sign_request(&person.asked().unwrap()).host, None);
+}

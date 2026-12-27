@@ -81,7 +81,8 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
   logged inside the sealed vault.
 - **An SSH key can be limited to some servers.** The limit is a list of host key fingerprints; a name typed to add one is
   looked up in `known_hosts` and its keys are shown. A login goes on to the usual approval only when it is tied to one of
-  those servers, by the verified session or by the server named in the signed data. Anything else is refused without asking:
+  those servers, by the verified session or by the server named in the signed data. On a forwarded connection only the name
+  counts, because the server at its far end could sign another one's session as its own. Anything else is refused without asking:
   other servers, logins tied to none, Git and file signatures. A connection bound to another server is not offered the key.
 - **Backups are checked copies of the sealed file.** A backup is made only from a vault file that still authenticates
   under the key held in memory, is read back after writing, and is `0600`. It holds nothing readable beyond the header
@@ -254,7 +255,8 @@ Stated plainly, so you can weigh them:
   line to that file, so the name is a hint and is labelled as one. Hashed entries show the fingerprint only. Clients that send
   neither a session binding nor a host-bound login are shown as "server not identified" and are asked every time. Whether a
   connection is forwarded is known only if the client sends a session binding: one that sends none (OpenSSH before 8.9)
-  looks local. A server with another kind of host key (such as `ssh-mldsa87-p384`) cannot be verified and is asked about every
+  looks local. On a forwarded connection a login that does not name the server (one older than OpenSSH 8.9 is not named) is shown
+  as for an unidentified server. A server with another kind of host key (such as `ssh-mldsa87-p384`) cannot be verified and is asked about every
   time. The authority behind a host certificate is not checked, only the key inside it. A key limited to
   some servers is limited at the last step only: the servers a forwarded connection passes through on the way (`ssh-add -h`
   can name those) are not looked at, but each such login is asked about.

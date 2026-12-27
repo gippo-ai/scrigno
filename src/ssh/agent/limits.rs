@@ -27,7 +27,7 @@ pub(super) fn covers(servers: &Servers, fingerprint: &str) -> bool {
 }
 
 /// Whether a key with this limit may sign this. A login counts for the server it is tied to, by the session or by being
-/// named in what is signed; any other signature could be used anywhere.
+/// named in what is signed (on a forwarded connection only the second is believed); any other signature could be used anywhere.
 pub(super) fn permits(servers: &Servers, what: &SignKind, host: Option<&HostInfo>) -> bool {
     match (servers, what, host) {
         (None, ..) => true,

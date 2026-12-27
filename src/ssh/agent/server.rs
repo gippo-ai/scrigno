@@ -61,6 +61,11 @@ impl Conn {
         self.forwarded
     }
 
+    /// It did, or it may have: the binding that would say so was refused.
+    fn may_be_forwarded(&self) -> bool {
+        self.forwarded || self.binding_refused
+    }
+
     fn exe_hash(&mut self) -> Option<[u8; 32]> {
         let (pid, path) = (self.pid, &self.path);
         *self.exe.get_or_insert_with(|| exe_hash(pid, path))
@@ -247,7 +252,9 @@ impl Agent {
                 },
                 _,
             ) => Some(named.clone()),
-            (_, Some(b)) => Some(b.host_key.clone()),
+            // whoever is at the far end of a forwarded connection can sign the identifier of its own session with another
+            // server, and so pass that one off as itself: there, only a server named in the signed data counts
+            (_, Some(b)) if !conn.may_be_forwarded() => Some(b.host_key.clone()),
             _ => None,
         };
         let host = host_key.and_then(|k| {

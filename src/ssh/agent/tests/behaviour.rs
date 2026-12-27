@@ -184,7 +184,8 @@ fn a_login_is_described_with_user_and_server_and_a_forwarded_connection_is_alway
     let mut conn = this_program();
     let session = [5u8; 32];
     assert_eq!(bind(&agent, &mut conn, &host, &session, true), vec![SSH_AGENT_SUCCESS]);
-    let login = userauth(&session, "root", b"publickey", &blob, None);
+    let hostbound = b"publickey-hostbound-v00@openssh.com";
+    let login = userauth(&session, "root", hostbound, &blob, Some(&host_blob));
 
     // twice: a forwarded connection never gets a standing approval, even when the person offered one
     for _ in 0..2 {
@@ -200,7 +201,7 @@ fn a_login_is_described_with_user_and_server_and_a_forwarded_connection_is_alway
             req.what,
             SignKind::Login {
                 user: "root".into(),
-                host_key: None
+                host_key: Some(host_blob.clone())
             }
         );
         assert_eq!(
