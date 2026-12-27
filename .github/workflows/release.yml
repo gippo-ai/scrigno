@@ -78,7 +78,8 @@ jobs:
       - name: Licence notices and SBOMs
         run: |
           bash scripts/third-party.sh "$VERSION" notices \
-            aarch64-apple-darwin x86_64-apple-darwin x86_64-unknown-linux-gnu x86_64-pc-windows-msvc
+            aarch64-apple-darwin x86_64-apple-darwin x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu \
+            x86_64-pc-windows-msvc
           mkdir sbom
           mv notices/*.cdx.json notices/*.cdx.json.sha256 sbom/
       # packed into each archive by the build jobs
@@ -123,6 +124,9 @@ jobs:
           - name: linux
             targets: x86_64-unknown-linux-gnu
             os: ubuntu-22.04
+          - name: linux-arm
+            targets: aarch64-unknown-linux-gnu
+            os: ubuntu-22.04-arm
           - name: windows
             targets: x86_64-pc-windows-msvc
             os: windows-latest

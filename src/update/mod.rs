@@ -69,6 +69,8 @@ pub fn target() -> Option<&'static str> {
         Some("x86_64-apple-darwin")
     } else if cfg!(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu")) {
         Some("x86_64-unknown-linux-gnu")
+    } else if cfg!(all(target_os = "linux", target_arch = "aarch64", target_env = "gnu")) {
+        Some("aarch64-unknown-linux-gnu")
     } else if cfg!(all(target_os = "windows", target_arch = "x86_64", target_env = "msvc")) {
         Some("x86_64-pc-windows-msvc")
     } else {
@@ -212,6 +214,7 @@ mod tests {
             "aarch64-apple-darwin",
             "x86_64-apple-darwin",
             "x86_64-unknown-linux-gnu",
+            "aarch64-unknown-linux-gnu",
             "x86_64-pc-windows-msvc",
         ] {
             assert!(workflow.contains(t), "{t}");
@@ -223,7 +226,10 @@ mod tests {
         if cfg!(any(
             target_os = "macos",
             target_os = "windows",
-            all(target_os = "linux", target_arch = "x86_64")
+            all(
+                target_os = "linux",
+                any(target_arch = "x86_64", target_arch = "aarch64")
+            )
         )) {
             assert!(target().is_some());
         }

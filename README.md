@@ -101,7 +101,10 @@ listing the crates that binary is built from:
 | macOS (Apple Silicon) | `scrigno-v<version>-aarch64-apple-darwin.tar.gz`  |
 | macOS (Intel)         | `scrigno-v<version>-x86_64-apple-darwin.tar.gz`   |
 | Linux x86_64          | `scrigno-v<version>-x86_64-unknown-linux-gnu.tar.gz` |
+| Linux ARM (64-bit)    | `scrigno-v<version>-aarch64-unknown-linux-gnu.tar.gz` |
 | Windows x86_64        | `scrigno-v<version>-x86_64-pc-windows-msvc.zip`   |
+
+The Linux builds need glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 and later).
 
 Check the download before you run it:
 

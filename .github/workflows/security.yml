@@ -82,11 +82,15 @@ jobs:
           comment-summary-in-pr: never
 
   reproducible:
-    name: Reproducible build
-    # Builds the Linux release binary twice, from two different directories, and compares the bytes. Not part of
+    name: Reproducible build (${{ matrix.os }})
+    # Builds each Linux release binary twice, from two different directories, and compares the bytes. Not part of
     # the release gate: a mismatch is a finding to investigate, not a reason to hold back a fix.
     if: github.event_name != 'pull_request'
-    runs-on: ubuntu-22.04 # the runner the Linux release is built on
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-22.04-arm] # the runners the Linux releases are built on
     timeout-minutes: 60
     permissions:
       contents: read

@@ -36,7 +36,7 @@ body:
     id: os
     attributes:
       label: Operating system
-      options: [macOS (Apple Silicon), macOS (Intel), Linux, Windows]
+      options: [macOS (Apple Silicon), macOS (Intel), Linux (x86_64), Linux (ARM), Windows]
     validations:
       required: true
   - type: input

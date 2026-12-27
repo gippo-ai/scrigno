@@ -51,7 +51,7 @@ jobs:
         # macOS on Intel: GitHub's Apple Silicon runners are short of capacity and a queued job is abandoned after
         # 15 minutes, failing the run. The code is the same on both Mac architectures; the release still builds and
         # packages the Apple Silicon binary on an Apple Silicon runner.
-        os: [ubuntu-latest, macos-15-intel, windows-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15-intel, windows-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -66,8 +66,8 @@ jobs:
       - name: Tests
         run: cargo test --locked
       - name: Browser extension in Chrome
-        # one system is enough: the code is the same, and this runner has Chrome and Node.js
-        if: runner.os == 'Linux'
+        # one system is enough: the code is the same, and this runner has Chrome (the ARM one does not) and Node.js
+        if: runner.os == 'Linux' && runner.arch == 'X64'
         run: |
           cargo build --locked
           SCRIGNO_TEST_CHROME="$(command -v google-chrome)" node tests/extension/run.mjs target/debug/scrigno
