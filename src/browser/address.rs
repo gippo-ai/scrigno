@@ -80,6 +80,10 @@ impl Address {
         authority(https, rest.split(['/', '\\', '?', '#']).next()?)
     }
 
+    pub fn host(&self) -> &str {
+        &self.host
+    }
+
     pub fn is_https(&self) -> bool {
         self.https
     }

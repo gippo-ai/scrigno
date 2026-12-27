@@ -5,7 +5,7 @@
 use crate::ui::icons::Icon;
 use crate::ui::theme::{danger, ink, line, muted, semibold};
 use crate::ui::widgets::{
-    ROW_RADIUS, Tone, group_frame, paint_chip, paint_well, paint_well_icon, primary_button, tonal_button,
+    ROW_RADIUS, Tone, group_frame, paint_chip, paint_well, paint_well_icon, primary_button, text_button, tonal_button,
 };
 use eframe::egui::{self, Align, CornerRadius, Layout, Margin, RichText, Sense, Stroke, Vec2};
 
@@ -159,9 +159,28 @@ pub(super) fn note(ui: &mut egui::Ui, text: &str) {
     ui.add(egui::Label::new(RichText::new(text).size(12.0).color(muted())).wrap());
 }
 
+/// An answer to a window that offers three.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Answered {
+    Allow,
+    Deny,
+    Other,
+}
+
 /// The two answers, at the end of the window: `allow` is the action, at the far end; `deny` beside it. Neither works
 /// until the prompt is `armed`. Returns the answer given, if any.
 pub(super) fn answers(ui: &mut egui::Ui, armed: bool, allow: &str, deny: &str) -> Option<bool> {
+    three_answers(ui, armed, allow, deny, None).map(|a| a == Answered::Allow)
+}
+
+/// The same, with room for a third way out at the near end.
+pub(super) fn three_answers(
+    ui: &mut egui::Ui,
+    armed: bool,
+    allow: &str,
+    deny: &str,
+    other: Option<&str>,
+) -> Option<Answered> {
     let mut answer = None;
     ui.add_space(14.0);
     ui.add_enabled_ui(armed, |ui| {
@@ -170,10 +189,17 @@ pub(super) fn answers(ui: &mut egui::Ui, armed: bool, allow: &str, deny: &str) -
         let row = Vec2::new(ui.available_width(), ui.spacing().interact_size.y);
         ui.allocate_ui_with_layout(row, Layout::right_to_left(Align::Center), |ui| {
             if primary_button(ui, allow).clicked() {
-                answer = Some(true);
+                answer = Some(Answered::Allow);
             }
             if tonal_button(ui, None, deny).clicked() {
-                answer = Some(false);
+                answer = Some(Answered::Deny);
+            }
+            if let Some(other) = other {
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    if text_button(ui, other).clicked() {
+                        answer = Some(Answered::Other);
+                    }
+                });
             }
         });
     });

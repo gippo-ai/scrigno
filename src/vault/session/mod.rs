@@ -1,6 +1,8 @@
 //! An unlocked vault: create, unlock, save, change password, and upgrade from the legacy file format.
 
 mod create;
+mod passkeys;
+pub use passkeys::Keep;
 #[cfg(test)]
 mod tests;
 
@@ -8,7 +10,8 @@ use super::VaultData;
 use super::device_key;
 use super::revision;
 use super::storage::{
-    Envelope, FORMAT, MAX_BYTES, data_dir, header_aad, legacy_backup_path_in, read_small, vault_path_in, write_private,
+    BASIC, Envelope, MAX_BYTES, WITH_PASSKEYS, data_dir, header_aad, legacy_backup_path_in, read_small, vault_path_in,
+    write_private,
 };
 use crate::crypto::{self, KdfParams, Sealed};
 use std::path::{Path, PathBuf};
@@ -119,7 +122,7 @@ impl Session {
         if rollback.is_none() && data.revision > seen {
             revision::record(dir, &env.account_id, data.revision);
         }
-        let upgrade = env.format < FORMAT;
+        let upgrade = env.format < BASIC;
         let mut s = Session {
             data,
             vault_key,
@@ -222,7 +225,7 @@ impl Session {
         let plain = Zeroizing::new(serde_json::to_vec(&self.data).expect("json"));
         let aad = self.aad("data");
         let env = Envelope {
-            format: FORMAT,
+            format: self.format(),
             account_name: self.account_name.clone(),
             account_id: self.account_id.clone(),
             kdf: self.kdf.clone(),
@@ -247,7 +250,7 @@ impl Session {
         let Ok(env) = Envelope::parse(text) else {
             return false;
         };
-        env.format == FORMAT
+        env.format >= BASIC
             && env.account_id == self.account_id
             && env.keyset.nonce == self.keyset.nonce
             && env.keyset.data == self.keyset.data
@@ -409,14 +412,20 @@ impl Session {
         );
         let kdf = KdfParams::fresh();
         let unlock = crypto::derive_unlock_key(password, &norm, &self.account_name, &kdf)?;
-        let aad = header_aad(FORMAT, "keyset", &self.account_name, &self.account_id, &kdf);
+        let aad = header_aad(BASIC, "keyset", &self.account_name, &self.account_id, &kdf);
         self.keyset = crypto::seal_aad(&unlock, &*self.vault_key, &aad);
         self.kdf = kdf;
         Ok(())
     }
 
+    /// The format the contents need: the later one only while there is a passkey, so that other vaults stay readable by
+    /// earlier versions.
+    fn format(&self) -> u32 {
+        if self.data.has_passkeys() { WITH_PASSKEYS } else { BASIC }
+    }
+
     fn aad(&self, purpose: &str) -> Vec<u8> {
-        header_aad(FORMAT, purpose, &self.account_name, &self.account_id, &self.kdf)
+        header_aad(self.format(), purpose, &self.account_name, &self.account_id, &self.kdf)
     }
 }
 

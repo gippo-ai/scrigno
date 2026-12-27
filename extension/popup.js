@@ -4,6 +4,9 @@
 const text = document.getElementById('text');
 const list = document.getElementById('logins');
 const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+chrome.runtime.onMessage.addListener((message) => {
+  if (message.asked === tab.id) window.close();
+});
 document.documentElement.lang = chrome.i18n.getUILanguage();
 
 function choice({ id, title, username }) {

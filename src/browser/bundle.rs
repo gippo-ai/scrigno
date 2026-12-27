@@ -16,6 +16,7 @@ const FILES: &[(&str, &[u8])] = &files!(
     "manifest.json",
     "worker.js",
     "page.js",
+    "passkeys.js",
     "popup.html",
     "popup.css",
     "popup.js",
@@ -144,7 +145,8 @@ mod tests {
         assert_eq!(en.keys().collect::<Vec<_>>(), it.keys().collect::<Vec<_>>());
         // every reason the app or the local program can give
         for code in [
-            "locked", "disabled", "not_found", "denied", "timeout", "busy", "bad_request", "stranger", "unreachable",
+            "held", "not_found_ready", "not_found_held", "locked", "disabled", "not_found", "denied", "timeout",
+            "busy", "bad_request", "stranger", "unreachable",
         ] {
             assert!(en.contains_key(code), "{code}");
         }

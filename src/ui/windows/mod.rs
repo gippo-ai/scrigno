@@ -8,12 +8,15 @@ mod generator;
 mod git_signing;
 mod new_item;
 mod new_vault;
+mod passkey_approval;
 mod recovery;
 mod restore;
 mod rollback;
 mod ssh_approval;
 mod ssh_export;
 pub(crate) mod update;
+
+pub(in crate::ui) use passkey_approval::PasskeyWindow;
 
 use crate::ui::App;
 use crate::ui::state::Screen;

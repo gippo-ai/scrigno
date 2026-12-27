@@ -75,6 +75,8 @@ The name is Italian for *casket*. The interface is in English, and in Italian to
   returns their output with the secret values concealed. There is no tool that reveals a value.
 - **Browser logins**: on a login page, one click on the extension fills in the username, password and one-time code, only
   on the address saved in the login. Chrome and Chromium, and on macOS Arc and Dia. Off by default.
+- **Passkeys**: made, kept in the vault and used on sites through the same extension, each time with your approval. The
+  private key never leaves Scrigno.
 - **Recovery**: an Emergency Kit, Secret Key shares you can give to people you trust (Shamir's secret sharing, any
   *k* of *n*), and Secret Key rotation that retires old kits and shares.
 - **Backups, import and export**: verified copies of the sealed vault in a folder you choose, restorable on a new
@@ -197,6 +199,22 @@ before you add it: it may be a look-alike. Dia looks for local programs in Chrom
 one of the two does the same to the other. On macOS keep Scrigno in the Applications folder: the system may stop a
 browser from starting programs that are in Documents, Desktop or Downloads.
 
+### Use a passkey
+
+1. On the site, click Scrigno's icon (or press `Alt+Shift+F`). If there is nothing to fill in, it says that Scrigno will answer.
+2. Press the site's own button to create a passkey or to sign in with one.
+3. Confirm in Scrigno's window. The master password is asked when the site requires proof that it
+   is you; otherwise it is optional, but some sites refuse a passkey without it. **Use the browser** leaves the request to the browser's own passkeys or to a security key.
+
+A passkey is kept in a login, whose page lists and deletes it. Scrigno stays ready in that tab until it goes to another
+site. A site that offers passkeys only inside the username field, with no button, may not notice Scrigno.
+
+Another password manager's extension may keep passkeys to itself. Scrigno's button then says so and leaves it alone: to use
+Scrigno's passkeys, turn them off in the other extension's settings and reload the page.
+
+**Update Scrigno on every computer that opens the vault before you create the first one.** A vault with a passkey is
+written in a format that versions without passkeys refuse to open.
+
 ## Move from another password manager
 
 1. Export from the other program. In 1Password: **File → Export**, format 1PUX. In Bitwarden: **Export vault**, format
@@ -249,11 +267,13 @@ vulnerability, follow [SECURITY.md](SECURITY.md); please do not open a public is
 
 ## Known limitations
 
+- **Passkeys work in the browser only**, not in Safari or other programs, and cannot be imported or exported yet. A site
+  that needs the `prf` or `largeBlob` extension, or does not accept ES256, gets the browser's own.
 - **No sync, by design.** Move the vault between machines with a backup and restore; a synced folder works for one
   writer at a time (concurrent edits are refused, not merged).
-- **No mobile app**, and the browser extension only fills in logins: it does not save them, and it skips login
-  forms embedded from another page. No Firefox or Safari, nor browsers installed as Snap or Flatpak packages. Filling is tested in Chrome on macOS
-  and Chromium on Linux, and was tried by hand in Dia; Windows and Arc have not been tried by hand.
+- **No mobile app**, and the browser extension fills in logins and answers for passkeys: it does not save logins, and it
+  skips forms and passkey requests embedded from another page. No Firefox or Safari, nor browsers installed as Snap or Flatpak packages. Filling is tested in Chrome on macOS
+  and Chromium on Linux, passkeys in Chrome on macOS; both were tried by hand in Dia. Windows and Arc have not been tried by hand.
 - **On Windows** an approval for a program covers it anywhere in your Windows session (there are no terminal sessions
   to tell apart), and `scrigno run` waits for its command instead of becoming it. Details in the
   [threat model](docs/THREAT_MODEL.md).

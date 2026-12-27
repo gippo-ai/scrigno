@@ -1,6 +1,6 @@
 //! Items and their fields, by category.
 
-use super::new_id;
+use super::{Passkey, new_id};
 use crate::time::now;
 use serde::{Deserialize, Serialize};
 use zeroize::{Zeroize, ZeroizeOnDrop};
@@ -191,6 +191,10 @@ pub struct Item {
     pub cli_access: bool,
     #[serde(default)]
     pub ssh: Option<SshData>,
+    /// A version that does not know these would drop them when it saves, so a vault that has one declares a later format
+    /// (`storage::WITH_PASSKEYS`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub passkeys: Vec<Passkey>,
     #[serde(default)]
     pub password_history: Vec<(i64, String)>,
     pub created: i64,
@@ -221,10 +225,22 @@ impl Item {
             fields: category.template_fields(),
             cli_access: false,
             ssh: None,
+            passkeys: vec![],
             password_history: vec![],
             created: t,
             updated: t,
         }
+    }
+    /// Another item with the same contents, named and dated as a copy. Passkeys stay with the original: a site knows each
+    /// one as a single key.
+    pub fn duplicate(&self) -> Item {
+        let mut copy = self.clone();
+        copy.id = new_id();
+        copy.title = tf!("{} (copy)", "{} (copia)", self.title);
+        copy.passkeys.clear();
+        copy.created = now();
+        copy.updated = now();
+        copy
     }
     pub fn subtitle(&self) -> String {
         match self.category {

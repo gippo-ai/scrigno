@@ -2,186 +2,13 @@
 
 use crate::screen_lock::ScreenLockWatch;
 use crate::ui::App;
-use crate::ui::state::{Nav, Screen, Screenshot, ShotArgs};
-use crate::vault::{CAPTURE_PROTECTION, CLIPBOARD_CLEAR_SECS, Category, Session, Settings};
+use crate::ui::state::{Nav, Screen};
+use crate::vault::{CAPTURE_PROTECTION, CLIPBOARD_CLEAR_SECS, Settings};
 use eframe::egui;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 impl App {
-    /// Queue a request from an AI agent through `scrigno mcp`, as the approval window shows it (`--view cli`).
-    fn show_cli_request(&mut self, data: &mut crate::vault::VaultData) {
-        use crate::cli::hub::{Incoming, PeerInfo, Question};
-        let Some(item) = data.items.iter_mut().find(|i| i.category == Category::Login) else {
-            return;
-        };
-        item.cli_access = true;
-        let vault = data.vaults.iter().find(|v| v.id == item.vault).map(|v| v.name.clone());
-        let reference = crate::cli::reference::Reference {
-            vault: vault.unwrap_or_default(),
-            item: item.title.clone(),
-            field: "password".into(),
-        };
-        let purpose = "scrigno mcp -- sh -c 'curl -fsS -H \"Authorization: Bearer $TOKEN\" \
-                       https://api.github.com/user/repos?per_page=100 | jq -r \".[].full_name\"'    \
-                       [in /home/me/code/website]";
-        let peer = PeerInfo {
-            pid: 4242,
-            path: "/usr/local/bin/scrigno".into(),
-            session: 1,
-            requester_path: "/usr/local/bin/claude".into(),
-            requester_exe: Some([7; 32]),
-            chain: vec![(4100, "/usr/local/bin/claude".into()), (3900, "/bin/zsh".into())],
-            is_scrigno: true,
-        };
-        let request = Incoming::detached(
-            Question {
-                refs: vec![reference],
-                purpose: purpose.into(),
-            },
-            peer,
-        );
-        let _ = self.broker.intake(vec![request], data);
-    }
-
-    /// Queue a request from a browser on a site with two logins (`--view browser`).
-    fn show_browser_request(&mut self, data: &mut crate::vault::VaultData) {
-        use crate::browser::address::Address;
-        use crate::browser::protocol::{Question, Want};
-        let Some(item) = data.items.iter().find(|i| i.category == Category::Login) else {
-            return;
-        };
-        let Some(page) = item.urls.first().and_then(|u| Address::saved(u)) else {
-            return;
-        };
-        let mut second = item.clone();
-        second.id = "second".into();
-        second.username = "anna@work.example.com".into();
-        data.items.push(second);
-        let question = Question {
-            page,
-            want: vec![Want::Username, Want::Password],
-            login: None,
-        };
-        let browser = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-        let peer = crate::hub::PeerInfo {
-            pid: 4242,
-            path: "/Applications/Scrigno.app/Contents/MacOS/scrigno".into(),
-            session: 1,
-            requester_path: browser.into(),
-            requester_exe: Some([7; 32]),
-            chain: vec![(4100, browser.into())],
-            is_scrigno: true,
-        };
-        let request = crate::hub::Incoming::detached(question, peer);
-        let _ = self.browser.broker.intake(vec![request], data);
-    }
-
-    /// Sets the window up to show one view of the sample vault in one theme, then close (`--screenshot`).
-    pub(super) fn prepare_screenshot(&mut self, ctx: &egui::Context, args: ShotArgs) {
-        ctx.set_theme(if args.dark {
-            egui::Theme::Dark
-        } else {
-            egui::Theme::Light
-        });
-        let mut data = crate::demo::sample();
-        self.account_hint = data.account_name.clone();
-        let first = |c: Category| data.items.iter().find(|i| i.category == c).map(|i| i.id.clone());
-        self.screen = Screen::Main;
-        self.nav = Nav::All;
-        let mut open_menu = false;
-        match args.view.as_str() {
-            "home" => self.nav = Nav::Home,
-            "login" => self.selected = first(Category::Login),
-            "security" => self.nav = Nav::Watchtower,
-            "ssh" => self.nav = Nav::SshAgent,
-            "settings" => self.nav = Nav::Settings,
-            "updates" => {
-                self.nav = Nav::Settings;
-                self.settings_tab = crate::ui::state::SettingsTab::General;
-            }
-            "update" => self.updates.preview(crate::update::Release::sample()),
-            "lock" => self.screen = Screen::Lock,
-            "newer" => {
-                self.screen = Screen::Lock;
-                self.newer_vault = true;
-            }
-            "kit" => self.screen = Screen::EmergencyKit,
-            "favorites" => {
-                self.nav = Nav::Home;
-                self.home_favorites = true;
-            }
-            "create" => self.screen = Screen::Create,
-            "edit" => {
-                self.selected = first(Category::Login);
-                if let Some(id) = self.selected.clone() {
-                    self.session = Some(Session::ephemeral(data.clone()));
-                    self.edit_item(&id);
-                }
-            }
-            "issue" => {
-                self.selected = data
-                    .items
-                    .iter()
-                    .find(|i| i.password == "ciao1234")
-                    .map(|i| i.id.clone());
-            }
-            "menu" => open_menu = true,
-            "approval" => {
-                use crate::ssh::agent::{Pending, PendingKind, SignKind, SignRequest};
-                self.agent.with(|s| {
-                    s.pending.push(Pending {
-                        id: 1,
-                        kind: PendingKind::Sign(SignRequest {
-                            key_title: t!("GitHub - laptop", "GitHub - portatile").into(),
-                            fingerprint: "SHA256:uNiQuEfInGeRpRiNtOfThEdEmOkEy0123456789abc".into(),
-                            vault: t!("Personal", "Personale").into(),
-                            what: SignKind::Login {
-                                user: "deploy".into(),
-                                host_key: None,
-                            },
-                            host: None,
-                            forwarded: false,
-                            always_ask: false,
-                            ask_reason: "",
-                        }),
-                        process: "ssh".into(),
-                        process_path: "/usr/bin/ssh".into(),
-                        pid: 4242,
-                        exe_sha256: Some("9f2b1c0d4e5a67788899aabbccddeeff00112233445566778899aabbccddeeff".into()),
-                    })
-                });
-                self.selected = first(Category::SshKey);
-            }
-            "cli" => self.show_cli_request(&mut data),
-            "browser" => self.show_browser_request(&mut data),
-            "browsers" => {
-                self.nav = Nav::Settings;
-                self.settings_tab = crate::ui::state::SettingsTab::Browser;
-                data.settings.browser_enabled = true;
-            }
-            "import" => {
-                self.nav = Nav::Settings;
-                self.settings_tab = crate::ui::state::SettingsTab::Data;
-                self.show_import();
-            }
-            "generator" => self.gen_open = true,
-            "new" => self.show_new_item = true,
-            // "item", and the default: the list with an SSH key open
-            _ => self.selected = first(Category::SshKey),
-        }
-        self.session = Some(Session::ephemeral(data));
-        self.shot = Some(Screenshot {
-            path: args.path,
-            ppp: args.ppp,
-            size: args.size,
-            started: std::time::Instant::now(),
-            open_menu,
-            requested: false,
-            done: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
-        });
-    }
-
     pub(super) fn housekeeping(&mut self, ctx: &egui::Context) {
         self.frame += 1;
         // the daily update check, if turned on (never in the check picture, nor in a window turned away as busy)
@@ -267,7 +94,7 @@ impl App {
             let asking = self.modal_open()
                 || self.agent.with(|s| !s.pending.is_empty())
                 || self.broker.is_waiting()
-                || self.browser.broker.is_waiting();
+                || self.browser.is_waiting();
             if lock {
                 self.lock();
             } else if !asking {
@@ -284,15 +111,23 @@ impl App {
             }
         }
         // bring the window forward when SSH asks for something
-        let pending = self.agent.with(|s| s.pending.len());
-        if pending > self.last_pending && self.shot.is_none() {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
-            ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(
-                egui::UserAttentionType::Critical,
-            ));
+        let pending = self.agent.with(|s| s.pending.first().map(|p| p.id));
+        if self.ssh_bell.rings(pending) && self.shot.is_none() {
+            self.come_forward(ctx);
         }
-        self.last_pending = pending;
+        if pending.is_none() && !self.broker.is_waiting() && !self.browser.is_waiting() {
+            self.foreground.give_back();
+        }
         ctx.request_repaint_after(Duration::from_millis(500));
+    }
+
+    /// Bring the window over whatever the person is using, for a request that waits.
+    pub(super) fn come_forward(&mut self, ctx: &egui::Context) {
+        self.foreground.take();
+        ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(
+            egui::UserAttentionType::Critical,
+        ));
     }
 
     /// Tell the system whether the window may appear in screen captures, when that changes.

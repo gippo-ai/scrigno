@@ -165,9 +165,9 @@ on dark) and disabled states, and reporting a name and a role to the accessibili
 - **Pop-up windows**: centred, opaque panel colour, with the page dimmed behind them by a neutral scrim (black at 96 of
   255 in light, 110 in dark). The scrim only paints; the page stays usable.
 - **Decision windows** (`src/ui/windows/decision.rs`, used by `src/ui/windows/ssh_approval.rs`,
-  `src/ui/windows/cli_approval.rs` and `src/ui/windows/browser_approval.rs`): a well 92 high with what is asking on its chip, the title, one sentence that says
+  `src/ui/windows/cli_approval.rs`, `src/ui/windows/browser_approval.rs` and `src/ui/windows/passkey_approval.rs`): a well 92 high with what is asking on its chip, the title, one sentence that says
   who wants what, a white sheet of facts with a 104 label column (it scrolls so the answers stay on screen), then the
-  two answers at the far end, the action last. A request that needs care tints the well amber and draws the icon in
+  two answers at the far end, the action last (a passkey request has a third, **Use the browser**, at the near end). A request that needs care tints the well amber and draws the icon in
   the warning ink; a caution about one fact is an amber pill beside it, a warning to read is a red-tinted row. The
   buttons do not work for the first 600 ms. Under 700 of window height the well is a 54 band.
 - **Icons**: Phosphor Duotone (MIT), SVGs in `assets/icons/src`, embedded and rasterised for the exact device pixels

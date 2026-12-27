@@ -46,14 +46,9 @@ impl App {
         };
         lines.extend(self.broker.expire());
         self.store_cli_activity(lines);
-        let waiting = self.broker.is_waiting();
-        if waiting && !self.cli_waiting_seen {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
-            ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(
-                egui::UserAttentionType::Critical,
-            ));
+        if self.cli_bell.rings(self.broker.front().map(|p| p.serial)) {
+            self.come_forward(ctx);
         }
-        self.cli_waiting_seen = waiting;
     }
 
     /// The person's answer to the request on screen.

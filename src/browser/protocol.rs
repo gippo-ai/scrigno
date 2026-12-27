@@ -1,6 +1,7 @@
 //! What the extension asks, through the local program, and what the app answers. The app side is a service of `hub`.
 
 use super::address::Address;
+use super::ceremony::{Asked, Ceremony, Made};
 use crate::hub::Service;
 use crate::hub::wire::Code;
 use serde::{Deserialize, Serialize};
@@ -34,10 +35,14 @@ pub struct Request {
     /// The origin of the page, as the browser reports it.
     pub origin: String,
     /// The fields the page has.
+    #[serde(default)]
     pub want: Vec<Want>,
     /// The login the person picked, when there were several.
     #[serde(default)]
     pub login: Option<String>,
+    /// What the page wants of a passkey: then there are no fields to fill.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passkey: Option<Asked>,
 }
 
 /// One login the person can pick.
@@ -64,6 +69,8 @@ pub struct Response {
     pub otp: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub logins: Vec<Login>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passkey: Option<Made>,
 }
 
 /// A well-formed request.
@@ -72,6 +79,7 @@ pub struct Question {
     pub page: Address,
     pub want: Vec<Want>,
     pub login: Option<String>,
+    pub passkey: Option<Ceremony>,
 }
 
 pub struct Browser;
@@ -98,16 +106,31 @@ impl Service for Browser {
         let no = |code| Err(Box::new(Browser::failure(code, "")));
         let mut want = req.want;
         want.dedup();
-        let page = Address::page(&req.origin).filter(|_| req.v == VERSION && (1..=3).contains(&want.len()));
+        let page = Address::page(&req.origin)
+            .filter(|_| req.v == VERSION && req.passkey.is_some() == want.is_empty() && want.len() <= 3);
         match page {
             None => no(Code::BadRequest),
             Some(_) if !enabled => no(Code::Disabled),
             Some(_) if !unlocked => no(Code::Locked),
-            Some(page) => Ok(Question {
-                page,
-                want,
-                login: req.login,
-            }),
+            Some(page) => {
+                let passkey = match req.passkey.map(|asked| asked.check(&page)) {
+                    None => None,
+                    Some(Ok(Some(ceremony))) => Some(ceremony),
+                    // yes, it would be heard
+                    Some(Ok(None)) => {
+                        let mut yes = Response::default();
+                        yes.ok = true;
+                        return Err(Box::new(yes));
+                    }
+                    Some(Err(code)) => return no(code),
+                };
+                Ok(Question {
+                    page,
+                    want,
+                    login: req.login,
+                    passkey,
+                })
+            }
         }
     }
 
@@ -157,11 +180,26 @@ mod tests {
             origin: "https://github.com".into(),
             want: vec![Want::Password],
             login: None,
+            passkey: None,
         };
         assert_eq!(Browser::check(request(), true, false).unwrap_err().code, "locked");
         assert_eq!(Browser::check(request(), false, true).unwrap_err().code, "disabled");
         let newer = Request { v: 2, ..request() };
         assert_eq!(Browser::check(newer, true, true).unwrap_err().code, "bad_request");
+    }
+
+    #[test]
+    fn a_request_is_about_fields_or_about_a_passkey() {
+        let ask = |text: &str, unlocked| Browser::check(serde_json::from_str(text).unwrap(), true, unlocked);
+        let get = r#"{"v":1,"origin":"https://a.example","passkey":{"kind":"get","challenge":"AQID"}}"#;
+        assert_eq!(ask(get, true).unwrap().passkey.unwrap().rp_id, "a.example");
+        assert_eq!(ask(get, false).unwrap_err().code, "locked");
+        let both = get.replace(r#""passkey""#, r#""want":["password"],"passkey""#);
+        assert_eq!(ask(&both, true).unwrap_err().code, "bad_request");
+        let ready = r#"{"v":1,"origin":"https://a.example","passkey":{"kind":"ready"}}"#;
+        let yes = ask(ready, true).unwrap_err();
+        assert!(yes.ok && yes.code.is_empty());
+        assert_eq!(ask(ready, false).unwrap_err().code, "locked");
     }
 
     #[test]

@@ -99,7 +99,7 @@ impl App {
         self.account_hint = stored_account_name().unwrap_or_default();
         self.agent.set_unlocked(false, vec![]);
         self.broker.lock();
-        self.browser.broker.lock();
+        self.browser.lock();
         self.sync_cli();
         self.sync_browser();
         self.refresh_device_key();

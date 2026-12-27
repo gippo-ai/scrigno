@@ -13,6 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Chrome, findChrome, nap, until } from './chrome.mjs';
 import { PAGES } from './pages.mjs';
+import { PASSKEY_PAGE, passkeyTests } from './passkeys.mjs';
 
 const built = path.resolve(process.argv[2] ?? 'target/debug/scrigno');
 const chromePath = findChrome();
@@ -32,9 +33,9 @@ const manifest = path.join(profile, 'NativeMessagingHosts', `${HOST}.json`);
 
 /** What the button says for a reason, in whichever language the browser speaks. */
 const texts = ['en', 'it'].map((l) => JSON.parse(fs.readFileSync(`extension/_locales/${l}/messages.json`)));
-const says = (shown, code) =>
+const says = (shown, code, mark = '!') =>
   assert.ok(
-    texts.some((t) => shown === `! Scrigno: ${t[code].message.replace('$ORIGIN$', site)}`),
+    texts.some((t) => shown === `${mark} Scrigno: ${t[code].message.replace('$ORIGIN$', site)}`),
     `${shown} (expected: ${code})`,
   );
 
@@ -65,7 +66,7 @@ await new Promise((ready) => app.listen(path.join(root, 'browser.sock'), ready))
 const web = http.createServer((request, response) => {
   const name = new URL(request.url, 'http://x').pathname.slice(1);
   response.setHeader('content-type', 'text/html');
-  response.end((PAGES[name] ?? '').replaceAll('OTHER', other));
+  response.end((name === 'passkeys' ? PASSKEY_PAGE : (PAGES[name] ?? '')).replaceAll('OTHER', other));
 });
 await new Promise((ready) => web.listen(0, ready));
 const site = `http://localhost:${web.address().port}`;
@@ -82,13 +83,13 @@ const chrome = new Chrome(chromePath, profile, { SCRIGNO_HOME: root });
 let failures = 0;
 
 /** One page in a tab of its own, with the button to press. */
-async function open(name) {
+async function open(name, at = site) {
   const { targetId } = await chrome.send('Target.createTarget', { url: 'about:blank' });
   const page = await chrome.attach(targetId);
   await chrome.send('Runtime.enable', {}, page);
-  await chrome.send('Page.navigate', { url: `${site}/${name}` }, page);
-  await until(`page ${name}`, () => chrome.run(page, `location.pathname === '/${name}' && document.readyState === 'complete'`));
-  const tab = (await chrome.targets()).find((t) => t.type === 'tab' && t.url === `${site}/${name}`).targetId;
+  await chrome.send('Page.navigate', { url: `${at}/${name}` }, page);
+  await until(`page ${name}`, () => chrome.run(page, `location.pathname + location.search === '/${name}' && document.readyState === 'complete'`));
+  const tab = (await chrome.targets()).find((t) => t.type === 'tab' && t.url === `${at}/${name}`).targetId;
   await chrome.send('Target.activateTarget', { targetId });
   const value = (id) => chrome.run(page, `document.getElementById('${id}')?.value`);
   const press = () => chrome.send('Extensions.triggerAction', { id: ID, targetId: tab });
@@ -182,13 +183,26 @@ try {
     'a frame of another site': 'framed',
     'fields the person cannot see': 'hidden',
   })) {
-    await test(`${name} gets nothing, and Scrigno is not even asked`, async () => {
+    await test(`${name} gets nothing, and Scrigno is not asked for a login`, async () => {
       const p = await open(page);
       await p.press();
-      says(await badge(), 'no_fields');
-      assert.deepEqual(asked, []);
+      says(await badge(), 'ready', '•');
+      assert.deepEqual(asked, [{ v: 1, origin: site, want: [], login: null, passkey: { kind: 'ready' } }]);
     });
   }
+
+  await test('where browsers have no passkeys either, there is nothing to ask', async () => {
+    const p = await open('register', other);
+    await p.press();
+    says(await badge(), 'no_fields');
+    assert.deepEqual(asked, []);
+  });
+
+  await passkeyTests({
+    ...{ chrome, test, open, worker, badge, says, asked, site, other, popup },
+    answers: (f) => (answer = f),
+    hungUps: () => hungUp,
+  });
 
   await test('a page that goes to another site meanwhile gets nothing', async () => {
     const p = await open('login');
@@ -216,7 +230,7 @@ try {
     assert.equal(await p.value('password'), '', 'only what was asked for and approved');
   });
 
-  for (const code of ['denied', 'locked', 'not_found', 'stranger']) {
+  for (const code of ['denied', 'locked', 'stranger']) {
     await test(`the reason is shown: ${code}`, async () => {
       answer = () => ({ ok: false, code });
       const p = await open('login');

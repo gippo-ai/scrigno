@@ -57,5 +57,27 @@
   },
   "bad_request": {
     "message": "L'estensione e Scrigno non si capiscono: ricarica l'estensione."
+  },
+  "ready": {
+    "message": "Qui non c'è un login da compilare. Se il sito offre una passkey, premi ora il suo pulsante: risponderà Scrigno."
+  },
+  "held": {
+    "message": "Qui non c'è un login da compilare, e le passkey di questa pagina le gestisce un'altra estensione. Per usare quelle di Scrigno, disattiva le passkey in quell'estensione e ricarica la pagina."
+  },
+  "not_found_ready": {
+    "message": "Nessun login è salvato per $ORIGIN$. Per usare una passkey premi ora il pulsante del sito: risponderà Scrigno. Se hai già un login per questo sito, aggiungi questo indirizzo al login in Scrigno.",
+    "placeholders": {
+      "origin": {
+        "content": "$1"
+      }
+    }
+  },
+  "not_found_held": {
+    "message": "Nessun login è salvato per $ORIGIN$, e le passkey di questa pagina le gestisce un'altra estensione. Per usare quelle di Scrigno, disattiva le passkey in quell'estensione e ricarica la pagina.",
+    "placeholders": {
+      "origin": {
+        "content": "$1"
+      }
+    }
   }
 }

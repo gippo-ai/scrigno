@@ -4,9 +4,14 @@ use crate::crypto::{self, KdfParams, Sealed};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-/// The newest file format this build reads and writes. Format 1 (PBKDF2, no associated data) is
-/// still read, and rewritten as format 2 on the first unlock.
-pub(super) const FORMAT: u32 = 2;
+/// The format of a vault without passkeys. Format 1 (PBKDF2, no associated data) is still read, and rewritten as this
+/// one on the first unlock.
+pub(super) const BASIC: u32 = 2;
+/// The format of a vault that holds a passkey: laid out like the basic one, under a number that earlier versions refuse.
+/// They would read the contents, not know the passkeys, and lose them at the next save.
+pub(super) const WITH_PASSKEYS: u32 = 3;
+/// The newest file format this build reads.
+const NEWEST: u32 = WITH_PASSKEYS;
 pub(super) const MAX_BYTES: u64 = 256 * 1024 * 1024;
 pub(super) const MAX_ALIAS_BYTES: usize = 4096;
 
@@ -38,7 +43,7 @@ impl Envelope {
             .into());
         }
         let env: Self = serde_json::from_str(text).map_err(|_| invalid)?;
-        if !(1..=FORMAT).contains(&env.format) {
+        if !(1..=NEWEST).contains(&env.format) {
             return Err(tf!(
                 "Unsupported vault format (version {})",
                 "Formato non supportato (versione {})",
@@ -77,7 +82,7 @@ fn is_newer(text: &str) -> bool {
         format: u64,
     }
     // a list would be read as the fields in order
-    text.trim_start().starts_with('{') && serde_json::from_str::<Version>(text).is_ok_and(|v| v.format > FORMAT.into())
+    text.trim_start().starts_with('{') && serde_json::from_str::<Version>(text).is_ok_and(|v| v.format > NEWEST.into())
 }
 
 /// Whether the vault in the data directory was written by a later version, which this one cannot open.
@@ -89,12 +94,17 @@ pub(super) fn written_by_newer_version_in(dir: &Path) -> bool {
     read_small(&vault_path_in(dir), MAX_BYTES).is_ok_and(|text| is_newer(&text))
 }
 
-/// The visible header, bound to every ciphertext of a format 2 file: editing the account, the KDF
+/// The visible header, bound to every ciphertext of a file from format 2 on: editing the account, the KDF
 /// parameters or the format, or swapping the two sealed parts, makes decryption fail. Format 1 had none.
+///
+/// The key set is bound to the basic format whichever of the later ones the file declares: it is wrapped again only when
+/// the master password is typed, and a vault becomes one with passkeys, or stops being one, without it. The contents are
+/// bound to the declared number, so changing that by hand still makes them fail to open.
 pub(super) fn header_aad(format: u32, purpose: &str, account_name: &str, account_id: &str, kdf: &KdfParams) -> Vec<u8> {
     if format < 2 {
         return Vec::new();
     }
+    let format = if purpose == "keyset" { BASIC } else { format };
     crypto::aad(&[
         b"scrigno/vault",
         &format.to_be_bytes(),

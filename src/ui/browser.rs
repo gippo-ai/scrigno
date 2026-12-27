@@ -3,12 +3,14 @@
 
 use crate::browser::broker::Broker;
 use crate::browser::connect::{Found, Places};
+use crate::browser::passkeys::{Choice, Passkeys};
 use crate::browser::protocol::Browser;
 use crate::browser::{bundle, endpoint};
 use crate::hub::Hub;
 use crate::hub::wire::Code;
 use crate::ui::App;
 use crate::ui::widgets::PromptClock;
+use crate::ui::windows::PasskeyWindow;
 use crate::vault::{ACTIVITY_KEEP, ActivityEntry, data_dir};
 use eframe::egui;
 use std::time::{Duration, Instant};
@@ -23,15 +25,29 @@ pub(super) struct BrowserUi {
     pub prompt_since: PromptClock,
     /// The login picked in the approval window, and the request it was picked for.
     pub picked: Option<(u64, String)>,
+    pub passkeys: Passkeys,
+    pub passkey_window: PasskeyWindow,
     /// Whether it was switched on the last time the vault was open.
     enabled: bool,
-    waiting_seen: bool,
+    bell: crate::foreground::Bell,
     found: Option<(Instant, Vec<Found>)>,
     /// What went wrong connecting a browser or writing the extension.
     pub trouble: Option<String>,
 }
 
 impl BrowserUi {
+    /// Whether the person is being asked about anything.
+    pub fn is_waiting(&self) -> bool {
+        self.broker.is_waiting() || self.passkeys.is_waiting()
+    }
+
+    /// The vault was locked, or the browser switched off: nothing is waited for any more.
+    pub fn lock(&mut self) {
+        self.broker.lock();
+        self.passkeys.lock();
+        self.passkey_window.clear();
+    }
+
     /// The browsers on this computer, looked up again now and then while the settings are open.
     pub fn found(&mut self) -> Vec<Found> {
         if let Some((at, list)) = &self.found
@@ -92,7 +108,7 @@ impl App {
             ui.hub.start_at(endpoint());
         } else if !ui.enabled && ui.hub.is_running() {
             ui.hub.stop();
-            ui.broker.lock();
+            ui.lock();
         }
     }
 
@@ -104,7 +120,12 @@ impl App {
         let ui = &mut self.browser;
         let incoming = ui.hub.take_incoming();
         let mut lines = match self.session.as_ref().filter(|s| s.rollback.is_none()) {
-            Some(s) => ui.broker.intake(incoming, &s.data),
+            Some(s) => {
+                let (passkeys, logins) = incoming.into_iter().partition(|r| r.question.passkey.is_some());
+                let mut lines = ui.broker.intake(logins, &s.data);
+                lines.extend(ui.passkeys.intake(passkeys, &s.data));
+                lines
+            }
             None => {
                 for request in incoming {
                     request.fail(Code::Locked, "");
@@ -113,14 +134,16 @@ impl App {
             }
         };
         lines.extend(ui.broker.expire());
-        let waiting = ui.broker.is_waiting();
-        if waiting && !ui.waiting_seen {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
-            ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(
-                egui::UserAttentionType::Critical,
-            ));
+        lines.extend(ui.passkeys.expire());
+        // a password typed for a request that is gone must not stay in memory
+        if ui.passkeys.front().map(|p| p.serial) != Some(ui.passkey_window.serial()) {
+            ui.passkey_window.clear();
         }
-        ui.waiting_seen = waiting;
+        let asked = ui.broker.front().map(|p| p.serial);
+        let on_screen = asked.or_else(|| ui.passkeys.front().map(|p| p.serial));
+        if ui.bell.rings(on_screen) {
+            self.come_forward(ctx);
+        }
         self.store_browser_activity(lines);
     }
 
@@ -130,6 +153,18 @@ impl App {
         let lines = self.browser.broker.decide(login, &s.data);
         self.browser.picked = None;
         self.store_browser_activity(lines);
+    }
+
+    /// The person's answer to the passkey request on screen.
+    pub(super) fn passkey_decide(&mut self, choice: Choice) {
+        let Some(s) = self.session.as_mut() else { return };
+        let done = self.browser.passkeys.decide(choice, s);
+        self.browser.passkey_window.clear();
+        self.store_browser_activity(done.lines);
+        if let Some(e) = done.trouble {
+            self.foreground.stay();
+            self.toast(tf!("Passkey not used: {e}", "Passkey non usata: {e}"));
+        }
     }
 
     /// Write log lines into the vault, sealed with everything else.

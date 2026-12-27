@@ -9,14 +9,14 @@ use crate::ui::detail::field_row::{LABEL_W, field_group, labelled_row};
 use crate::ui::icons::Icon;
 use crate::ui::paint::{self, Stop};
 use crate::ui::secret::SecretText;
-use crate::ui::state::ExportState;
+use crate::ui::state::{Doomed, ExportState};
 use crate::ui::theme::{accent, danger, good, ink, line, muted, pal, semibold, strength_color};
 use crate::ui::widgets::{
     ROW_RADIUS, Tone, danger_button, group_frame, icon_button, icon_button_tinted, masked, paint_chip, paint_well,
     paint_well_icon, pill, strength_bar, tonal_button,
 };
 use crate::ui::widgets::{check_box, shortcut};
-use crate::vault::{Category, FieldKind, new_id};
+use crate::vault::{Category, FieldKind};
 use eframe::egui::{self, Align, Layout, Margin, RichText, Sense, Vec2};
 
 enum Act {
@@ -176,7 +176,9 @@ impl App {
                 }
                 self.save();
             }
-            Some(Act::Purge) => self.confirm_delete = Some(id.clone()),
+            Some(Act::Purge) => self.confirm_delete = Some(Doomed::Item(id.clone())),
+            // a warning first: sites go on expecting a passkey after it is gone
+            Some(Act::Trash) if !item.passkeys.is_empty() => self.confirm_delete = Some(Doomed::Item(id.clone())),
             Some(Act::Edit) => {
                 self.edit_item(&id);
                 return;
@@ -192,13 +194,15 @@ impl App {
                     i.archived = !i.archived;
                 }
                 self.save();
+                if !item.archived && !item.passkeys.is_empty() {
+                    self.toast(t!(
+                        "Its passkeys do not sign in while it is in the archive",
+                        "Le sue passkey non fanno accedere finché è nell'archivio"
+                    ));
+                }
             }
             Some(Act::Duplicate) => {
-                let mut copy = item.clone();
-                copy.id = new_id();
-                copy.title = tf!("{} (copy)", "{} (copia)", item.title);
-                copy.created = now();
-                copy.updated = now();
+                let copy = item.duplicate();
                 let nid = copy.id.clone();
                 if let Some(s) = self.session.as_mut() {
                     s.data.items.push(copy);
@@ -288,6 +292,7 @@ impl App {
                 }
             });
 
+            self.passkey_rows(ui, &item);
             self.cli_access_row(ui, &item);
 
             let mut set_confirm: Option<bool> = None;

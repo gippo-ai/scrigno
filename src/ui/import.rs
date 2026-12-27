@@ -150,7 +150,18 @@ impl App {
                 let path = dir.join(t!("Scrigno - export.csv", "Scrigno - esportazione.csv"));
                 let out = Zeroizing::new(csv::export_logins(&s.data.items));
                 match write_private(&path, &out) {
-                    Ok(_) => (true, tf!("Exported to {}", "Esportato in {}", path.display())),
+                    Ok(_) => {
+                        let mut text = tf!("Exported to {}", "Esportato in {}", path.display());
+                        let left = s.data.items.iter().filter(|i| i.trashed_at.is_none());
+                        let left: usize = left.map(|i| i.passkeys.len()).sum();
+                        if left > 0 {
+                            text += &tf!(
+                                ". Passkeys have no place in a CSV file: {left} left out",
+                                ". Le passkey non hanno posto in un file CSV: {left} escluse"
+                            );
+                        }
+                        (true, text)
+                    }
                     Err(e) => (false, e.to_string()),
                 }
             }

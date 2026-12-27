@@ -41,6 +41,10 @@ ssh-key = { version = "0.7", features = [
     "rsa",
     "std",
 ] }
+# passkeys sign with ES256 (`passkey/`); already here for the SSH keys of the same curve
+p256 = { version = "0.14", default-features = false, features = ["alloc", "ecdsa"] }
+# the public suffix list, compiled in: which domains a page may name as its site
+psl = "2"
 rsa = { version = "0.10", features = ["pkcs1v15", "sha1"] }
 getrandom = { version = "0.4", features = ["sys_rng"] }
 ssh-encoding = { version = "0.4", features = ["alloc"] }
@@ -93,11 +97,21 @@ objc2-core-foundation = { version = "0.3", default-features = false, features = 
     "CFString",
 ] }
 objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGSession"] }
+# The program that was in front before a request (`foreground/`)
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+    "std",
+    "NSApplication",
+    "NSResponder",
+    "NSRunningApplication",
+    "NSWorkspace",
+] }
 
 [target."cfg(windows)".dependencies]
 windows-native-keyring-store = "1.1.0"
 # Named pipes, process and account information for the SSH agent and the command line (`ipc/`, `peer/`, `winuser.rs`),
-# process hardening, sleep and the screen lock (`hardening.rs`, `idle.rs`, `screen_lock/`)
+# process hardening, sleep, the screen lock and the window in front (`hardening.rs`, `idle.rs`, `screen_lock/`,
+# `foreground/`)
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Security",
@@ -112,6 +126,7 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_Threading",
     "Win32_System_Time",
     "Win32_System_WindowsProgramming",
+    "Win32_UI_WindowsAndMessaging",
 ] }
 
 [target.'cfg(target_os = "linux")'.dependencies]

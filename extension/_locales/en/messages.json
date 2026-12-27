@@ -57,5 +57,27 @@
   },
   "bad_request": {
     "message": "The extension and Scrigno do not understand each other: reload the extension."
+  },
+  "ready": {
+    "message": "No login to fill in here. If the site offers a passkey, press its button now: Scrigno will answer."
+  },
+  "held": {
+    "message": "No login to fill in here, and another extension handles passkeys on this page. To use Scrigno's, turn passkeys off in that extension, then reload the page."
+  },
+  "not_found_ready": {
+    "message": "No login is saved for $ORIGIN$. To use a passkey, press the site's button now: Scrigno will answer. If you have a login for this site, add this address to it in Scrigno.",
+    "placeholders": {
+      "origin": {
+        "content": "$1"
+      }
+    }
+  },
+  "not_found_held": {
+    "message": "No login is saved for $ORIGIN$, and another extension handles passkeys on this page. To use Scrigno's, turn passkeys off in that extension, then reload the page.",
+    "placeholders": {
+      "origin": {
+        "content": "$1"
+      }
+    }
   }
 }

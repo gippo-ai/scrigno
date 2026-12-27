@@ -32,14 +32,14 @@ const MAX_NAME: usize = 100;
 
 /// One browser on one address.
 #[derive(Clone, PartialEq, Eq)]
-struct Place {
+pub(super) struct Place {
     browser: String,
     exe: Option<[u8; 32]>,
     page: Address,
 }
 
 impl Place {
-    fn of(inc: &Incoming<Browser>) -> Place {
+    pub(super) fn of(inc: &Incoming<Browser>) -> Place {
         Place {
             browser: inc.peer.requester_path.clone(),
             exe: inc.peer.requester_exe,
@@ -121,7 +121,7 @@ fn fill(data: &VaultData, q: &Question, id: &str) -> Option<(Response, String)> 
     Some((r, format!("{} › {}", item.title, given.join(", "))))
 }
 
-fn log(inc: &Incoming<Browser>, key: String, outcome: &str, detail: &str) -> ActivityEntry {
+pub(super) fn log(inc: &Incoming<Browser>, key: String, outcome: &str, detail: &str) -> ActivityEntry {
     ActivityEntry {
         time: crate::time::now(),
         process: crate::peer::display_name(&inc.peer.requester_path),

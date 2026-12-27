@@ -25,9 +25,10 @@ line and the browser run on their own threads (one listener, one per connection)
 | `src/ssh/` | key creation, import, export and signing; `agent/` serves keys over a local socket (`ipc`) |
 | `src/recovery/` | splitting the Secret Key into shares and putting it back: GF(256) arithmetic, Shamir's scheme, the share text format with its integrity check |
 | `src/cli/` | `scrigno read` / `run` / `status` / `mcp`: references, what the command line may see, the rules for asking (`broker`), the commands (`client`), the MCP server for AI agents (`mcp`) |
-| `src/browser/` | logins for the browser extension: which address may have which login (`address`), the rules for asking (`broker`), the local program a browser starts (`host`), connecting a browser to it (`connect`), writing out the extension (`bundle`) |
+| `src/passkey/` | passkeys (WebAuthn): which site a page may name (`rp`), and the authenticator's bytes and signatures (`authenticator`); pure code |
+| `src/browser/` | logins and passkeys for the browser extension: which address may have which login (`address`), the rules for asking (`broker` for logins, `passkeys` for passkeys, whose requests are read by `ceremony`), the local program a browser starts (`host`), connecting a browser to it (`connect`), writing out the extension (`bundle`) |
 | `src/hub/` | what the command line and the browser share: the listening thread and its queue, the message framing, the client's side of an exchange |
-| `extension/` (outside `src/`) | the browser extension, plain JavaScript compiled into the program: `worker.js` asks, `page.js` looks at the page and fills it, `popup.*` is its small window |
+| `extension/` (outside `src/`) | the browser extension, plain JavaScript compiled into the program: `worker.js` asks, `page.js` looks at the page and fills it, `passkeys.js` stands in for the browser's passkey functions, `popup.*` is its small window |
 | `src/ipc/` | the local transport of the agent, the command line and the browser: an owner-only Unix socket, or a named pipe that only your account can open (overlapped I/O with deadlines, so read and write timeouts work the same) |
 | `src/peer/` | who is on the other end of a local connection: pid, program path and SHA-256, terminal (logon) session, parent chain; read from the kernel on Unix and from the process APIs on Windows |
 | `src/winuser.rs` | Windows only: which account a process runs as, and the access lists: one gives a pipe to your account alone, one closes the process to your other programs |
@@ -38,6 +39,7 @@ line and the browser run on their own threads (one listener, one per connection)
 | `src/totp.rs` | one-time codes |
 | `src/idle.rs` | idle time that counts time asleep, and suspend detection |
 | `src/screen_lock/` | notices that the screen was locked or the session left to another user: a thread that asks the system once a second, with one file per system |
+| `src/foreground/` | remembers which program was in front when a request brought Scrigno's window forward, and puts it in front again after the answer; one file per system |
 | `src/zeroizing_alloc.rs` | the global allocator: every freed block of memory is wiped before it is returned |
 | `src/i18n/` | the interface language (English by default, or Italian) and the `t!` / `tf!` macros that write every text as an English-Italian pair; a leaf every layer may use |
 | `src/textsafe.rs` | control and invisible characters in text from outside (program names, commands, user names) become a visible mark; long text is cut visibly |
@@ -68,6 +70,7 @@ flowchart LR
   cli --> hub
   browser --> hub
   browser --> vault
+  browser --> passkey
   import --> vault
   import --> ssh
   watchtower --> vault
@@ -103,6 +106,7 @@ changed, keeps a copy if replacing it, commits the vault and optionally stores t
 7. With "remember", cache only in the system keystore after any rollback warning is accepted.
    A matching legacy file is removed after checking that the key can be read back.
 
+The format is 2, or 3 while the vault holds a passkey (`src/vault/storage.rs`): each save picks it from the contents.
 A file that declares a later format is not opened: in place of the lock screen the window says to update Scrigno
 (`src/ui/screens/newer_vault.rs`), and offers to look for the new version.
 
@@ -139,6 +143,14 @@ found. That process (`host`) passes the message to `browser.sock` and the answer
 or queues the request for the approval window. The worker hands the values to a script in the page that asks for them,
 after checking tab, frame and origin. Why: [ADR 0002](adr/0002-browser-fill-on-request.md).
 
+**Passkey request** (`src/browser/passkeys/`): the same gesture puts two scripts in the page's top frame. `standIn`, among the
+page's own scripts, takes the place of `navigator.credentials.create` and `get`; `bridge`, in the extension's world, passes
+each request to the worker, which adds the origin and sends it the same way as above. At every press `inPlace` checks that the
+stand-in is really there, because another extension can hold those functions; the button then says so. `Asked::check` reads it and applies the
+site rule (`passkey::rp`). `Passkeys::intake` answers `not_found` when there is nothing for Scrigno to do, and the page then
+calls the browser's own function; otherwise the approval window asks. `Passkeys::decide` signs, or makes a passkey and saves
+the vault before it answers. Why: [ADR 0003](adr/0003-passkeys-on-request.md).
+
 **Update** (`src/update/`, driven by `src/ui/updates.rs` on a thread): `github::latest` reads the latest release and
 offers it only if it is newer and lists this target's archive, `SHA256SUMS` and `SHA256SUMS.minisig` at the expected
 addresses. On **Install**, the small files are fetched first, then the archive; `verify` checks the signature and its
@@ -159,6 +171,7 @@ built this way: [ADR 0001](adr/0001-in-app-updates.md).
 | Process hardening (`hardening.rs`) | no core dumps; no debugger attach in release builds | no core dumps, no debugger attach | access list that keeps your other programs from opening the process; no heap in crash reports |
 | Suspend detection (`idle.rs`) | yes | yes | yes, with the one clock that stops during sleep (`QueryUnbiasedInterruptTime`) |
 | Screen lock (`screen_lock/`) | the window server's session dictionary | `systemd-logind` over D-Bus | the session state from Remote Desktop Services |
+| Front of the screen after a request (`foreground/`) | the application that was in front is activated | left to the desktop | the window that was in front is raised |
 | Window kept out of captures (`ui/lifecycle.rs`) | no | no | yes |
 | Secret Key store (`device_key.rs`) | Keychain | Secret Service | Credential Manager |
 | Updates (`update/`) | `.tar.gz`; inside `Scrigno.app` the bundle is signed again | `.tar.gz` | `.zip`; the running `.exe` is renamed aside, and removed by the next update |
@@ -174,7 +187,7 @@ targets as described in CLAUDE.md (Commands).
 | Secret-bearing types are wiped on drop (`ZeroizeOnDrop`, `Zeroizing`) | `src/vault/item.rs`, `src/crypto/` |
 | Secrets typed into the window live in `SecretText`, never a plain `String` | `src/ui/secret.rs` |
 | Text stays readable in both themes: every text and tint colour in the palettes keeps its WCAG contrast (4.5:1 for text, 3:1 for icons and tiles) | tests in `src/ui/theme/mod.rs` |
-| `unsafe` is denied crate-wide; a few modules opt in with a stated reason | `src/lib.rs`, `src/hardening.rs`, `src/idle.rs`, `src/screen_lock/{macos,windows}.rs`, `src/ui/secret.rs`, `src/peer/{unix,windows}.rs`, `src/ipc/windows.rs`, `src/winuser.rs`, `src/time.rs`, `src/cli/mcp/tree.rs`, `src/zeroizing_alloc.rs` |
+| `unsafe` is denied crate-wide; a few modules opt in with a stated reason | `src/lib.rs`, `src/hardening.rs`, `src/idle.rs`, `src/screen_lock/{macos,windows}.rs`, `src/foreground/windows.rs`, `src/ui/secret.rs`, `src/peer/{unix,windows}.rs`, `src/ipc/windows.rs`, `src/winuser.rs`, `src/time.rs`, `src/cli/mcp/tree.rs`, `src/zeroizing_alloc.rs` |
 | Upkeep (idle lock, lock on wake and with the screen, clipboard timer, prompts) runs from `eframe::App::logic`, which eframe calls even while the window is hidden; `ui` is not called then | `src/ui/mod.rs`, test in `src/ui/lifecycle.rs` |
 | Every secret text field is added with `secret_edit`, which clears egui's undo history for it | `src/ui/secret.rs`, test of every call site |
 | `Session::save` checks for a missing or changed file. Only one window can own the data directory | `src/vault/session/mod.rs`, `src/vault/lock.rs` |

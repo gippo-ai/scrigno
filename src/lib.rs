@@ -16,6 +16,7 @@ mod browser;
 mod cli;
 mod crypto;
 mod demo;
+mod foreground;
 #[cfg(fuzzing)]
 pub mod fuzz_api;
 mod generator;
@@ -24,6 +25,7 @@ mod hub;
 mod idle;
 mod import;
 mod ipc;
+mod passkey;
 mod peer;
 mod recovery;
 mod screen_lock;

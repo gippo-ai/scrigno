@@ -116,10 +116,40 @@ impl App {
                     d.item.password_history.insert(0, (now(), old.password.clone()));
                     d.item.password_history.truncate(20);
                 }
-                *old = d.item;
+                put_back(old, d.item);
             }
         }
         self.selected = Some(id);
         self.save();
+    }
+}
+
+/// Store an edited item over the one it was made from. The edit pane does not touch passkeys, and one may have been added
+/// or deleted since the edit began: those of the stored item are the right ones.
+fn put_back(stored: &mut Item, mut edited: Item) {
+    std::mem::swap(&mut edited.passkeys, &mut stored.passkeys);
+    *stored = edited;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::vault::Passkey;
+
+    #[test]
+    fn saving_an_edit_keeps_the_passkeys_that_changed_meanwhile() {
+        let with = |id: &str| {
+            let mut p = Passkey::default();
+            p.id = id.into();
+            p
+        };
+        let mut stored = Item::new(Category::Login, "v");
+        stored.passkeys = vec![with("deleted meanwhile")];
+        let mut edited = stored.clone();
+        edited.title = "New title".into();
+        stored.passkeys = vec![with("added meanwhile")];
+        put_back(&mut stored, edited);
+        assert_eq!(stored.title, "New title");
+        assert_eq!(stored.passkeys, [with("added meanwhile")]);
     }
 }

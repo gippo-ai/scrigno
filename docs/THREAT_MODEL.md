@@ -16,15 +16,18 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
 | SSH private keys served by the agent | inside the vault; in memory while unlocked |
 | Secrets handed to scripts and AI agents (`scrigno read` / `run` / `mcp`) | read from the unlocked vault, only for items switched on, each time with the person's approval |
 | Logins filled in the browser | read from the unlocked vault, only for the address the browser reports, with the person's approval |
+| Passkeys | the private keys are inside the vault; a site receives a signature, only for its own address and each time with the person's approval |
 | Integrity of the vault file | AEAD tag, authenticated header, revision counter |
 
 ## How the vault is protected
 
 - **Two secrets are needed.** The unlock key mixes the master password (Argon2id, 64 MiB, 3 passes, 4 lanes) with
   the Secret Key (128 bits of entropy, through HKDF). Neither alone opens the file.
-- **Format 2 is authenticated.** Every ciphertext carries the header (format, account, KDF parameters) as
+- **Formats 2 and 3 are authenticated.** Every ciphertext carries the header (format, account, KDF parameters) as
   associated data, so editing the header, swapping the two sealed parts or declaring the legacy format over an
-  Argon2id file is refused. KDF costs outside a fixed range are refused too.
+  Argon2id file is refused. KDF costs outside a fixed range are refused too. Format 3 is format 2 with a passkey inside, so
+  that a version which would drop it does not open the file; its number is bound to the contents, while the sealed vault
+  key stays bound to the number 2, since sealing it again would need the master password.
 - **Secrets are wiped.** Keys, items and typed secrets are zeroized on drop, and a global allocator wipes **every** freed
   block of memory, so copies no wrapper type can reach (a string that grew and moved, serialisation buffers, the intermediate
   values of a key derivation) do not linger in freed heap. egui keeps a copy of every typed text for undo, so each secret
@@ -165,6 +168,16 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
   at most once every ten seconds for each reason); an address without one is not, so the log is not a list of the sites
   you visit. Leaving the page for another site withdraws its request. Why it is built this way:
   [ADR 0002](adr/0002-browser-fill-on-request.md).
+- **A passkey answers only its own site, and only with a decision each time.** The extension takes requests only in a tab
+  where the person pressed its button, and only from the top frame. The app writes what is signed from the origin the
+  browser reports, and refuses a page that names a site other than its own host or a parent domain that is not a public
+  suffix; `https` or `localhost` only. The window names the site, the account and the browser, and nothing is approved in
+  advance. A signature says that the person was *verified* only when the master password was typed in that window, and
+  always says that the passkey is backed up. A new passkey is on disk before the site hears of it. The extension
+  passes on one request per tab at a time. A refusal covers what the same page has waiting and makes its passkey requests wait
+  30 seconds, and so do five requests taken back within a minute. Private keys are never shown
+  and never reach the command line or an AI agent. Why it is built this way:
+  [ADR 0003](adr/0003-passkeys-on-request.md).
 
 ## Adversaries
 
@@ -267,6 +280,13 @@ Stated plainly, so you can weigh them:
   browser does not check it), or drive a browser you already approved, and receive what gets filled in. It can also start the
   local program itself: the window then names that program. A request for an address with no login fails without a window, so
   such a program can learn which addresses have one.
+- **A passkey in a vault can be copied by whoever can open the vault.** A hardware security key cannot: for the accounts
+  that matter most it stays the better choice.
+- **A program running as you can ask for a passkey in the name of any site**, by altering the extension or starting the local
+  program itself. The window names the program and the site, and each use needs your decision. A script injected in a site
+  can ask for a sign-in to that site, as it can with the browser's own passkeys.
+- **A site can tell that Scrigno is there** after you press the button on it. From whether a request goes straight to the
+  browser, it can also tell whether Scrigno is unlocked and holds a passkey of that site. It learns nothing about others.
 - **The breach list is a snapshot you must fetch and refresh yourself,** from a source you trust: a tampered list could hide a
   leak (it cannot reveal a secret). Not being in the list does not make a password safe. The path to the file is kept in the
   vault settings, and a file on a network drive is read by the operating system over the network, not by Scrigno.

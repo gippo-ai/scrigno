@@ -2,6 +2,21 @@
 
 use crate::vault::{Category, Item, KeyGenType, VaultData, VaultInfo, known, new_id};
 
+/// Two passkeys for the check pictures: one in use and the one it took the place of. Neither holds a key.
+pub fn passkeys(rp_id: &str, user_name: &str) -> Vec<crate::vault::Passkey> {
+    [("new", false), ("old", true)]
+        .map(|(id, replaced)| {
+            let mut p = crate::vault::Passkey::default();
+            p.id = id.into();
+            p.rp_id = rp_id.into();
+            p.user_name = user_name.into();
+            p.created = crate::time::now() - if replaced { 90 * 86_400 } else { 86_400 };
+            p.replaced = replaced;
+            p
+        })
+        .into()
+}
+
 pub fn sample() -> VaultData {
     let mut d = VaultData::new("anna@example.com");
     let personal = d.vaults[0].id.clone();

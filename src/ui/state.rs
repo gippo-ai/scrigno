@@ -56,6 +56,13 @@ pub(super) enum GenTarget {
     DraftPassword,
 }
 
+/// What is about to be deleted, once the person confirms.
+#[derive(Clone)]
+pub(super) enum Doomed {
+    Item(String),
+    Passkey { item: String, id: String },
+}
+
 pub(super) struct Draft {
     pub(super) item: Item,
     /// The item as the edit began, to tell whether anything was changed.

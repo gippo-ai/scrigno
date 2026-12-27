@@ -9,7 +9,7 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
 - `cargo run --release` - launch the app
 - `cargo test` - unit + end-to-end tests (fast once built)
 - `cargo run -- --screenshot docs/screenshot.png --view home` - render the UI from `demo::sample()` and exit; never touches a real vault.
-  `--view home|item|login|issue|security|ssh|settings|edit|generator|new|menu|approval|cli|browser|browsers|import|lock|newer|create|updates|update`, `--dark`, `--size 960x600`,
+  `--view home|item|login|issue|security|ssh|settings|edit|generator|new|menu|approval|cli|browser|browsers|passkey|passkey-new|passkeys|import|lock|newer|create|updates|update`, `--dark`, `--size 960x600`,
   `--lang it` pick what to draw, `--ppp 1` draws at 1x (a 1080p monitor) whatever screen the window opens on (by default
   the picture has the scale of that screen, so check crispness with `--ppp 1`). `lock` and `create` read the data dir (account hint, "a vault exists"): run them with `SCRIGNO_HOME=<empty dir>`
 - `SCRIGNO_HOME=<dir> cargo run` - use a throwaway data dir instead of the real vault
@@ -28,6 +28,7 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
   on an Intel Mac (the release builds both Mac targets on `macos-15-intel`).
 - `node tests/extension/run.mjs target/debug/scrigno` (after `cargo build`) - the browser extension in a real Chrome with a temporary profile
   and a stand-in app; run it after touching `extension/`, `src/browser/` or `src/hub/`. `SCRIGNO_TEST_CHROME=<path>` picks the browser
+- `node tests/extension/live.mjs target/debug/scrigno` - passkeys on webauthn.io with the real signatures (network, by hand only)
 - `fuzz/run.sh <target> [seconds]` - fuzz one parser (`cargo install cargo-fuzz --locked` once; the nightly compiler is pinned in
   `fuzz/rust-toolchain.toml`). Seeds are in `fuzz/seeds/`, the grown corpus (`fuzz/corpus/`) and crashes (`fuzz/artifacts/`) are not committed
 - `python3 scripts/check-docs.py` and `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --document-private-items --locked` -
@@ -70,8 +71,9 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
   a rule by its public source (an RFC, a paper, a documented format) or by the reason for it.
 - `ssh::agent::tests` sets the process-global `SCRIGNO_HOME` to `target/agent-test` with no lock. Vault tests must not:
   `Session::create_in` / `unlock_in` take a directory, so each test uses its own under `target/session-tests/`.
-- Vault file format: `FORMAT` in `vault/storage.rs` (2 = Argon2id + header as AEAD associated data; 1 = legacy PBKDF2,
-  read and upgraded on unlock). Anything in the header that must not change goes into `header_aad`.
+- Vault file format: in `vault/storage.rs` (3 = 2 with a passkey inside, chosen at each save by `VaultData::has_passkeys`; 2 = Argon2id +
+  header as AEAD associated data; 1 = legacy PBKDF2, read and upgraded on unlock). The key set is always bound to the number 2.
+  Anything new that an older version would drop at its next save needs a new number. Anything in the header that must not change goes into `header_aad`.
 - The Secret Key lives in the system keystore (`vault/device_key.rs`, via `keyring-core`) when requested. The old 0600 file is
   read for migration only. Normal tests use mock stores or no store. The ignored macOS test enables the native
   backend on one thread with a random test service. Run it with `cargo test --locked real_keychain -- --ignored`.
@@ -90,6 +92,11 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
   says (`address.rs`). Do not widen the extension's permissions, draw in a page, or pass a value as a script argument: the page's script asks
   for it with a one-time number and the worker checks tab, frame and origin. An address with no login is never logged. The extension is
   embedded (`bundle.rs` lists its files: a new one goes there too) and its `version` is filled in when it is written out.
+- Passkeys (`src/passkey/`, `src/browser/passkeys/`): never answer without a decision, never remember one, and set "user verified" only when the
+  master password was typed in that window. `not_found` means "let the browser answer". A new passkey goes through `Session::add_passkey`
+  (saved before the site hears of it, undone if the save fails). In `extension/passkeys.js`, `standIn` and `bridge` are injected on their own:
+  each must be self-contained. A change to the bytes a site receives changes `tests/vectors/passkey.json`: check the new ones with a WebAuthn
+  server library first, then with `live.mjs`.
 - Recovery shares (`src/recovery/`): pure maths and text, no dependency on `vault` or `ui`. Share arithmetic must not branch on
   secret values (`gf256.rs`). Never log or persist a share: the vault keeps only `RecoveryInfo` (set id, threshold, date). Rotating
   the Secret Key (`Session::rotate_secret_key`) is what retires old shares and Emergency Kits.

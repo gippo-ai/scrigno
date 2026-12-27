@@ -50,6 +50,13 @@ cargo build
 node tests/extension/run.mjs target/debug/scrigno    # SCRIGNO_TEST_CHROME=<path> picks the browser
 ```
 
+After a change to passkeys, also try them on a public test site, with the real rules and signatures and a stand-in only for
+your click. This one goes to the network, so nothing runs it for you:
+
+```sh
+node tests/extension/live.mjs target/debug/scrigno
+```
+
 ### Fuzz a parser
 
 The code that reads untrusted input is fuzzed (libFuzzer through `cargo-fuzz`, in `fuzz/`; CI runs every target nightly,
@@ -71,7 +78,7 @@ To look at the window without a vault, render it from sample data:
 
 ```sh
 cargo run -- --screenshot docs/screenshot.png --view home
-# options: --view home|item|login|issue|security|ssh|settings|edit|generator|new|menu|approval|browser|browsers|import|lock|newer|create, --dark,
+# options: --view home|item|login|issue|security|ssh|settings|edit|generator|new|menu|approval|browser|browsers|passkey|passkey-new|passkeys|import|lock|newer|create, --dark,
 #          --size 960x600, --lang it (this run only; the saved choice is untouched)
 #          --ppp 1 (draw at 1x, as on a 1080p monitor, whatever screen the window opens on)
 # use SCRIGNO_HOME=<empty dir> for lock and create, which read the data directory
@@ -90,6 +97,7 @@ src/
 ├── hardening.rs   no core dumps, no debugger attach; on Windows an access list for the process
 ├── idle.rs        idle time and sleep detection that count the time the machine was suspended
 ├── screen_lock/   notices that the screen was locked, one file per system
+├── foreground/    gives the front of the screen back after a request, one file per system
 ├── textsafe.rs    makes text from outside safe to show next to a decision
 ├── winuser.rs     Windows only: which account a process runs as, and the access lists of the pipes and the process
 ├── zeroizing_alloc.rs   global allocator that wipes every freed block
@@ -102,7 +110,8 @@ src/
 ├── vault/         items, settings, storage, session, CSV, device key, rollback revision, backups
 ├── import/        moving in from other password managers: 1PUX, Bitwarden JSON, CSV
 ├── cli/           command line: references, rules (broker), commands (client), MCP server (mcp)
-├── browser/       logins for the browser extension: addresses, rules (broker), local program (host), connection
+├── passkey/       passkeys (WebAuthn): which site a page may name, the authenticator's bytes and signatures
+├── browser/       logins and passkeys for the browser extension: addresses, rules, local program (host), connection
 ├── hub/           listening thread, queue and messages shared by the command line and the browser
 ├── ipc/           local transport of the agent, the command line and the browser: Unix socket, or named pipe on Windows
 ├── peer/          who is on the other end of a local connection

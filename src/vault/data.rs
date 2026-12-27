@@ -142,6 +142,42 @@ impl VaultData {
         t.dedup();
         t
     }
+    /// Delete a passkey. If it had taken the place of an older one of that account, the older is the account's again.
+    pub fn remove_passkey(&mut self, item: &str, id: &str) {
+        let Some(item) = self.items.iter_mut().find(|i| i.id == item) else {
+            return;
+        };
+        let Some(at) = item.passkeys.iter().position(|p| p.id == id) else {
+            return;
+        };
+        let gone = item.passkeys.remove(at);
+        item.updated = crate::time::now();
+        let rest = || {
+            self.items
+                .iter()
+                .flat_map(|i| &i.passkeys)
+                .filter(|p| p.same_account(&gone))
+        };
+        if rest().any(|p| !p.replaced) {
+            return;
+        }
+        let Some(latest) = rest().max_by_key(|p| p.created).map(|p| p.id.clone()) else {
+            return;
+        };
+        for p in self
+            .items
+            .iter_mut()
+            .flat_map(|i| &mut i.passkeys)
+            .filter(|p| p.id == latest)
+        {
+            p.replaced = false;
+        }
+    }
+
+    /// Whether any item, wherever it is, holds a passkey.
+    pub fn has_passkeys(&self) -> bool {
+        self.items.iter().any(|i| !i.passkeys.is_empty())
+    }
     /// Items deleted more than 30 days ago are purged.
     pub fn purge_trash(&mut self) {
         let cutoff = now() - 30 * 24 * 3600;

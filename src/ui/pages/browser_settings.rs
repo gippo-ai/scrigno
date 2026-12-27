@@ -124,6 +124,10 @@ pub(super) fn browser_card(ui: &mut egui::Ui, st: &mut Settings, view: &View) ->
                 "On a login page click Scrigno's icon in the browser's toolbar, or press Alt+Shift+F.",
                 "Su una pagina di accesso premi l'icona di Scrigno nella barra del browser, oppure Alt+Maiusc+F."
             )));
+            ui.label(small(t!(
+                "For a passkey do the same first, then press the site's own button.",
+                "Per una passkey fai prima lo stesso, poi premi il pulsante del sito."
+            )));
         }
         if !st.browser_enabled {
             // switched off, but still told where Scrigno is: this is where that is undone

@@ -13,6 +13,7 @@ mod backup;
 mod brand;
 mod breach;
 mod browser;
+mod check_picture;
 mod cli;
 mod clipboard;
 mod detail;
@@ -88,7 +89,7 @@ pub struct App {
     show_new_item: bool,
     show_new_vault: bool,
     new_vault_name: String,
-    confirm_delete: Option<String>,
+    confirm_delete: Option<state::Doomed>,
     export: Option<ExportState>,
     git_snippet_for: Option<String>,
     // generator window
@@ -125,7 +126,9 @@ pub struct App {
     cli_grant: Grant,
     /// Whether the command line was switched on the last time the vault was open.
     cli_enabled: bool,
-    cli_waiting_seen: bool,
+    cli_bell: crate::foreground::Bell,
+    /// The place of the program that was in front when a request came.
+    foreground: crate::foreground::Foreground,
     // filling in the browser
     browser: browser::BrowserUi,
     // ssh agent
@@ -134,7 +137,7 @@ pub struct App {
     agent_config_msg: Option<(bool, String)>,
     approve_duration: ApprovalDuration,
     approve_all_apps: bool,
-    last_pending: usize,
+    ssh_bell: crate::foreground::Bell,
     // settings page
     cp_current: SecretText,
     cp_new: SecretText,
@@ -240,13 +243,14 @@ impl App {
             broker: Broker::default(),
             cli_grant: Grant::Once,
             cli_enabled: false,
-            cli_waiting_seen: false,
+            cli_bell: Default::default(),
+            foreground: crate::foreground::Foreground::new(),
             agent,
             agent_config_text: String::new(),
             agent_config_msg: None,
             approve_duration: ApprovalDuration::UntilLock,
             approve_all_apps: false,
-            last_pending: 0,
+            ssh_bell: Default::default(),
             cp_current: SecretText::new(),
             cp_new: SecretText::new(),
             cp_new2: SecretText::new(),
@@ -318,6 +322,7 @@ impl eframe::App for App {
         self.approval_window(&ctx);
         self.cli_approval_window(&ctx);
         self.browser_approval_window(&ctx);
+        self.passkey_approval_window(&ctx);
         self.recovery_window(&ctx);
         self.restore_window(&ctx);
         self.rollback_window(&ctx);
@@ -359,6 +364,7 @@ impl eframe::App for App {
         widgets::prompt_unseen(&mut self.ssh_prompt_since, ctx);
         widgets::prompt_unseen(&mut self.cli_prompt_since, ctx);
         widgets::prompt_unseen(&mut self.browser.prompt_since, ctx);
+        widgets::prompt_unseen(&mut self.browser.passkey_window.since, ctx);
     }
 
     fn on_exit(&mut self) {
