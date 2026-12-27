@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.16.0](https://github.com/gippo-ai/scrigno/compare/v0.15.0...v0.16.0) (2026-12-27)
+
+### Features
+
+* import passkeys from a Bitwarden export ([9cc9e09](https://github.com/gippo-ai/scrigno/commit/9cc9e096c9944425a36d51826b9d7673ffcdc0d5))
+* **ssh:** limit a key to the servers it is for ([1fb02d8](https://github.com/gippo-ai/scrigno/commit/1fb02d800b510df67d3bdacab0bbfc75949e77b2))
+* **vault:** merge two copies of the vault that were both changed ([148b747](https://github.com/gippo-ai/scrigno/commit/148b7472158e2dd78021148aea23491240c83ed2))
+
+### Bug Fixes
+
+* **peer:** recognise programs without a code signature on Intel Macs ([780c0ad](https://github.com/gippo-ai/scrigno/commit/780c0ad9f2cdcdc0c1d784f0543a522d0a8c9f3b))
+* **ssh:** ask every time about a program without a code signature on macOS ([2459805](https://github.com/gippo-ai/scrigno/commit/245980507312d933f81ab48ac07464dad82da4c1))
+* **ssh:** on a forwarded connection, believe only a server named in the signed data ([2ae9acd](https://github.com/gippo-ai/scrigno/commit/2ae9acd7031154c821e29586dead1e3e462c7486))
+* **ssh:** on macOS, identify a program only while it runs what is in its file ([86d8d42](https://github.com/gippo-ai/scrigno/commit/86d8d425b9c971ebca9f6e74236d25ff1461713a))
+
 ## [0.15.0](https://github.com/gippo-ai/scrigno/compare/v0.14.1...v0.15.0) (2026-12-27)
 
 ### Features
