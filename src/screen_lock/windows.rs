@@ -2,7 +2,7 @@
 #![allow(unsafe_code, reason = "calls the Windows session API, which only takes raw pointers")]
 
 use std::ffi::c_void;
-use std::ptr::null_mut;
+use std::ptr::{NonNull, null_mut};
 use windows_sys::Win32::System::RemoteDesktop::{
     WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION, WTS_SESSIONSTATE_LOCK, WTS_SESSIONSTATE_UNLOCK, WTSActive,
     WTSFreeMemory, WTSINFOEXW, WTSQuerySessionInformationW, WTSSessionInfoEx,
@@ -28,14 +28,12 @@ impl Session {
                 &mut len,
             )
         };
-        if ok == 0 || info.is_null() {
-            return None;
-        }
+        let info = NonNull::new(info).filter(|_| ok != 0)?;
         // SAFETY: the block holds a `WTSINFOEXW` when it is long enough for one; it is copied out, whatever its alignment.
-        let answer = (len as usize >= size_of::<WTSINFOEXW>())
-            .then(|| unsafe { std::ptr::read_unaligned(info as *const WTSINFOEXW) });
+        let answer =
+            (len as usize >= size_of::<WTSINFOEXW>()).then(|| unsafe { info.cast::<WTSINFOEXW>().read_unaligned() });
         // SAFETY: allocated by the call above and released once.
-        unsafe { WTSFreeMemory(info as *mut c_void) };
+        unsafe { WTSFreeMemory(info.as_ptr().cast::<c_void>()) };
         let answer = answer.filter(|a| a.Level == 1)?;
         // SAFETY: level 1 (checked above) says that this member of the union is the one filled in.
         let session = unsafe { answer.Data.WTSInfoExLevel1 };
