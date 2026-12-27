@@ -5,17 +5,12 @@
 
 use super::address::Address;
 use crate::hub::wire::Code;
-use crate::passkey::{ES256, decode, encode, rp};
+use crate::passkey::{ES256, MAX_HANDLE, MAX_ID, MAX_NAME, bytes, decode, rp};
 use crate::textsafe;
 use serde::{Deserialize, Serialize};
 
 /// The longest challenge taken, in bytes. The specification asks for 16 or more; sites send 32 or 64.
 const MAX_CHALLENGE: usize = 1024;
-/// The specification's own limits, in bytes.
-const MAX_HANDLE: usize = 64;
-const MAX_ID: usize = 1023;
-/// How much of a name is kept, in characters.
-const MAX_NAME: usize = 120;
 
 /// How much the site wants to know that it is the right person, in WebAuthn's words. A site that says nothing prefers it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -103,13 +98,6 @@ pub struct Made {
     pub user_handle: Option<String>,
 }
 
-/// `text` as it is written when read and written again, if it stands for 1 to `max` bytes.
-fn bytes(text: &str, max: usize) -> Option<String> {
-    decode(text)
-        .filter(|b| (1..=max).contains(&b.len()))
-        .map(|b| encode(&b))
-}
-
 fn ids(list: &[String]) -> Option<Vec<String>> {
     list.iter().map(|id| bytes(id, MAX_ID)).collect()
 }
@@ -170,6 +158,7 @@ impl Asked {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::passkey::encode;
 
     fn check(page: &str, text: &str) -> Result<Option<Ceremony>, Code> {
         let asked: Asked = serde_json::from_str(text).map_err(|_| Code::BadRequest)?;

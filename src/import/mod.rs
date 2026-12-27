@@ -7,6 +7,7 @@ mod bitwarden;
 mod item;
 mod merge;
 mod onepux;
+mod passkey;
 #[cfg(test)]
 mod tests;
 
@@ -51,6 +52,7 @@ pub struct Group {
 pub struct LeftOut {
     /// Documents and attached files.
     pub files: usize,
+    /// Passkeys of a kind Scrigno cannot use, or that the file does not give whole.
     pub passkeys: usize,
     /// SSH keys of a kind the agent cannot use: kept as secure notes.
     pub keys: usize,
@@ -66,6 +68,10 @@ pub struct Found {
 impl Found {
     pub fn items(&self) -> impl Iterator<Item = &Item> {
         self.groups.iter().flat_map(|g| &g.items)
+    }
+
+    pub fn passkeys(&self) -> usize {
+        self.items().map(|i| i.passkeys.len()).sum()
     }
 }
 
@@ -154,8 +160,14 @@ pub fn fuzz(data: &[u8]) {
         let mut vault = crate::vault::VaultData::new("fuzz");
         let into = vault.vaults[0].id.clone();
         let count = found.items().count();
+        let passkeys: Vec<String> = found.items().flat_map(|i| &i.passkeys).map(|p| p.id.clone()).collect();
         let added = merge::add(&mut vault, found, &into, true);
         assert_eq!(added.items + added.already, count, "an item was lost without a word");
+        let there: std::collections::HashSet<_> = vault.items.iter().flat_map(|i| &i.passkeys).map(|p| &p.id).collect();
+        assert!(
+            passkeys.iter().all(|id| there.contains(id)),
+            "a passkey was lost without a word"
+        );
     }
 }
 

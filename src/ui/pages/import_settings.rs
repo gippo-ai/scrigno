@@ -18,7 +18,12 @@ fn said(ui: &mut egui::Ui, message: Option<&(bool, String)>) {
     }
 }
 
-pub(super) fn import_cards(ui: &mut egui::Ui, state: &mut ImportUi, vaults: &[VaultInfo]) -> Option<Step> {
+pub(super) fn import_cards(
+    ui: &mut egui::Ui,
+    state: &mut ImportUi,
+    vaults: &[VaultInfo],
+    has_passkeys: bool,
+) -> Option<Step> {
     let mut step = None;
     settings_card(
         ui,
@@ -60,6 +65,14 @@ pub(super) fn import_cards(ui: &mut egui::Ui, state: &mut ImportUi, vaults: &[Va
             });
             if let Some(found) = &state.found {
                 summary(ui, found);
+                if found.passkeys() > 0 && !has_passkeys {
+                    ui.label(RichText::new(t!(
+                        "These are the first passkeys of your vault. Once they are in, versions of Scrigno without passkeys \
+                         cannot open it: first update every computer that shares it.",
+                        "Sono le prime passkey del tuo archivio. Una volta aggiunte, le versioni di Scrigno senza passkey non \
+                         potranno aprirlo: prima aggiorna tutti i computer che lo condividono."
+                    )).color(warn()));
+                }
                 if found.groups.iter().any(|g| !g.name.is_empty()) {
                     check_box(
                         ui,
@@ -146,8 +159,14 @@ fn summary(ui: &mut egui::Ui, found: &Found) {
     let n = left.passkeys;
     lost(
         n,
-        t!("1 passkey is not imported", "1 passkey non viene importata"),
-        tf!("{n} passkeys are not imported", "{n} passkey non vengono importate"),
+        t!(
+            "1 passkey cannot be imported: keep it in the other program until you have made a new one on its site",
+            "1 passkey non si può importare: tienila nell'altro programma finché non ne crei una nuova sul suo sito"
+        ),
+        tf!(
+            "{n} passkeys cannot be imported: keep them in the other program until you have made new ones on their sites",
+            "{n} passkey non si possono importare: tienile nell'altro programma finché non ne crei di nuove sui loro siti"
+        ),
     );
     let n = left.keys;
     lost(

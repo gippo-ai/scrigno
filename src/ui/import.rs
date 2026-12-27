@@ -80,7 +80,12 @@ pub(super) fn contents(found: &Found) -> String {
         1 => Some(format!("1 {}", in_a_sentence(c.label()))),
         n => Some(format!("{n} {}", in_a_sentence(c.plural()))),
     });
-    parts.collect::<Vec<_>>().join(", ")
+    let passkeys = match found.passkeys() {
+        0 => None,
+        1 => Some("1 passkey".to_string()),
+        n => Some(tf!("{n} passkeys", "{n} passkey")),
+    };
+    parts.chain(passkeys).collect::<Vec<_>>().join(", ")
 }
 
 fn outcome(added: Added) -> String {
@@ -90,6 +95,11 @@ fn outcome(added: Added) -> String {
     };
     if added.already > 0 {
         text += &tf!(", {} already there", ", {} già presenti", added.already);
+    }
+    match added.passkeys {
+        0 => {}
+        1 => text += t!(", 1 passkey added", ", 1 passkey aggiunta"),
+        n => text += &tf!(", {n} passkeys added", ", {n} passkey aggiunte"),
     }
     match added.vaults {
         0 => {}
@@ -171,18 +181,20 @@ impl App {
 
     /// The import card with something read, for the check picture.
     pub(super) fn show_import(&mut self) {
-        let items = crate::demo::sample().items;
+        let mut items = crate::demo::sample().items;
+        if let Some(login) = items.iter_mut().find(|i| i.category == Category::Login) {
+            login.passkeys = crate::demo::passkeys("example.com", &login.username);
+        }
         self.import = ImportUi {
-            path: "~/Downloads/export.1pux".into(),
-            keep_vaults: true,
+            path: "~/Downloads/bitwarden_export.json".into(),
             found: Some(Found {
-                source: import::Source::OnePassword,
+                source: import::Source::Bitwarden,
                 groups: vec![import::Group {
-                    name: t!("Family", "Famiglia").into(),
+                    name: String::new(),
                     items,
                 }],
                 left_out: import::LeftOut {
-                    files: 2,
+                    passkeys: 1,
                     ..Default::default()
                 },
             }),
@@ -200,9 +212,22 @@ mod tests {
         assert_eq!(in_a_sentence("Secure notes"), "secure notes");
         assert_eq!(in_a_sentence("SSH keys"), "SSH keys");
         assert_eq!(in_a_sentence("Credenziali API"), "credenziali API");
-        let added = |items, already, vaults| outcome(Added { items, already, vaults });
+        let added = |items, already, vaults| {
+            outcome(Added {
+                items,
+                already,
+                vaults,
+                passkeys: 0,
+            })
+        };
         assert_eq!(added(1, 0, 0), "1 item added");
         assert_eq!(added(12, 3, 1), "12 items added, 3 already there, 1 vault made");
+        let passkeys = Added {
+            already: 4,
+            passkeys: 2,
+            ..Default::default()
+        };
+        assert_eq!(outcome(passkeys), "0 items added, 4 already there, 2 passkeys added");
         assert_eq!(typed_path(" /tmp/a b.1pux "), PathBuf::from("/tmp/a b.1pux"));
         assert_eq!(typed_path("~/a.csv"), dirs::home_dir().unwrap().join("a.csv"));
     }

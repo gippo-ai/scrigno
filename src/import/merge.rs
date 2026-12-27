@@ -1,8 +1,8 @@
-//! Adding what was read to the vault: into vaults of the same name, and never the same item twice.
+//! Adding what was read to the vault: into vaults of the same name, and never the same item or passkey twice.
 
 use super::Found;
-use crate::vault::{Item, VaultData};
-use std::collections::HashSet;
+use crate::vault::{Category, Item, Passkey, VaultData};
+use std::collections::{HashMap, HashSet};
 
 /// What came of it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -12,9 +12,12 @@ pub struct Added {
     pub already: usize,
     /// Vaults made for them.
     pub vaults: usize,
+    /// Passkeys, in new logins and in those that were there.
+    pub passkeys: usize,
 }
 
-/// What makes two items the same one. Where it is kept, when it was made, its tags and its star do not.
+/// What makes two items the same one. Where it is kept, when it was made, its tags and its star do not; nor do its
+/// passkeys, which are added to the one that is there.
 fn content(i: &Item) -> [u8; 32] {
     use sha2::{Digest, Sha256};
     let mut hash = Sha256::new();
@@ -39,26 +42,68 @@ fn content(i: &Item) -> [u8; 32] {
     hash.finalize().into()
 }
 
+/// What a site tells a passkey by.
+fn name(p: &Passkey) -> (String, String) {
+    (p.rp_id.clone(), p.id.clone())
+}
+
+fn account(p: &Passkey) -> (String, String) {
+    (p.rp_id.clone(), p.user_handle.clone())
+}
+
+/// Of the passkeys each of these accounts has, the newest is in use and the others were replaced, wherever they came from.
+fn settle(data: &mut VaultData, accounts: &HashSet<(String, String)>) {
+    let mut newest: HashMap<(String, String), &mut Passkey> = HashMap::new();
+    let live = data.items.iter_mut().filter(|i| i.trashed_at.is_none());
+    for p in live.flat_map(|i| &mut i.passkeys) {
+        let of = account(p);
+        if !accounts.contains(&of) {
+            continue;
+        }
+        p.replaced = true;
+        match newest.get(&of) {
+            Some(n) if n.created > p.created => {}
+            _ => {
+                newest.insert(of, p);
+            }
+        }
+    }
+    newest.into_values().for_each(|p| p.replaced = false);
+}
+
 /// Add every item of `found` that is not there yet. With `keep_vaults` each goes into the vault named like its own, made
-/// when there is none; otherwise, or when the file has no vaults, into the vault `into`.
+/// when there is none; otherwise, or when the file has no vaults, into the vault `into`. An item that is there gets the
+/// passkeys it lacks: versions before this one left them out.
 pub fn add(data: &mut VaultData, found: Found, into: &str, keep_vaults: bool) -> Added {
-    let there: HashSet<[u8; 32]> = data
-        .items
-        .iter()
-        .filter(|i| i.trashed_at.is_none())
-        .map(content)
-        .collect();
+    let live = || data.items.iter().enumerate().filter(|(_, i)| i.trashed_at.is_none());
+    let mut there: HashMap<[u8; 32], usize> = HashMap::new();
+    for (at, item) in live() {
+        there.entry(content(item)).or_insert(at);
+    }
+    let mut kept: HashSet<_> = live().flat_map(|(_, i)| &i.passkeys).map(name).collect();
+    let mut accounts = HashSet::new();
     let mut added = Added::default();
     for group in found.groups {
-        let new: Vec<Item> = group
-            .items
-            .into_iter()
-            .filter(|i| {
-                let known = there.contains(&content(i));
-                added.already += usize::from(known);
-                !known
-            })
-            .collect();
+        let mut new: Vec<Item> = Vec::new();
+        for mut item in group.items {
+            let at = there.get(&content(&item)).copied();
+            // a passkey works in a login only
+            let at = at.filter(|at| item.passkeys.is_empty() || data.items[*at].category == Category::Login);
+            if item.trashed_at.is_none() || at.is_some() {
+                item.passkeys.retain(|p| kept.insert(name(p)));
+            }
+            added.passkeys += item.passkeys.len();
+            accounts.extend(item.passkeys.iter().map(account));
+            let Some(at) = at else {
+                new.push(item);
+                continue;
+            };
+            added.already += 1;
+            if !item.passkeys.is_empty() {
+                data.items[at].passkeys.append(&mut item.passkeys);
+                data.items[at].updated = crate::time::now();
+            }
+        }
         if new.is_empty() {
             continue;
         }
@@ -76,5 +121,6 @@ pub fn add(data: &mut VaultData, found: Found, into: &str, keep_vaults: bool) ->
             i
         }));
     }
+    settle(data, &accounts);
     added
 }

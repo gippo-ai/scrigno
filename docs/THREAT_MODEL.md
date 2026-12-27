@@ -319,6 +319,8 @@ Stated plainly, so you can weigh them:
   in plain text into Downloads when you ask, like the shares: move it somewhere safe and delete it there.
 - **A file exported by another password manager is plain text,** and it was on the disk before Scrigno saw it. Scrigno offers to
   delete it after the import, which removes the file but cannot wipe what an SSD, a backup or a synced folder kept of it.
+  From Bitwarden that includes the private keys of passkeys. A site cannot tell an imported passkey from a copy of it: if
+  the file may have been read by others, delete the passkey on its site and make a new one.
 - **CSV export is plain text by design**, written with `0600` permissions. Delete it after use. Opening it in a
   spreadsheet can evaluate cells that start with `=`, `+`, `-` or `@`.
 - **`vault.scrigno.v1.bak`**, kept after upgrading from the old format, is protected by the old, weaker

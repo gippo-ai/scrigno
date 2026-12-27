@@ -5,6 +5,8 @@ use crate::vault::{Category, FieldKind, VaultData, known};
 use serde_json::{Value, json};
 use std::io::{Cursor, Write};
 
+mod passkeys;
+
 /// An archive with these entries.
 fn zip_of(files: &[(&str, &str)]) -> Vec<u8> {
     let mut w = zip::ZipWriter::new(Cursor::new(Vec::new()));
@@ -313,7 +315,8 @@ fn importing_again_adds_nothing_and_vaults_are_kept_or_not() {
         Added {
             items: 2,
             already: 0,
-            vaults: 1
+            vaults: 1,
+            passkeys: 0
         }
     );
     assert_eq!(data.vaults[1].name, "Family");
@@ -326,7 +329,8 @@ fn importing_again_adds_nothing_and_vaults_are_kept_or_not() {
         Added {
             items: 0,
             already: 2,
-            vaults: 0
+            vaults: 0,
+            passkeys: 0
         }
     );
     data.items[0].password = "2".into();
@@ -335,7 +339,8 @@ fn importing_again_adds_nothing_and_vaults_are_kept_or_not() {
         Added {
             items: 1,
             already: 1,
-            vaults: 0
+            vaults: 0,
+            passkeys: 0
         }
     );
     assert_eq!(data.items[2].vault, first);
@@ -347,7 +352,8 @@ fn importing_again_adds_nothing_and_vaults_are_kept_or_not() {
         Added {
             items: 2,
             already: 0,
-            vaults: 0
+            vaults: 0,
+            passkeys: 0
         }
     );
 }
@@ -360,7 +366,7 @@ mod hostile_input {
     fn any_json() -> impl Strategy<Value = Value> {
         const KEYS: &str = "accounts|vaults|attrs|items|overview|details|sections|fields|loginFields|value|id|title|name|type|\
             categoryUuid|urls|url|uuid|totp|sshKey|privateKey|monthYear|date|address|email|reference|passwordHistory|time|\
-            login|uris|uri|card|expMonth|expYear|identity|collectionIds|folderId|folders|creationDate|deletedDate|encrypted";
+            login|uris|uri|card|expMonth|expYear|identity|collectionIds|folderId|folders|creationDate|deletedDate|encrypted|fido2Credentials|rpId|credentialId|counter";
         let leaf = prop_oneof![
             Just(Value::Null),
             any::<bool>().prop_map(Value::from),

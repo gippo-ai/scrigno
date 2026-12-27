@@ -42,7 +42,7 @@ ssh-key = { version = "0.7", features = [
     "std",
 ] }
 # passkeys sign with ES256 (`passkey/`); already here for the SSH keys of the same curve
-p256 = { version = "0.14", default-features = false, features = ["alloc", "ecdsa"] }
+p256 = { version = "0.14", default-features = false, features = ["alloc", "ecdsa", "pkcs8"] }
 # the public suffix list, compiled in: which domains a page may name as its site
 psl = "2"
 rsa = { version = "0.10", features = ["pkcs1v15", "sha1"] }

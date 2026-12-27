@@ -80,7 +80,7 @@ The name is Italian for *casket*. The interface is in English, and in Italian to
 - **Recovery**: an Emergency Kit, Secret Key shares you can give to people you trust (Shamir's secret sharing, any
   *k* of *n*), and Secret Key rotation that retires old kits and shares.
 - **Backups, import and export**: verified copies of the sealed vault in a folder you choose, restorable on a new
-  machine; import from 1Password (1PUX), Bitwarden (JSON) and CSV files; CSV export of logins; OpenSSH and
+  machine; import from 1Password (1PUX), Bitwarden (JSON, with its passkeys) and CSV files; CSV export of logins; OpenSSH and
   PKCS#8 key export.
 - **Updates**: **Settings → General → Check now** asks GitHub for a newer release (a daily check is there too, off by
   default) and shows its notes. **Install** downloads it, checks the release signature and the archive's SHA-256,
@@ -225,7 +225,13 @@ written in a format that versions without passkeys refuse to open.
 
 1PUX and JSON bring everything Scrigno has a place for: logins, one-time codes, cards, identities, notes, SSH keys, custom
 fields, tags and old passwords. Other kinds of item become secure notes that keep every field. CSV brings logins only.
-Attached files and passkeys are not imported, and the window says how many there are.
+Attached files are not imported, and the window says how many there are.
+
+**Passkeys come from Bitwarden's JSON only.** Those in 1Password's file are not imported: make new ones on their sites. Left out
+too, and counted, are those with a key other than ES256 and those that count their signatures: Scrigno keeps no count,
+and a site that remembers one would refuse them. If you imported from Bitwarden with a version that left passkeys out,
+import again: each goes into the login that is already there. An imported passkey also keeps working in Bitwarden, so try
+it in Scrigno before you delete it there. The first one changes the vault's format, as [above](#use-a-passkey).
 
 ## Configuration
 
@@ -267,7 +273,7 @@ vulnerability, follow [SECURITY.md](SECURITY.md); please do not open a public is
 
 ## Known limitations
 
-- **Passkeys work in the browser only**, not in Safari or other programs, and cannot be imported or exported yet. A site
+- **Passkeys work in the browser only**, not in Safari or other programs, and cannot be exported. A site
   that needs the `prf` or `largeBlob` extension, or does not accept ES256, gets the browser's own.
 - **No sync, by design.** Move the vault between machines with a backup and restore; a synced folder works for one
   writer at a time (concurrent edits are refused, not merged).

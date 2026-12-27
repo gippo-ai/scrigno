@@ -92,10 +92,13 @@ pub(super) fn ssh_key(item: &mut Item, private: &str, left_out: &mut LeftOut) {
 /// Set when the item was made and last changed. A moment that is missing or still to come counts as now: one in the
 /// future would keep the item at the top of the lists for good.
 pub(super) fn dates(item: &mut Item, created: Option<i64>, updated: Option<i64>) {
-    let now = crate::time::now();
-    let past = |t: Option<i64>| t.filter(|t| (0..=now).contains(t)).unwrap_or(now);
     item.created = past(created);
     item.updated = past(updated);
+}
+
+pub(super) fn past(t: Option<i64>) -> i64 {
+    let now = crate::time::now();
+    t.filter(|t| (0..=now).contains(t)).unwrap_or(now)
 }
 
 /// Keep the passwords the item had, the newest first as Scrigno lists them.

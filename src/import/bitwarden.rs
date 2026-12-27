@@ -5,7 +5,7 @@ use super::item::{
     all_text, blank, dates, fill, joined, known_field, list, month_year, name, old_passwords, one_time, push, ssh_key,
     text,
 };
-use super::{Found, Group, LeftOut, Source, unreadable};
+use super::{Found, Group, LeftOut, Source, passkey, unreadable};
 use crate::time::{now, parse_iso};
 use crate::vault::{Category, FieldKind, Item, known};
 use serde_json::Value;
@@ -88,7 +88,6 @@ fn item(v: &Value, folders: &HashMap<&str, &str>, left_out: &mut LeftOut) -> Ite
     if !code.is_empty() {
         one_time(&mut item, t!("One-time code", "Codice monouso"), code);
     }
-    left_out.passkeys += list(login, "fido2Credentials").len();
     ssh_key(&mut item, text(&v["sshKey"], "privateKey"), left_out);
     card(&mut item, &v["card"]);
     // the rest are plain lists of named values, whatever the kind of item
@@ -103,6 +102,13 @@ fn item(v: &Value, folders: &HashMap<&str, &str>, left_out: &mut LeftOut) -> Ite
             _ => FieldKind::Text,
         };
         push(&mut item, text(f, "name"), all_text(&f["value"]), shown);
+    }
+    for p in list(login, "fido2Credentials") {
+        // only a login signs in with one
+        match passkey::read(p).filter(|_| item.category == Category::Login) {
+            Some(p) => item.passkeys.push(p),
+            None => left_out.passkeys += 1,
+        }
     }
     item
 }

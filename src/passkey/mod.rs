@@ -25,3 +25,16 @@ pub fn decode(text: &str) -> Option<Vec<u8>> {
     use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
     URL_SAFE_NO_PAD.decode(text).ok()
 }
+
+/// The specification's own limits, in bytes.
+pub const MAX_HANDLE: usize = 64;
+pub const MAX_ID: usize = 1023;
+/// How much of a name is kept, in characters.
+pub const MAX_NAME: usize = 120;
+
+/// `text` as it is written when read and written again, if it stands for 1 to `max` bytes.
+pub fn bytes(text: &str, max: usize) -> Option<String> {
+    decode(text)
+        .filter(|b| (1..=max).contains(&b.len()))
+        .map(|b| encode(&b))
+}
