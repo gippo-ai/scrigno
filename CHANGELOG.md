@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.13.0](https://github.com/gippo-ai/scrigno/compare/v0.12.1...v0.13.0) (2026-12-27)
+
+### Features
+
+* import from 1Password and Bitwarden ([c22f1c4](https://github.com/gippo-ai/scrigno/commit/c22f1c4190f42efa0e11a1906a3cf4103bb21956)), references [PKCS#8](https://github.com/PKCS/issues/8)
+
 ## [0.12.1](https://github.com/gippo-ai/scrigno/compare/v0.12.0...v0.12.1) (2026-12-27)
 
 ### Bug Fixes
