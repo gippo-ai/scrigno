@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.12.1](https://github.com/gippo-ai/scrigno/compare/v0.12.0...v0.12.1) (2026-12-27)
+
+### Bug Fixes
+
+* close scrigno mcp again after a request that failed on Linux ([779e7fe](https://github.com/gippo-ai/scrigno/commit/779e7fea2f7066db84e48117a188334f620e35a3))
+
 ## [0.12.0](https://github.com/gippo-ai/scrigno/compare/v0.11.0...v0.12.0) (2026-12-26)
 
 ### Features
