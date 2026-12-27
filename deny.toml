@@ -14,7 +14,13 @@ targets = [
 # Known vulnerabilities, unsound and unmaintained crates fail the build. Yanked releases too.
 yanked = "deny"
 # Every entry needs a reason. Remove it as soon as a fixed release is available.
-ignore = []
+ignore = [
+    # zbus (Linux only): another local user can cut a program off from D-Bus. Nothing is read or changed; the lock with the
+    # screen can go silent for a while (docs/THREAT_MODEL.md, known gaps). Fixed in zbus 6.9.0 only, and AccessKit
+    # (accesskit_unix 0.24, through egui) still needs zbus 5. Remove this entry when AccessKit moves to a fixed zbus or the
+    # fix reaches zbus 5 (https://github.com/z-galaxy/zbus/issues/2264).
+    { id = "RUSTSEC-2026-0724", reason = "no fixed zbus that AccessKit accepts; local denial of service on Linux only" },
+]
 
 [licenses]
 # Permissive licenses only. Copyleft appears in the tree solely as the unused side of an "OR" expression.

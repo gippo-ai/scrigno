@@ -165,8 +165,8 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
   pipe must go through `transfer`. CI jobs run with
   `defaults.run.shell: bash` so steps look the same on Windows. Release archives come from `scripts/package.py`
   (stdlib only: tar.gz on Unix, zip on Windows, LF checksum lines; CRLF would break `shasum -c` on SHA256SUMS).
-- Keep the advisory ignore list empty. Check SSH dependency updates with `cargo deny check`, the RSA blinding
-  tests and OpenSSH interoperability tests.
+- Keep the advisory ignore list empty (one temporary entry, for `zbus`: `deny.toml` says when it goes). Check SSH dependency
+  updates with `cargo deny check`, the RSA blinding tests and OpenSSH interoperability tests.
 - Pre-commit: the cargo hooks use `language: system`, so `cargo` must be on PATH (GUI git clients often miss
   `~/.cargo/bin`). The commit type must be lower case (`Feat:` is accepted by conventional-pre-commit but never
   releases, so `commit-type-lowercase` rejects it). `detect-private-key` skips `ssh/keys.rs` and its tests, `ssh_editor.rs` and
