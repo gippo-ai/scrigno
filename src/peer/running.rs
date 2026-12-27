@@ -5,26 +5,16 @@
 
 use security_framework::base::Error;
 use security_framework::os::macos::code_signing::{Flags, GuestAttributes, SecCode, SecRequirement};
-use std::fs::Metadata;
-use std::os::unix::fs::MetadataExt;
 
-/// `errSecCSUnsigned`
-const UNSIGNED: i32 = -67062;
-
-/// Whether `pid` runs the program at `path`, whose file is in the state `meta`. False when another program is there now, when
-/// the code was altered since it started, and when the system cannot say. The caller makes sure afterwards that the file is
-/// still in that state: moving a file is a change to it, so it cannot have been swapped and put back in between.
-pub(super) fn is_file_at(pid: i32, path: &str, meta: &Metadata) -> bool {
-    let unaltered = match signature(pid) {
-        Ok(()) => true,
-        // no signature to compare, which happens on Intel only: the file must not have changed since the process started
-        Err(e) if e.code() == UNSIGNED => {
-            super::unix::started(pid).is_some_and(|at| (meta.ctime(), meta.ctime_nsec() / 1000) < at)
-        }
-        Err(_) => false,
-    };
+/// Whether `pid` runs the program that is at `path` now. False when another one is there, when the code was altered since it
+/// started, when it has no signature to compare (possible on Intel only), and when the system cannot say.
+///
+/// The caller then makes sure that the file it hashed is still the one at `path`, unchanged; moving a file is a change to
+/// it. What is left is a folder above it swapped for another and back within that moment. Whoever could do that runs as the
+/// same user, and can as well start the approved program.
+pub(super) fn is_file_at(pid: i32, path: &str) -> bool {
     // the system looks at the file where it is now, which is elsewhere if the running program was moved
-    unaltered && super::program_path(pid) == path
+    signature(pid).is_ok() && super::program_path(pid) == path
 }
 
 /// Compare the code the kernel loaded for `pid` with its file.
@@ -116,14 +106,5 @@ mod tests {
         let mut child = Command::new("/usr/bin/true").spawn().unwrap();
         child.wait().unwrap();
         assert_eq!(exe_hash(child.id() as i32, "/usr/bin/true"), None);
-    }
-
-    #[test]
-    fn a_process_started_after_its_file_was_written() {
-        let me = std::process::id() as i32;
-        let (seconds, micros) = super::super::unix::started(me).unwrap();
-        let file = std::fs::metadata(std::env::current_exe().unwrap()).unwrap();
-        assert!(file.ctime() <= seconds && seconds <= crate::time::now() && micros < 1_000_000);
-        assert_eq!(super::super::unix::started(0), None);
     }
 }

@@ -88,7 +88,7 @@ pub fn exe_hash(pid: i32, path: &str) -> Option<[u8; 32]> {
     if pid > 0 {
         // asked after reading, and the file must then be in the same state still
         let same = |f: std::fs::File| imp::file_key(pid, &f, &f.metadata().ok()?);
-        if !running::is_file_at(pid, path, &meta) || std::fs::File::open(&target).ok().and_then(same) != Some(key) {
+        if !running::is_file_at(pid, path) || std::fs::File::open(&target).ok().and_then(same) != Some(key) {
             return None;
         }
     }
