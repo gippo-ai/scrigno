@@ -174,6 +174,13 @@ impl VaultData {
         }
     }
 
+    /// Whether any SSH key is for some servers only.
+    pub fn has_key_limits(&self) -> bool {
+        self.items
+            .iter()
+            .any(|i| i.ssh.as_ref().is_some_and(|k| !k.servers.is_empty()))
+    }
+
     /// Whether any item, wherever it is, holds a passkey.
     pub fn has_passkeys(&self) -> bool {
         self.items.iter().any(|i| !i.passkeys.is_empty())

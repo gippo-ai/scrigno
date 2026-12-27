@@ -17,7 +17,7 @@ pub(crate) mod storage;
 
 pub use data::{ACTIVITY_KEEP, ActivityEntry, RecoveryInfo, VaultData, VaultInfo, outcome};
 pub use device_key::{Location, device_key_hint};
-pub use item::{Category, Field, FieldKind, Item, Known, SshData, known, short_fp};
+pub use item::{Category, Field, FieldKind, Item, Known, SshData, SshServer, known, short_fp};
 pub use passkey::Passkey;
 pub use session::{Keep, Session};
 pub use settings::{ApprovalDuration, AuthModel, CAPTURE_PROTECTION, CLIPBOARD_CLEAR_SECS, KeyGenType, Settings};

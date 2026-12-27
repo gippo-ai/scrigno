@@ -12,8 +12,9 @@ fn a_vault_from_a_later_version_is_told_from_a_damaged_one() {
     assert!(!written_by_newer_version_in(&dir), "no vault");
     // the layout of a later format is not known: only its number is read
     for (text, newer) in [
-        (r#"{"format": 4}"#, true),
+        (r#"{"format": 5}"#, true),
         (r#"{"format": 4294967296, "keyset": 7, "something": []}"#, true),
+        (r#"{"format": 4}"#, false),
         (r#"{"format": 3}"#, false),
         (r#"{"format": 2}"#, false),
         (r#"{"format": 1, "account_name": "a"}"#, false),
@@ -162,4 +163,29 @@ fn a_second_passkey_of_an_account_takes_the_place_of_the_first_and_no_other() {
     );
     let copy = s.data.items[0].duplicate();
     assert!(copy.passkeys.is_empty() && copy.id != s.data.items[0].id);
+}
+
+#[test]
+fn a_key_limited_to_a_server_makes_a_vault_earlier_versions_refuse() {
+    let dir = test_dir("key-limit-format");
+    let mut s = Session::create_in(&dir, "a", PASSWORD).unwrap();
+    let sk = s.secret_key.clone();
+    let mut item = Item::new(Category::SshKey, "");
+    item.ssh = Some(crate::ssh::keys::generate(crate::vault::KeyGenType::Ed25519, 0, "k").unwrap());
+    s.data.items.push(item);
+    s.save().unwrap();
+    assert_eq!(declared(&dir), 2);
+    let limit = [crate::vault::SshServer {
+        name: "git.example".into(),
+        fingerprint: "SHA256:x".into(),
+    }];
+    s.data.items[0].ssh.as_mut().unwrap().servers = limit.to_vec();
+    s.add_passkey(new_login(), passkey("p", "u")).unwrap();
+    assert_eq!(declared(&dir), 4);
+    drop(s);
+    let mut s = Session::unlock_in(&dir, PASSWORD, &sk, false).unwrap();
+    assert_eq!(s.data.items[0].ssh.as_ref().unwrap().servers, limit);
+    s.data.items[0].ssh.as_mut().unwrap().servers.clear();
+    s.save().unwrap();
+    assert_eq!(declared(&dir), 3, "the passkey is still there");
 }

@@ -10,8 +10,8 @@ use super::VaultData;
 use super::device_key;
 use super::revision;
 use super::storage::{
-    BASIC, Envelope, MAX_BYTES, WITH_PASSKEYS, data_dir, header_aad, legacy_backup_path_in, read_small, vault_path_in,
-    write_private,
+    BASIC, Envelope, MAX_BYTES, WITH_KEY_LIMITS, WITH_PASSKEYS, data_dir, header_aad, legacy_backup_path_in,
+    read_small, vault_path_in, write_private,
 };
 use crate::crypto::{self, KdfParams, Sealed};
 use std::path::{Path, PathBuf};
@@ -418,10 +418,16 @@ impl Session {
         Ok(())
     }
 
-    /// The format the contents need: the later one only while there is a passkey, so that other vaults stay readable by
-    /// earlier versions.
+    /// The format the contents need: a later one only while there is something that needs it, so that other vaults stay
+    /// readable by earlier versions.
     fn format(&self) -> u32 {
-        if self.data.has_passkeys() { WITH_PASSKEYS } else { BASIC }
+        if self.data.has_key_limits() {
+            WITH_KEY_LIMITS
+        } else if self.data.has_passkeys() {
+            WITH_PASSKEYS
+        } else {
+            BASIC
+        }
     }
 
     fn aad(&self, purpose: &str) -> Vec<u8> {

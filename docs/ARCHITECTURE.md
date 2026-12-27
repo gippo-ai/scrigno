@@ -107,7 +107,7 @@ changed, keeps a copy if replacing it, commits the vault and optionally stores t
 7. With "remember", cache only in the system keystore after any rollback warning is accepted.
    A matching legacy file is removed after checking that the key can be read back.
 
-The format is 2, or 3 while the vault holds a passkey (`src/vault/storage.rs`): each save picks it from the contents.
+The format is 2, 3 while the vault holds a passkey, or 4 while an SSH key is limited to some servers (`src/vault/storage.rs`): each save picks it from the contents.
 A file that declares a later format is not opened: in place of the lock screen the window says to update Scrigno
 (`src/ui/screens/newer_vault.rs`), and offers to look for the new version.
 

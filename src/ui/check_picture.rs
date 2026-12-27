@@ -205,6 +205,17 @@ impl App {
                     self.selected = Some(i.id.clone());
                 }
             }
+            "key" => {
+                if let Some(i) = data.items.iter_mut().find(|i| i.category == Category::SshKey) {
+                    if let Some(ssh) = i.ssh.as_mut() {
+                        ssh.servers = vec![crate::vault::SshServer {
+                            name: "git.example.com".into(),
+                            fingerprint: "SHA256:p2QAMXNIC1TJYWeIOttrVc98/R1BUFWu3/LiyKgUfQM".into(),
+                        }];
+                    }
+                    self.selected = Some(i.id.clone());
+                }
+            }
             "browsers" => {
                 self.nav = Nav::Settings;
                 self.settings_tab = crate::ui::state::SettingsTab::Browser;

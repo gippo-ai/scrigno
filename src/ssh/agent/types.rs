@@ -17,6 +17,7 @@ pub struct AgentKey {
     pub blob: Vec<u8>,
     /// Ask before every use; never reuse an approval.
     pub confirm_each_use: bool,
+    pub(super) servers: super::limits::Servers,
 }
 
 /// The server a request is for, as far as the agent can tell.

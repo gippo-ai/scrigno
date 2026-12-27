@@ -9,10 +9,8 @@
 
 use super::protocol::Reader;
 use signature::Verifier;
-use ssh_encoding::Encode;
 use ssh_key::public::KeyData;
 use ssh_key::{HashAlg, PublicKey, Signature};
-use std::path::Path;
 
 /// SSH_MSG_USERAUTH_REQUEST.
 const MSG_USERAUTH_REQUEST: u8 = 50;
@@ -22,8 +20,6 @@ const METHOD_PUBLICKEY: &[u8] = b"publickey";
 const METHOD_HOSTBOUND: &[u8] = b"publickey-hostbound-v00@openssh.com";
 /// Name of the agent extension that binds a connection to a server host key.
 pub(super) const SESSION_BIND: &str = "session-bind@openssh.com";
-/// The most of `known_hosts` that is read: a bigger file is not a normal one.
-const KNOWN_HOSTS_MAX: u64 = 8 * 1024 * 1024;
 
 /// What the bytes to sign are.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -109,7 +105,7 @@ fn login(data: &[u8], requested_key: &[u8]) -> Option<Classified> {
 
 /// Text from the wire for display: invalid UTF-8 is replaced, and control characters (a newline in a "user
 /// name" could fake a second line in the approval window) become a visible placeholder.
-fn text(bytes: &[u8]) -> String {
+pub(super) fn text(bytes: &[u8]) -> String {
     crate::textsafe::short(&String::from_utf8_lossy(bytes), 200)
 }
 
@@ -161,47 +157,12 @@ pub(super) fn fingerprint_of(host_key: &[u8]) -> Option<String> {
     Some(host_key_data(host_key)?.fingerprint(HashAlg::Sha256).to_string())
 }
 
-/// Host names `known_hosts` lists for this key. Hashed entries (`|1|...`), markers (`@revoked`,
-/// `@cert-authority`) and negations cannot or should not be shown, and are left out; unreadable lines are skipped.
-pub(super) fn known_host_names(path: &Path, host_key: &[u8]) -> Vec<String> {
-    use ssh_key::known_hosts::{HostPatterns, KnownHosts};
-    use std::io::Read;
-    let mut input = String::new();
-    let Ok(file) = std::fs::File::open(path) else {
-        return vec![];
-    };
-    if file.take(KNOWN_HOSTS_MAX).read_to_string(&mut input).is_err() {
-        return vec![];
-    }
-    let mut names = Vec::new();
-    for entry in KnownHosts::new(&input).filter_map(Result::ok) {
-        if entry.marker().is_some() {
-            continue;
-        }
-        let mut blob = Vec::new();
-        if entry.public_key().key_data().encode(&mut blob).is_err() || blob != host_key {
-            continue;
-        }
-        if let HostPatterns::Patterns(patterns) = entry.host_patterns() {
-            names.extend(
-                patterns
-                    .iter()
-                    .filter(|p| !p.starts_with('!'))
-                    .map(|p| text(p.as_bytes())),
-            );
-        }
-    }
-    names.sort();
-    names.dedup();
-    names.truncate(5);
-    names
-}
-
 #[cfg(test)]
 pub(in crate::ssh::agent) mod tests {
     use super::super::protocol::put_string;
     use super::*;
     use proptest::prelude::*;
+    use ssh_encoding::Encode;
     use ssh_key::{Algorithm, PrivateKey};
 
     pub(in crate::ssh::agent) fn key() -> (PrivateKey, Vec<u8>) {
@@ -405,33 +366,6 @@ pub(in crate::ssh::agent) mod tests {
         let mut body = bind_body(&host, &[9; 32], false);
         body.push(0);
         assert!(parse_session_bind(&mut Reader::new(&body)).is_none());
-    }
-
-    #[test]
-    fn known_hosts_names_are_found_by_key() {
-        let (host, host_blob) = key();
-        let (other, _) = key();
-        let line = |names: &str, k: &PrivateKey| format!("{names} {}\n", k.public_key().to_openssh().unwrap());
-        let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/known-hosts-test");
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("known_hosts");
-        std::fs::write(
-            &path,
-            format!(
-                "# a comment\n{}{}{}garbage line\n@revoked old.example {}\n{}",
-                line("git.example,10.0.0.5", &host),
-                line("other.example", &other),
-                line("|1|c2FsdA==|aGFzaA==", &host),
-                host.public_key().to_openssh().unwrap(),
-                line("!excluded.example,second.example", &host),
-            ),
-        )
-        .unwrap();
-        assert_eq!(
-            known_host_names(&path, &host_blob),
-            vec!["10.0.0.5", "git.example", "second.example"]
-        );
-        assert!(known_host_names(&dir.join("missing"), &host_blob).is_empty());
     }
 
     proptest! {

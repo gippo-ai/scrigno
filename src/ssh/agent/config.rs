@@ -1,6 +1,6 @@
 //! agent.toml: which vault keys the agent offers, and in which order.
 
-use super::types::AgentKey;
+use super::{limits, types::AgentKey};
 use crate::vault::{Category, VaultData};
 use serde::Deserialize;
 use ssh_key::PrivateKey;
@@ -129,9 +129,10 @@ pub fn select_keys(data: &VaultData, config: &str) -> Vec<AgentKey> {
                 continue;
             };
             let blob = crate::ssh::keys::public_blob(&key);
-            // the same key in two items is offered once; if either item asks for confirmation on each use, it is asked
+            // the same key in two items is offered once, under the stricter rules of the two
             if let Some(same) = out.iter_mut().find(|k| k.blob == blob) {
                 same.confirm_each_use |= ssh.confirm_each_use;
+                same.servers = limits::both(same.servers.take(), limits::of(&ssh.servers));
                 continue;
             }
             out.push(AgentKey {
@@ -142,6 +143,7 @@ pub fn select_keys(data: &VaultData, config: &str) -> Vec<AgentKey> {
                 key,
                 blob,
                 confirm_each_use: ssh.confirm_each_use,
+                servers: limits::of(&ssh.servers),
             });
         }
     }

@@ -10,8 +10,11 @@ pub(super) const BASIC: u32 = 2;
 /// The format of a vault that holds a passkey: laid out like the basic one, under a number that earlier versions refuse.
 /// They would read the contents, not know the passkeys, and lose them at the next save.
 pub(super) const WITH_PASSKEYS: u32 = 3;
+/// The format of a vault with an SSH key limited to some servers, with or without passkeys. An earlier version would lift
+/// the limit in silence.
+pub(super) const WITH_KEY_LIMITS: u32 = 4;
 /// The newest file format this build reads.
-const NEWEST: u32 = WITH_PASSKEYS;
+const NEWEST: u32 = WITH_KEY_LIMITS;
 pub(super) const MAX_BYTES: u64 = 256 * 1024 * 1024;
 pub(super) const MAX_ALIAS_BYTES: usize = 4096;
 

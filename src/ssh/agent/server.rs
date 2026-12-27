@@ -4,9 +4,9 @@ use super::protocol::{
     Reader, SSH_AGENT_FAILURE, SSH_AGENT_IDENTITIES_ANSWER, SSH_AGENT_SIGN_RESPONSE, SSH_AGENT_SUCCESS,
     SSH_AGENTC_EXTENSION, SSH_AGENTC_REQUEST_IDENTITIES, SSH_AGENTC_SIGN_REQUEST, put_string,
 };
-use super::request::{Binding, SESSION_BIND, SignKind, classify, fingerprint_of, known_host_names, parse_session_bind};
-use super::types::{Activity, Approval, HostInfo, Pending, PendingKind, SignRequest, scope_of, summarize};
-use super::{Agent, COOLDOWN, MAX_PENDING};
+use super::request::{Binding, SESSION_BIND, SignKind, classify, fingerprint_of, parse_session_bind};
+use super::types::{Activity, AgentKey, Approval, HostInfo, Pending, PendingKind, SignRequest, scope_of, summarize};
+use super::{Agent, COOLDOWN, MAX_PENDING, known_hosts, limits};
 use crate::idle::Activity as Since;
 use crate::peer::{exe_hash, is_same_user, peer_process, session_id};
 use crate::ssh::keys::{FLAG_RSA_SHA2_256, FLAG_RSA_SHA2_512};
@@ -69,10 +69,6 @@ impl Conn {
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-fn known_hosts_path() -> std::path::PathBuf {
-    dirs::home_dir().unwrap_or_default().join(".ssh").join("known_hosts")
 }
 
 impl Agent {
@@ -148,10 +144,14 @@ impl Agent {
                 if !self.wait_unlocked(conn) {
                     return vec![SSH_AGENT_IDENTITIES_ANSWER, 0, 0, 0, 0];
                 }
+                // the server the connection is for, when it has said so: a key limited to others is not offered to it
+                let bound = conn.bindings.last().map(|b| b.fingerprint.as_str());
                 self.with(|s| {
+                    let fits = |k: &&AgentKey| bound.is_none_or(|server| limits::covers(&k.servers, server));
+                    let keys: Vec<_> = s.keys.iter().filter(fits).collect();
                     let mut out = vec![SSH_AGENT_IDENTITIES_ANSWER];
-                    out.extend_from_slice(&(s.keys.len() as u32).to_be_bytes());
-                    for k in &s.keys {
+                    out.extend_from_slice(&(keys.len() as u32).to_be_bytes());
+                    for k in keys {
                         put_string(&mut out, &k.blob);
                         put_string(&mut out, k.title.as_bytes());
                     }
@@ -196,9 +196,10 @@ impl Agent {
                 k.vault.clone(),
                 matches!(k.key.key_data(), KeypairData::Rsa(_)),
                 k.confirm_each_use,
+                k.servers.clone(),
             ))
         });
-        let Some((title, fp, vault, is_rsa, confirm_each_use)) = found else {
+        let Some((title, fp, vault, is_rsa, confirm_each_use, servers)) = found else {
             return vec![SSH_AGENT_FAILURE];
         };
 
@@ -252,9 +253,20 @@ impl Agent {
         let host = host_key.and_then(|k| {
             Some(HostInfo {
                 fingerprint: fingerprint_of(&k)?,
-                names: known_host_names(&known_hosts_path(), &k),
+                names: known_hosts::names_of(&known_hosts::path(), &k),
             })
         });
+        if !limits::permits(&servers, &classified.kind, host.as_ref()) {
+            self.log_unasked_refusal(
+                conn,
+                &title,
+                t!(
+                    "this key is limited to other servers",
+                    "questa chiave è limitata ad altri server"
+                ),
+            );
+            return vec![SSH_AGENT_FAILURE];
+        }
         let forwarded = conn.forwarded();
         let scope = scope_of(&classified.kind, host.as_ref());
         // some requests are asked every time and remembered never

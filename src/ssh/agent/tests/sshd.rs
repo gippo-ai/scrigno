@@ -299,3 +299,23 @@ fn openssh_logs_in_with_every_other_kind_of_key() {
         assert_eq!(shown_fingerprint(&asked), Some(server.fingerprint()), "{kind:?}");
     }
 }
+
+#[test]
+fn openssh_signs_in_with_a_key_limited_to_the_server_and_not_with_one_limited_to_another() {
+    let Some(server) = Setup::start("limited", KeyGenType::Ed25519, &["-t", "ed25519"], false) else {
+        return;
+    };
+    let limit = |to: &str| {
+        let servers = Some(vec![to.to_string()]);
+        server
+            .agent
+            .with(|s| s.keys.iter_mut().for_each(|k| k.servers.clone_from(&servers)));
+    };
+    limit("SHA256:another");
+    let nobody = declines(&server.agent);
+    assert!(!server.ssh(false, "echo logged-in").status.success());
+    assert!(nobody.asked().is_none(), "the key was not even offered");
+    limit(&server.fingerprint());
+    let _person = approves(&server.agent);
+    server.logged_in(&server.ssh(false, "echo logged-in"), "logged-in");
+}

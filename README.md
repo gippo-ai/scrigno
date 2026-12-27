@@ -67,7 +67,8 @@ The name is Italian for *casket*. The interface is in English, and in Italian to
   OpenSSH 10.6 or later) keys and serve them over a Unix socket (a named pipe on Windows). Each new
   application (and terminal session) must be approved; the prompt says what is being signed, a login as which user
   on which server or a Git signature. Approvals last until lock, for 4/12/24 hours or until quit, are tied to the
-  program's contents, and never cover agent forwarding or a key set to "confirm each use". Supports
+  program's contents, and never cover agent forwarding or a key set to "confirm each use". A key can be limited to the servers you
+  choose, by their host key. Supports
   `rsa-sha2-256/512`, Git commit signing and a configurable `agent.toml`.
 - **Command line**: `scrigno read` and `scrigno run` for scripts and AI agents. Off by default, only
   for items you switch on, each request approved in the window.

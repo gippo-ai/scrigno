@@ -367,6 +367,7 @@ impl App {
                 }
                 self.save();
             }
+            self.key_servers_row(ui, &item);
 
             if !item.urls.is_empty() {
                 ui.add_space(12.0);

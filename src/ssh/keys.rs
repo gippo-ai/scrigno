@@ -50,6 +50,7 @@ pub fn ssh_data(k: &PrivateKey) -> Result<SshData, String> {
         fingerprint,
         key_type: type_label(k),
         confirm_each_use: false,
+        servers: vec![],
     })
 }
 

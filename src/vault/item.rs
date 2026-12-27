@@ -154,6 +154,20 @@ pub struct SshData {
     /// The SSH agent asks the person before every use of this key, and never remembers an approval for it.
     #[serde(default)]
     pub confirm_each_use: bool,
+    /// The only servers the SSH agent uses this key for; none means any server and any signature. A version that does not
+    /// know these would lift the limit when it saves, so a vault that has one declares a later format
+    /// (`storage::WITH_KEY_LIMITS`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub servers: Vec<SshServer>,
+}
+
+/// A server as the agent knows it: by its host key.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
+pub struct SshServer {
+    /// What the person called it, to be shown. The agent does not look at it.
+    pub name: String,
+    /// `SHA256:...` of the host key.
+    pub fingerprint: String,
 }
 
 /// Every field is wiped when an item is dropped (locking, deleting, closing an edit), so decrypted logins
@@ -346,6 +360,7 @@ mod tests {
             fingerprint: "SHA256:abc".into(),
             key_type: "Ed25519".into(),
             confirm_each_use: true,
+            servers: vec![],
         });
         i.zeroize();
         assert!(i.username.is_empty() && i.password.is_empty() && i.otp.is_empty() && i.notes.is_empty());

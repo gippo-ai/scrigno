@@ -8,6 +8,8 @@
 mod config;
 #[cfg(fuzzing)]
 pub mod fuzz;
+mod known_hosts;
+mod limits;
 mod protocol;
 mod request;
 mod server;
@@ -17,6 +19,7 @@ mod types;
 pub mod usage;
 
 pub use config::{config_path, default_config, ensure_config, read_config, select_keys, validate_config};
+pub use known_hosts::servers_named;
 pub use request::SignKind;
 pub use types::{Activity, AgentKey, Pending, PendingKind, SignRequest};
 

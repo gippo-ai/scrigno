@@ -23,10 +23,11 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
 
 - **Two secrets are needed.** The unlock key mixes the master password (Argon2id, 64 MiB, 3 passes, 4 lanes) with
   the Secret Key (128 bits of entropy, through HKDF). Neither alone opens the file.
-- **Formats 2 and 3 are authenticated.** Every ciphertext carries the header (format, account, KDF parameters) as
+- **Formats 2 to 4 are authenticated.** Every ciphertext carries the header (format, account, KDF parameters) as
   associated data, so editing the header, swapping the two sealed parts or declaring the legacy format over an
   Argon2id file is refused. KDF costs outside a fixed range are refused too. Format 3 is format 2 with a passkey inside, so
-  that a version which would drop it does not open the file; its number is bound to the contents, while the sealed vault
+  that a version which would drop it does not open the file, and format 4 is the same for an SSH key limited to some
+  servers, a limit such a version would lift; the number is bound to the contents, while the sealed vault
   key stays bound to the number 2, since sealing it again would need the master password.
 - **Secrets are wiped.** Keys, items and typed secrets are zeroized on drop, and a global allocator wipes **every** freed
   block of memory, so copies no wrapper type can reach (a string that grew and moved, serialisation buffers, the intermediate
@@ -78,6 +79,10 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
   keyboard focus away, so a click or keystroke meant for another window cannot answer
   a prompt that the window brought forward under it, nor one that replaced the prompt it was meant for. Timed approvals use a clock that keeps counting while the machine sleeps, and the settings page can revoke all. The legacy SHA-1 `ssh-rsa` signature is refused unless allowed in the settings. The last 500 requests are
   logged inside the sealed vault.
+- **An SSH key can be limited to some servers.** The limit is a list of host key fingerprints; a name typed to add one is
+  looked up in `known_hosts` and its keys are shown. A login goes on to the usual approval only when it is tied to one of
+  those servers, by the verified session or by the server named in the signed data. Anything else is refused without asking:
+  other servers, logins tied to none, Git and file signatures. A connection bound to another server is not offered the key.
 - **Backups are checked copies of the sealed file.** A backup is made only from a vault file that still authenticates
   under the key held in memory, is read back after writing, and is `0600`. It holds nothing readable beyond the header
   (account name, key-derivation parameters), so it opens only with the master password and the Secret Key and can sit in a
@@ -250,8 +255,9 @@ Stated plainly, so you can weigh them:
   neither a session binding nor a host-bound login are shown as "server not identified" and are asked every time. Whether a
   connection is forwarded is known only if the client sends a session binding: one that sends none (OpenSSH before 8.9)
   looks local. A server with another kind of host key (such as `ssh-mldsa87-p384`) cannot be verified and is asked about every
-  time. The authority behind a host certificate is not checked, only the key inside it. Destination constraints
-  (`ssh-add -h`) are not enforced.
+  time. The authority behind a host certificate is not checked, only the key inside it. A key limited to
+  some servers is limited at the last step only: the servers a forwarded connection passes through on the way (`ssh-add -h`
+  can name those) are not looked at, but each such login is asked about.
 - **The agent does not serve FIDO security keys**: their secret is inside the device, which Scrigno does not talk to.
 - **Post-quantum SSH keys rest on young code.** A `ssh-mldsa44-ed25519` signature is made of an ML-DSA-44 and an Ed25519
   one, and a server must accept both, so a flaw in the first still leaves the strength of the second. The `ml-dsa` crate has not been independently

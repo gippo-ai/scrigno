@@ -9,7 +9,7 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
 - `cargo run --release` - launch the app
 - `cargo test` - unit + end-to-end tests (fast once built)
 - `cargo run -- --screenshot docs/screenshot.png --view home` - render the UI from `demo::sample()` and exit; never touches a real vault.
-  `--view home|item|login|issue|security|ssh|settings|edit|generator|new|menu|approval|cli|browser|browsers|passkey|passkey-new|passkeys|import|lock|newer|create|updates|update`, `--dark`, `--size 960x600`,
+  `--view home|item|login|issue|security|ssh|key|settings|edit|generator|new|menu|approval|cli|browser|browsers|passkey|passkey-new|passkeys|import|lock|newer|create|updates|update`, `--dark`, `--size 960x600`,
   `--lang it` pick what to draw, `--ppp 1` draws at 1x (a 1080p monitor) whatever screen the window opens on (by default
   the picture has the scale of that screen, so check crispness with `--ppp 1`). `lock` and `create` read the data dir (account hint, "a vault exists"): run them with `SCRIGNO_HOME=<empty dir>`
 - `SCRIGNO_HOME=<dir> cargo run` - use a throwaway data dir instead of the real vault
@@ -71,7 +71,7 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
   a rule by its public source (an RFC, a paper, a documented format) or by the reason for it.
 - `ssh::agent::tests` sets the process-global `SCRIGNO_HOME` to `target/agent-test` with no lock. Vault tests must not:
   `Session::create_in` / `unlock_in` take a directory, so each test uses its own under `target/session-tests/`.
-- Vault file format: in `vault/storage.rs` (3 = 2 with a passkey inside, chosen at each save by `VaultData::has_passkeys`; 2 = Argon2id +
+- Vault file format: in `vault/storage.rs` (4 = an SSH key limited to some servers, 3 = a passkey inside, both laid out like 2 and chosen at each save by `Session::format`; 2 = Argon2id +
   header as AEAD associated data; 1 = legacy PBKDF2, read and upgraded on unlock). The key set is always bound to the number 2.
   Anything new that an older version would drop at its next save needs a new number. Anything in the header that must not change goes into `header_aad`.
 - The Secret Key lives in the system keystore (`vault/device_key.rs`, via `keyring-core`) when requested. The old 0600 file is
@@ -81,6 +81,8 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
   program path **and** SHA-256, never forwarded connections or keys with `confirm_each_use`. Tests in `ssh/agent/tests/`:
   `behaviour` drives `Agent::handle` with a stand-in `Person`; `sshd` runs the real `ssh` against a throwaway `sshd`
   (skips itself, with a note, where they are missing).
+  A key's `servers` are host key fingerprints; the rule is `limits::permits`, and what it does not permit is refused without asking.
+  On macOS `peer/running.rs` ties the hashed file to the running process: keep its order (hash, signature, path, file state).
 - Command line (`src/cli/`): `Broker` (pure rules: what may be asked, standing approvals, cooldown) is separate from `Hub`
   (`src/hub/`: socket and queue, shared with the browser) and the window (`ui/cli.rs`, `ui/windows/cli_approval.rs`). A reference to anything the command line
   may not see must answer exactly like a missing one (`resolve.rs`). Tests: in-process end to end in `cli/tests.rs`, and

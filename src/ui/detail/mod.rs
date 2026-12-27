@@ -4,6 +4,7 @@ mod cli_access;
 mod edit;
 mod field_row;
 mod issue_banner;
+mod key_servers;
 mod passkeys;
 mod ssh_editor;
 mod view;
