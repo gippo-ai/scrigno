@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.14.1](https://github.com/gippo-ai/scrigno/compare/v0.14.0...v0.14.1) (2026-12-27)
+
+### Bug Fixes
+
+* say when the vault was written by a newer version ([f07f630](https://github.com/gippo-ai/scrigno/commit/f07f63048f0f92834639a844006cb7603cdddd7b))
+
 ## [0.14.0](https://github.com/gippo-ai/scrigno/compare/v0.13.0...v0.14.0) (2026-12-27)
 
 ### Features
