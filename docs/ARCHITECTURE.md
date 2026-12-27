@@ -103,6 +103,9 @@ changed, keeps a copy if replacing it, commits the vault and optionally stores t
 7. With "remember", cache only in the system keystore after any rollback warning is accepted.
    A matching legacy file is removed after checking that the key can be read back.
 
+A file that declares a later format is not opened: in place of the lock screen the window says to update Scrigno
+(`src/ui/screens/newer_vault.rs`), and offers to look for the new version.
+
 **Save** (`Session::save`)
 
 1. Refuse while a rollback is unresolved, and do nothing for an in-memory demo session. Refuse if the file disappears

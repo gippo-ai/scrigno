@@ -102,6 +102,10 @@ impl App {
             }
             "update" => self.updates.preview(crate::update::Release::sample()),
             "lock" => self.screen = Screen::Lock,
+            "newer" => {
+                self.screen = Screen::Lock;
+                self.newer_vault = true;
+            }
             "kit" => self.screen = Screen::EmergencyKit,
             "favorites" => {
                 self.nav = Nav::Home;

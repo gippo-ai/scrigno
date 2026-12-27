@@ -105,8 +105,9 @@ impl App {
         self.refresh_device_key();
     }
 
-    /// Re-read what this device remembers about the Secret Key.
+    /// Re-read what this device remembers about the Secret Key, and whether this version can open the vault at all.
     pub(super) fn refresh_device_key(&mut self) {
+        self.newer_vault = self.session.is_none() && crate::vault::written_by_newer_version();
         self.device_loc = match &self.session {
             Some(s) => s.device_key_location(),
             None => device_key_hint(),

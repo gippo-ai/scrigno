@@ -63,6 +63,8 @@ pub struct App {
     sk_input: SecretText,
     remember_device: bool,
     device_loc: Option<Location>,
+    /// The vault on disk is one only a later version can open.
+    newer_vault: bool,
     account_hint: String,
     lock_error: Option<String>,
     focus_unlock: bool,
@@ -186,6 +188,7 @@ impl App {
             sk_input: SecretText::new(),
             remember_device: false,
             device_loc: None,
+            newer_vault: false,
             account_hint: stored_account_name().unwrap_or_default(),
             lock_error: None,
             focus_unlock: false,
@@ -304,6 +307,7 @@ impl eframe::App for App {
             self.clear_account_form();
         }
         match self.screen {
+            Screen::Lock if self.newer_vault => self.newer_vault_screen(ui),
             Screen::Lock => self.lock_screen(ui),
             Screen::Create => self.create_screen(ui),
             Screen::EmergencyKit => self.kit_screen(ui),

@@ -30,6 +30,13 @@ impl Envelope {
         if text.len() as u64 > MAX_BYTES {
             return Err(invalid.into());
         }
+        if is_newer(text) {
+            return Err(t!(
+                "This vault was written by a newer version of Scrigno: update Scrigno to open it.",
+                "Questo archivio è stato scritto da una versione più recente di Scrigno: aggiorna Scrigno per aprirlo."
+            )
+            .into());
+        }
         let env: Self = serde_json::from_str(text).map_err(|_| invalid)?;
         if !(1..=FORMAT).contains(&env.format) {
             return Err(tf!(
@@ -60,6 +67,26 @@ impl Envelope {
     pub(super) fn aad(&self, purpose: &str) -> Vec<u8> {
         header_aad(self.format, purpose, &self.account_name, &self.account_id, &self.kdf)
     }
+}
+
+/// Whether a vault file says that its format is one only a later version knows. Nothing else in it is looked at, because
+/// the rest may have changed too. Like everything readable before unlocking, it is what the file claims, not a fact.
+fn is_newer(text: &str) -> bool {
+    #[derive(Deserialize)]
+    struct Version {
+        format: u64,
+    }
+    // a list would be read as the fields in order
+    text.trim_start().starts_with('{') && serde_json::from_str::<Version>(text).is_ok_and(|v| v.format > FORMAT.into())
+}
+
+/// Whether the vault in the data directory was written by a later version, which this one cannot open.
+pub fn written_by_newer_version() -> bool {
+    written_by_newer_version_in(&data_dir())
+}
+
+pub(super) fn written_by_newer_version_in(dir: &Path) -> bool {
+    read_small(&vault_path_in(dir), MAX_BYTES).is_ok_and(|text| is_newer(&text))
 }
 
 /// The visible header, bound to every ciphertext of a format 2 file: editing the account, the KDF

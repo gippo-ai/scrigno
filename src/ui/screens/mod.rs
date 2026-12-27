@@ -6,6 +6,7 @@ mod create;
 mod emergency_kit;
 mod lock;
 mod main;
+mod newer_vault;
 
 pub(in crate::ui) use emergency_kit::{export_dir, save_kit};
 
