@@ -226,6 +226,24 @@ impl App {
                 self.settings_tab = crate::ui::state::SettingsTab::Data;
                 self.show_import();
             }
+            "merge" => {
+                self.nav = Nav::Settings;
+                self.settings_tab = crate::ui::state::SettingsTab::Data;
+                let titles: Vec<String> = data.items.iter().map(|i| i.title.clone()).collect();
+                self.merge.offer = Some(super::merge::Offer {
+                    copy: crate::vault::Copy::ephemeral(data.clone()),
+                    preview: crate::vault::Merged {
+                        added: titles[..2].to_vec(),
+                        replaced: titles[2..3].to_vec(),
+                        kept: titles[3..].to_vec(),
+                        vaults: 1,
+                        changes: true,
+                        ..Default::default()
+                    },
+                    conflict: true,
+                    error: None,
+                });
+            }
             "generator" => self.gen_open = true,
             "new" => self.show_new_item = true,
             // "item", and the default: the list with an SSH key open

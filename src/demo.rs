@@ -25,6 +25,7 @@ pub fn sample() -> VaultData {
         id: work.clone(),
         name: t!("Work", "Lavoro").into(),
         color: [0x8e, 0x5c, 0xf7],
+        touched: 0,
     });
 
     let login = |title: &str, user: &str, pw: &str, url: &str, vault: &str, fav: bool, tags: &[&str]| {

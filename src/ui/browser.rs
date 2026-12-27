@@ -183,6 +183,7 @@ impl App {
                 "Browser log not saved: {e}",
                 "Registro del browser non salvato: {e}"
             ));
+            self.offer_merge();
         }
     }
 }

@@ -1,12 +1,15 @@
 //! An unlocked vault: create, unlock, save, change password, and upgrade from the legacy file format.
 
 mod create;
+mod merge;
 mod passkeys;
+pub use merge::Copy;
 pub use passkeys::Keep;
 #[cfg(test)]
 mod tests;
 
 use super::VaultData;
+use super::changes::Saved;
 use super::device_key;
 use super::revision;
 use super::storage::{
@@ -45,6 +48,8 @@ pub struct Session {
     /// SHA-256 of the vault file as this session last read or wrote it. A file with the same revision but other
     /// bytes was written by someone else (a second device whose copy a sync service put here).
     disk_hash: Option<[u8; 32]>,
+    /// The contents as they are in that file, to tell at the next save what changed.
+    saved: Saved,
 }
 
 fn file_hash(text: &str) -> [u8; 32] {
@@ -113,6 +118,7 @@ impl Session {
         let vault_key = Zeroizing::new(<[u8; 32]>::try_from(vk.as_slice()).map_err(|_| damaged)?);
         let plain = crypto::open_aad(&vault_key, &env.data, &env.aad("data")).ok_or(damaged)?;
         let mut data: VaultData = serde_json::from_slice(&plain).map_err(|_| damaged)?;
+        let saved = Saved::of(&data);
         data.purge_trash();
         let seen = revision::seen(dir, &env.account_id);
         let rollback = (data.revision < seen).then_some(Rollback {
@@ -135,6 +141,7 @@ impl Session {
             persist: true,
             rollback,
             disk_hash: Some(file_hash(&text)),
+            saved,
         };
         if upgrade {
             s.upgrade(&text, password)?;
@@ -162,6 +169,7 @@ impl Session {
             persist: false,
             rollback: None,
             disk_hash: None,
+            saved: Saved::default(),
         }
     }
 
@@ -211,17 +219,20 @@ impl Session {
             .revision
             .checked_add(1)
             .ok_or_else(|| std::io::Error::other(t!("Revision limit reached", "Limite di revisioni raggiunto")))?;
+        let marks = self.saved.mark(&mut self.data, crate::time::now());
         if let Err(e) = self.write_file() {
-            // nothing was saved, so the revision did not advance
+            // nothing was saved, so the revision did not advance and nothing counts as changed yet
             self.data.revision -= 1;
+            marks.restore(&mut self.data);
             return Err(e);
         }
+        self.saved = Saved::of(&self.data);
         revision::record(&self.dir, &self.account_id, self.data.revision);
         Ok(())
     }
 
-    /// Seal the contents as they are (revision included) and write the vault file. No checks: callers decide.
-    fn write_file(&mut self) -> std::io::Result<()> {
+    /// The contents as they are (revision included), sealed: the text of the vault file.
+    fn sealed(&self) -> std::io::Result<String> {
         let plain = Zeroizing::new(serde_json::to_vec(&self.data).expect("json"));
         let aad = self.aad("data");
         let env = Envelope {
@@ -239,6 +250,12 @@ impl Session {
                 "L'archivio supera 256 MiB"
             )));
         }
+        Ok(text)
+    }
+
+    /// Seal the contents and write the vault file. No checks: callers decide.
+    fn write_file(&mut self) -> std::io::Result<()> {
+        let text = self.sealed()?;
         write_private(&vault_path_in(&self.dir), &text)?;
         self.disk_hash = Some(file_hash(&text));
         Ok(())
@@ -247,14 +264,17 @@ impl Session {
     /// Whether `text` is this vault's file in a state this session can open: the same account, and its contents
     /// authenticate under the vault key held here. It is how a copy is checked before it is trusted as a backup.
     pub fn can_open(&self, text: &str) -> bool {
-        let Ok(env) = Envelope::parse(text) else {
-            return false;
-        };
-        env.format >= BASIC
+        Envelope::parse(text).is_ok_and(|env| self.open(&env).is_some())
+    }
+
+    /// The contents of a file of this vault sealed under the keys held here.
+    fn open(&self, env: &Envelope) -> Option<Zeroizing<Vec<u8>>> {
+        (env.format >= BASIC
             && env.account_id == self.account_id
             && env.keyset.nonce == self.keyset.nonce
-            && env.keyset.data == self.keyset.data
-            && crypto::open_aad(&self.vault_key, &env.data, &env.aad("data")).is_some()
+            && env.keyset.data == self.keyset.data)
+            .then(|| crypto::open_aad(&self.vault_key, &env.data, &env.aad("data")))
+            .flatten()
     }
 
     /// Copy the vault file, after checking that it is intact, into `folder` as a backup. Returns the new file.

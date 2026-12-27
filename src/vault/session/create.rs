@@ -1,6 +1,7 @@
 //! Stage a new vault until the Emergency Kit is safe. Dropping it changes nothing on disk.
 use super::{Session, data_dir, device_key, empty_sealed, vault_path_in};
 use crate::crypto::{self, KdfParams};
+use crate::vault::changes::Saved;
 use crate::vault::{VaultData, password, storage};
 use sha2::{Digest, Sha256};
 use std::io;
@@ -55,6 +56,7 @@ impl Session {
             persist: false,
             rollback: None,
             disk_hash: previous,
+            saved: Saved::default(),
         };
         s.rekey(password).map_err(std::io::Error::other)?;
         Ok(s)

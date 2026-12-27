@@ -20,7 +20,7 @@ line and the browser run on their own threads (one listener, one per connection)
 | `src/hardening.rs` | best-effort process hardening: no core dumps and no debugger attach on Unix; on Windows an access list for the process and crash reports without the heap |
 | `src/crypto/` | Secret Key, key derivation (Argon2id; legacy PBKDF2 for format 1), AES-256-GCM sealing with associated data, and `random`: the one place random values come from (the operating system's generator) |
 | `src/import/` | reading what other password managers export (1PUX, Bitwarden JSON with its passkeys, CSV) and merging it into the vault |
-| `src/vault/` | items, settings, the decrypted `VaultData`, the on-disk envelope, `Session`, device key, rollback revision, backups and restore, CSV |
+| `src/vault/` | items, settings, the decrypted `VaultData`, the on-disk envelope, `Session`, device key, rollback revision, backups and restore, merging two copies (`merge`, from the marks `changes` leaves at each save), CSV |
 | `src/generator/` | password generation, strength meter, word lists |
 | `src/ssh/` | key creation, import, export and signing; `agent/` serves keys over a local socket (`ipc`) |
 | `src/recovery/` | splitting the Secret Key into shares and putting it back: GF(256) arithmetic, Shamir's scheme, the share text format with its integrity check |
@@ -115,8 +115,13 @@ A file that declares a later format is not opened: in place of the lock screen t
 
 1. Refuse while a rollback is unresolved, and do nothing for an in-memory demo session. Refuse if the file disappears
    or differs from the last authenticated snapshot (`disk_conflict`).
-2. Increment `revision`, serialize, seal with the vault key and the header as associated data.
+2. Increment `revision` and mark what is new, changed or gone since the last save (`src/vault/changes.rs`). Serialize, seal with the vault key and the header as associated data.
 3. Write through `write_private` (`0600`, atomic rename), then record the new revision and the file's SHA-256.
+
+**Merge** (`Session::merge` in `src/vault/session/merge.rs`): when a save is refused because the file on disk is another copy of this vault, or
+when a copy is chosen in the settings, the window shows what `src/vault/merge/` would do. On a yes the version on disk is
+kept beside the vault, and the result is saved with a revision above both. The rule gives the same items whichever copy is merged into the
+other.
 
 **Lock** (`App::lock` in `src/ui/actions.rs`): dropping the `Session` wipes keys and items, typed secrets and
 drafts are cleared, and the agent is told the vault is locked, so it offers no keys.

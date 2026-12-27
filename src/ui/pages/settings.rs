@@ -89,7 +89,7 @@ impl App {
         let backup_msg = self.backup_msg.clone();
         let confirm_delete = self.backup_confirm_delete;
         let mut change_pw = false;
-        let mut import_step = None;
+        let (mut import_step, mut read_copy) = (None, false);
         // (vault id, new name, whether typing is over and the name is to be saved)
         let mut rename: Option<(String, String, bool)> = None;
         let mut delete_vault: Option<String> = None;
@@ -100,8 +100,8 @@ impl App {
         let mut appearance = self.appearance;
         let mut language = crate::i18n::lang();
         let cp_msg = self.cp_msg.clone();
-        let (cp_current, cp_new, cp_new2, import) = (
-            &mut self.cp_current, &mut self.cp_new, &mut self.cp_new2, &mut self.import,
+        let (cp_current, cp_new, cp_new2, import, merge) = (
+            &mut self.cp_current, &mut self.cp_new, &mut self.cp_new2, &mut self.import, &mut self.merge,
         );
         egui::ScrollArea::vertical().id_salt(("settings",tab)).content_margin(egui::Margin { left: 0, right: 0, top: 0, bottom: 28 }).show(ui, |ui| {
             let st = &mut settings;
@@ -221,6 +221,7 @@ impl App {
                         }
                         ui.label(RichText::new(t!("A vault can be deleted only when it is empty. Its name matters to the SSH agent's configuration file.", "Un archivio si può eliminare solo quando è vuoto. Il nome conta per il file di configurazione dell'agente SSH.")).size(12.0).color(muted()));
                     });
+                    read_copy = super::merge_settings::merge_card(ui, merge);
                     import_step = super::import_settings::import_cards(ui, import, &vaults, has_passkeys);
                 }
                 Browser => browser_choice = super::browser_settings::browser_card(ui, st, &browser_view),
@@ -401,6 +402,9 @@ impl App {
         }
         if let Some(step) = import_step {
             self.import_step(step);
+        }
+        if read_copy {
+            self.read_copy();
         }
     }
 }

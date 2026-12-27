@@ -83,6 +83,8 @@ The name is Italian for *casket*. The interface is in English, and in Italian to
 - **Backups, import and export**: verified copies of the sealed vault in a folder you choose, restorable on a new
   machine; import from 1Password (1PUX), Bitwarden (JSON, with its passkeys) and CSV files; CSV export of logins; OpenSSH and
   PKCS#8 key export.
+- **Two computers**: when two copies of the vault were both changed, Scrigno merges them, item by item, after showing what
+  would happen. It reads a file; it does not send or fetch one.
 - **Updates**: **Settings → General → Check now** asks GitHub for a newer release (a daily check is there too, off by
   default) and shows its notes. **Install** downloads it, checks the release signature and the archive's SHA-256,
   replaces the program and offers to restart; nothing changes if a check fails.
@@ -276,8 +278,10 @@ vulnerability, follow [SECURITY.md](SECURITY.md); please do not open a public is
 
 - **Passkeys work in the browser only**, not in Safari or other programs, and cannot be exported. A site
   that needs the `prf` or `largeBlob` extension, or does not accept ES256, gets the browser's own.
-- **No sync, by design.** Move the vault between machines with a backup and restore; a synced folder works for one
-  writer at a time (concurrent edits are refused, not merged).
+- **No sync service, by design.** Carry the vault file between machines, or keep it in a folder that a service syncs. When
+  both sides changed it, Scrigno never overwrites the other's work: it offers to merge the two, and **Settings → Data**
+  merges any other copy. The version of an item changed last wins, by the clocks of the two computers. Copies
+  from before or after a change of the master password or Secret Key cannot be merged.
 - **No mobile app**, and the browser extension fills in logins and answers for passkeys: it does not save logins, and it
   skips forms and passkey requests embedded from another page. No Firefox or Safari, nor browsers installed as Snap or Flatpak packages. Filling is tested in Chrome on macOS
   and Chromium on Linux, passkeys in Chrome on macOS; both were tried by hand in Dia. Windows and Arc have not been tried by hand.

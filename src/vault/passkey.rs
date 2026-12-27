@@ -39,4 +39,9 @@ impl Passkey {
     pub fn same_account(&self, other: &Passkey) -> bool {
         self.rp_id == other.rp_id && self.user_handle == other.user_handle
     }
+
+    /// The site and the account, which two passkeys for the same account share.
+    pub fn of_account(&self) -> (String, String) {
+        (self.rp_id.clone(), self.user_handle.clone())
+    }
 }

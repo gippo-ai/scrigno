@@ -9,7 +9,7 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
 - `cargo run --release` - launch the app
 - `cargo test` - unit + end-to-end tests (fast once built)
 - `cargo run -- --screenshot docs/screenshot.png --view home` - render the UI from `demo::sample()` and exit; never touches a real vault.
-  `--view home|item|login|issue|security|ssh|key|settings|edit|generator|new|menu|approval|cli|browser|browsers|passkey|passkey-new|passkeys|import|lock|newer|create|updates|update`, `--dark`, `--size 960x600`,
+  `--view home|item|login|issue|security|ssh|key|settings|edit|generator|new|menu|approval|cli|browser|browsers|passkey|passkey-new|passkeys|import|merge|lock|newer|create|updates|update`, `--dark`, `--size 960x600`,
   `--lang it` pick what to draw, `--ppp 1` draws at 1x (a 1080p monitor) whatever screen the window opens on (by default
   the picture has the scale of that screen, so check crispness with `--ppp 1`). `lock` and `create` read the data dir (account hint, "a vault exists"): run them with `SCRIGNO_HOME=<empty dir>`
 - `SCRIGNO_HOME=<dir> cargo run` - use a throwaway data dir instead of the real vault
@@ -106,6 +106,10 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
   widen that, the folder is the user's. A backup is made only from a file `Session::can_open` accepts. Restore keeps the old vault
   as `vault.scrigno.before-restore` and never touches the revision record (the rollback warning decides). `backup::due` is the one
   rule for when to back up; `ui/backup.rs` only calls it.
+- Merge (`vault/merge/`, pure; `session/merge.rs`; `ui/merge.rs`): it goes by the marks `vault/changes.rs` leaves in `save_inner` (`Item::touched`,
+  `VaultInfo::touched`, `VaultData::removed`), found by comparing with the last save. Never set them where a change is made. A result must not
+  depend on which copy is open, and merging again must change nothing (property tests). After a merge the snapshot is that of the result,
+  so what came from the other copy keeps its own time.
 - Import (`src/import/`): the file is untrusted and is told apart by its contents, not its name. Never drop anything in silence: a value of an
   unknown kind becomes a field, and what has no place is counted in `LeftOut` and shown. `merge::content` decides when an item is already there.
   A passkey Scrigno could not sign in with (not P-256, a signature count other than 0) is refused at import and counted: a passkey that

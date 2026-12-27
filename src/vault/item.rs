@@ -213,9 +213,20 @@ pub struct Item {
     pub password_history: Vec<(i64, String)>,
     pub created: i64,
     pub updated: i64,
+    /// When a save last found it changed in any way (`changes`). `updated` is for the person: a star does not move it.
+    #[serde(default, skip_serializing_if = "super::data::is_zero")]
+    pub touched: i64,
 }
 
+/// The most old passwords an item keeps.
+pub const HISTORY: usize = 20;
+
 impl Item {
+    /// When it was last changed in any way, as far as it says. Being put in the trash is a change.
+    pub(super) fn changed(&self) -> i64 {
+        self.touched.max(self.updated).max(self.trashed_at.unwrap_or(0))
+    }
+
     pub fn new(category: Category, vault: &str) -> Self {
         let t = now();
         Item {
@@ -243,6 +254,7 @@ impl Item {
             password_history: vec![],
             created: t,
             updated: t,
+            touched: 0,
         }
     }
     /// Another item with the same contents, named and dated as a copy. Passkeys stay with the original: a site knows each

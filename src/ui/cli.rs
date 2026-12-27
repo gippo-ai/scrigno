@@ -73,6 +73,7 @@ impl App {
                 "Command-line log not saved: {e}",
                 "Registro della riga di comando non salvato: {e}"
             ));
+            self.offer_merge();
         }
     }
 }

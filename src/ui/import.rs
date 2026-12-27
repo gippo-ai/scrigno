@@ -64,7 +64,7 @@ fn in_a_sentence(label: &str) -> String {
 }
 
 /// The path as typed, with the `~` of a shell standing for the home folder.
-fn typed_path(text: &str) -> PathBuf {
+pub(super) fn typed_path(text: &str) -> PathBuf {
     let text = text.trim();
     match (text.strip_prefix("~/"), dirs::home_dir()) {
         (Some(rest), Some(home)) => home.join(rest),

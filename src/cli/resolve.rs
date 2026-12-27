@@ -114,6 +114,7 @@ mod tests {
             id: "w".into(),
             name: "Lavoro".into(),
             color: [0, 0, 0],
+            touched: 0,
         });
         let mut login = Item::new(Category::Login, &personal);
         login.title = "GitHub".into();

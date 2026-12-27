@@ -6,6 +6,7 @@ mod decision;
 mod delete_item;
 mod generator;
 mod git_signing;
+mod merge;
 mod new_item;
 mod new_vault;
 mod passkey_approval;
@@ -34,6 +35,7 @@ impl App {
             || self.confirm_delete.is_some()
             || self.restore_ui.is_some()
             || self.recovery_ui.is_some()
+            || self.merge.offer.is_some()
             || self.updates.window
     }
 

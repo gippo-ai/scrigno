@@ -21,6 +21,7 @@ mod icons;
 mod import;
 mod items;
 mod lifecycle;
+mod merge;
 mod pages;
 mod paint;
 mod review;
@@ -109,6 +110,7 @@ pub struct App {
     backup_list_at: Option<Instant>,
     backup_confirm_delete: bool,
     restore_ui: Option<RestoreUi>,
+    merge: merge::MergeUi,
     // recovery of the Secret Key
     recovery_ui: Option<RecoveryUi>,
     // a prompt's buttons work only once it has been in front for a moment
@@ -230,6 +232,7 @@ impl App {
             backup_list_at: None,
             backup_confirm_delete: false,
             restore_ui: None,
+            merge: Default::default(),
             recovery_ui: None,
             ssh_prompt_since: None,
             cli_prompt_since: None,
@@ -325,6 +328,7 @@ impl eframe::App for App {
         self.passkey_approval_window(&ctx);
         self.recovery_window(&ctx);
         self.restore_window(&ctx);
+        self.merge_window(&ctx);
         self.rollback_window(&ctx);
         self.update_window(&ctx);
         if let Some((msg, _)) = &self.toast {

@@ -47,30 +47,6 @@ fn name(p: &Passkey) -> (String, String) {
     (p.rp_id.clone(), p.id.clone())
 }
 
-fn account(p: &Passkey) -> (String, String) {
-    (p.rp_id.clone(), p.user_handle.clone())
-}
-
-/// Of the passkeys each of these accounts has, the newest is in use and the others were replaced, wherever they came from.
-fn settle(data: &mut VaultData, accounts: &HashSet<(String, String)>) {
-    let mut newest: HashMap<(String, String), &mut Passkey> = HashMap::new();
-    let live = data.items.iter_mut().filter(|i| i.trashed_at.is_none());
-    for p in live.flat_map(|i| &mut i.passkeys) {
-        let of = account(p);
-        if !accounts.contains(&of) {
-            continue;
-        }
-        p.replaced = true;
-        match newest.get(&of) {
-            Some(n) if n.created > p.created => {}
-            _ => {
-                newest.insert(of, p);
-            }
-        }
-    }
-    newest.into_values().for_each(|p| p.replaced = false);
-}
-
 /// Add every item of `found` that is not there yet. With `keep_vaults` each goes into the vault named like its own, made
 /// when there is none; otherwise, or when the file has no vaults, into the vault `into`. An item that is there gets the
 /// passkeys it lacks: versions before this one left them out.
@@ -93,7 +69,7 @@ pub fn add(data: &mut VaultData, found: Found, into: &str, keep_vaults: bool) ->
                 item.passkeys.retain(|p| kept.insert(name(p)));
             }
             added.passkeys += item.passkeys.len();
-            accounts.extend(item.passkeys.iter().map(account));
+            accounts.extend(item.passkeys.iter().map(Passkey::of_account));
             let Some(at) = at else {
                 new.push(item);
                 continue;
@@ -121,6 +97,6 @@ pub fn add(data: &mut VaultData, found: Found, into: &str, keep_vaults: bool) ->
             i
         }));
     }
-    settle(data, &accounts);
+    data.settle_passkeys(&accounts);
     added
 }

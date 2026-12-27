@@ -3,11 +3,13 @@
 //! Nothing here depends on the user interface.
 
 pub mod backup;
+mod changes;
 pub mod csv;
 mod data;
 mod device_key;
 mod item;
 pub mod lock;
+mod merge;
 mod passkey;
 pub mod password;
 mod revision;
@@ -15,11 +17,13 @@ mod session;
 mod settings;
 pub(crate) mod storage;
 
+pub use changes::Removed;
 pub use data::{ACTIVITY_KEEP, ActivityEntry, RecoveryInfo, VaultData, VaultInfo, outcome};
 pub use device_key::{Location, device_key_hint};
-pub use item::{Category, Field, FieldKind, Item, Known, SshData, SshServer, known, short_fp};
+pub use item::{Category, Field, FieldKind, HISTORY, Item, Known, SshData, SshServer, known, short_fp};
+pub use merge::Merged;
 pub use passkey::Passkey;
-pub use session::{Keep, Session};
+pub use session::{Copy, Keep, Session};
 pub use settings::{ApprovalDuration, AuthModel, CAPTURE_PROTECTION, CLIPBOARD_CLEAR_SECS, KeyGenType, Settings};
 pub use storage::{
     data_dir, stored_account_id_here, stored_account_name, vault_exists, write_private, written_by_newer_version,

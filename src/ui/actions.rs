@@ -20,6 +20,7 @@ impl App {
             && let Err(e) = s.save()
         {
             self.toast(tf!("Could not save: {e}", "Salvataggio non riuscito: {e}"));
+            self.offer_merge();
             saved = false;
         }
         self.sync_agent();
@@ -65,6 +66,7 @@ impl App {
         self.recovery_ui = None;
         self.restore_ui = None;
         self.import = Default::default();
+        self.merge = Default::default();
         self.cp_current.clear();
         self.cp_new.clear();
         self.cp_new2.clear();
@@ -236,6 +238,7 @@ impl App {
             s.data.ssh_activity = before;
             self.agent.restore_unsaved_activity(fresh);
             self.toast(tf!("SSH log not saved: {e}", "Registro SSH non salvato: {e}"));
+            self.offer_merge();
         }
     }
 

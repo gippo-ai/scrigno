@@ -114,7 +114,7 @@ impl App {
             } else if let Some(old) = s.data.items.iter_mut().find(|i| i.id == id) {
                 if !old.password.is_empty() && old.password != d.item.password {
                     d.item.password_history.insert(0, (now(), old.password.clone()));
-                    d.item.password_history.truncate(20);
+                    d.item.password_history.truncate(crate::vault::HISTORY);
                 }
                 put_back(old, d.item);
             }

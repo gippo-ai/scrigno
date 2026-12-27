@@ -90,6 +90,11 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
   cloud-synced folder. Only files named exactly as backups are named are ever listed, pruned or deleted. Restoring keeps
   the current vault beside the restored one, refuses another account's backup, and leaves the question "is this older
   than what I have seen" to the rollback warning at unlock.
+- **Two copies of the vault are merged only when you say so, and nothing is overwritten.** A save stops if the file on disk is
+  not the one this session wrote. If it is another copy of the same vault, the window shows what a merge would do. Only a file that
+  authenticates under the key held in memory is read, so a merge brings in nothing but what this vault once held. Per item, the version
+  changed last is kept, with the other's password in its history and the passkeys of both; a deletion counts unless the
+  item was changed after it. The versions from before are kept, sealed, as `vault.scrigno.before-merge-…`.
 - **A lost Secret Key can be recovered, and a leaked one retired.** The Secret Key can be split with Shamir's scheme
   into up to 9 shares, any chosen number of which bring it back. A share holds no part of the key on its own (fewer
   than the threshold are consistent with every possible key), carries an integrity check so a mistyped character or a
@@ -321,6 +326,11 @@ Stated plainly, so you can weigh them:
   vault protects against a damaged file, not a lost disk. Nothing stops someone who can write the folder from deleting
   the backups, or from filling it; the app only keeps the newest few. Restoring checks that the previewed file has not changed. Its header and content remain
   untrusted until unlock. A lower revision triggers the rollback warning if the newer counter is still available.
+- **A merge goes by the clocks of the two computers.** One whose clock is ahead wins with an older version. An item is taken
+  whole: what the other version had in other fields, or a restriction set only there (confirm each use, the servers of a
+  key, command-line access switched off), is not carried over. The window names every item that differs. Something deleted before both
+  copies were saved by a version of Scrigno that records deletions can come back. The `before-merge` files open with
+  the same password and key as the vault, and stay until you delete them.
 - **Shares are as safe as the people and places that hold them.** Whoever gathers the threshold number recovers the
   Secret Key, so choose a threshold people could not reach by colluding. "Save each share to a file in Downloads" writes plain text files
   (`0600`) into the Downloads folder: move them out at once. Making new shares does not cancel old ones; rotate the

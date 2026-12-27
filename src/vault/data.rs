@@ -1,14 +1,22 @@
 //! The decrypted contents of the vault file: vaults, items and settings.
 
-use super::{Item, Settings, new_id};
+use super::{Item, Passkey, Removed, Settings, new_id};
 use crate::time::now;
 use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct VaultInfo {
     pub id: String,
     pub name: String,
     pub color: [u8; 3],
+    /// When a save last found it changed (`changes`).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub touched: i64,
+}
+
+pub(super) fn is_zero(n: &i64) -> bool {
+    *n == 0
 }
 
 /// One line of the SSH agent's activity log. The log lives inside the sealed vault, so it is encrypted,
@@ -87,6 +95,9 @@ pub struct VaultData {
     /// The last set of recovery shares made for the Secret Key, if any.
     #[serde(default)]
     pub recovery: Option<RecoveryInfo>,
+    /// What was deleted for good, for the next merge with another copy (`changes`), oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub removed: Vec<Removed>,
 }
 
 impl VaultData {
@@ -97,6 +108,7 @@ impl VaultData {
                 id: new_id(),
                 name: t!("Personal", "Personale").into(),
                 color: [0x1a, 0x8c, 0xff],
+                touched: 0,
             }],
             items: vec![],
             settings: Settings::default(),
@@ -105,6 +117,7 @@ impl VaultData {
             cli_activity: vec![],
             browser_activity: vec![],
             recovery: None,
+            removed: vec![],
         }
     }
     /// Make a vault called `name`, in the next of a few colours, and give its identifier.
@@ -121,6 +134,7 @@ impl VaultData {
             id: id.clone(),
             name: name.into(),
             color: COLORS[self.vaults.len() % COLORS.len()],
+            touched: 0,
         });
         id
     }
@@ -142,6 +156,26 @@ impl VaultData {
         t.dedup();
         t
     }
+    /// Of the passkeys each of these accounts has, the newest is in use and the others were replaced, wherever they came from.
+    pub fn settle_passkeys(&mut self, accounts: &HashSet<(String, String)>) {
+        let mut newest: HashMap<(String, String), &mut Passkey> = HashMap::new();
+        let live = self.items.iter_mut().filter(|i| i.trashed_at.is_none());
+        for p in live.flat_map(|i| &mut i.passkeys) {
+            let of = p.of_account();
+            if !accounts.contains(&of) {
+                continue;
+            }
+            p.replaced = true;
+            match newest.get(&of) {
+                Some(n) if (n.created, &n.id) > (p.created, &p.id) => {}
+                _ => {
+                    newest.insert(of, p);
+                }
+            }
+        }
+        newest.into_values().for_each(|p| p.replaced = false);
+    }
+
     /// Delete a passkey. If it had taken the place of an older one of that account, the older is the account's again.
     pub fn remove_passkey(&mut self, item: &str, id: &str) {
         let Some(item) = self.items.iter_mut().find(|i| i.id == item) else {
