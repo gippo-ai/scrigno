@@ -32,12 +32,23 @@ impl<R: Read> Read for CloseOnAnswer<R> {
     }
 }
 
+/// Closes this process to others when a request ends, however it ends. One that failed must not leave `scrigno mcp` open:
+/// another of its calls may hold a secret.
+struct CloseAtTheEnd;
+
+impl Drop for CloseAtTheEnd {
+    fn drop(&mut self) {
+        crate::hardening::close_to_others();
+    }
+}
+
 /// Send one request and read the reply. Setting `stop` gives up the wait and hangs up, which withdraws the request.
 pub fn exchange<Q: Serialize, A: DeserializeOwned>(
     endpoint: &Path,
     question: &Q,
     stop: &AtomicBool,
 ) -> Result<A, Trouble> {
+    let _closed_after = CloseAtTheEnd;
     crate::hardening::open_to_identification();
     let mut stream = crate::ipc::connect(endpoint).map_err(|_| Trouble::NotThere)?;
     let _ = stream.set_read_timeout(Some(Duration::from_millis(200)));

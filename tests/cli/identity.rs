@@ -149,3 +149,38 @@ fn the_agent_server_is_identified_at_every_request_and_closed_while_it_holds_a_s
     drop(stdin);
     assert!(child.wait().unwrap().success());
 }
+
+/// `scrigno mcp` lives on after a request that got no answer, perhaps while another call still holds a secret.
+#[test]
+fn the_agent_server_is_closed_again_after_a_request_that_failed() {
+    if is_root() {
+        eprintln!("skipped: root can identify every process");
+        return;
+    }
+    let (app, was_asked, go) = slow_app("who-mcp-failed");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_scrigno"))
+        .arg("mcp")
+        .env("SCRIGNO_HOME", &app.dir)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    for message in [
+        serde_json::json!({"jsonrpc": "2.0", "id": 0, "method": "initialize",
+            "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}}}),
+        serde_json::json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "scrigno_run",
+            "arguments": {"command": ["true"], "env": {"TOKEN": "scrigno://Personal/GitHub/password"}}}}),
+    ] {
+        writeln!(stdin, "{message}").unwrap();
+    }
+    was_asked.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert!(seen_program(child.id()).is_some(), "open while it asks");
+    let cancel = serde_json::json!({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": 1}});
+    writeln!(stdin, "{cancel}").unwrap();
+    let hidden = becomes_hidden(child.id());
+    let _ = go.send(());
+    drop(stdin);
+    assert!(child.wait().unwrap().success());
+    assert!(hidden, "closed once the request was given up");
+}

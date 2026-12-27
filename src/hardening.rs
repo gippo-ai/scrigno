@@ -20,10 +20,10 @@ pub fn apply(command: bool) {
 /// Let the app see which program this is, before asking it for something. On Linux the flag that keeps debuggers away
 /// also hides `/proc/<pid>/exe` from the user's other processes, the app included, which would then take its own command
 /// for a stranger. So a command asks while it is open, holding no secret, and calls `close_to_others` when the answer
-/// starts to arrive. `scrigno mcp` opens again for its next request; if a command it started is still running then, that
-/// command's environment holds the same secrets and is as readable. Closing keeps later programs out; it does not throw
-/// out a debugger attached before, nor close a file already open on this memory. Does nothing in the app, which is
-/// always closed.
+/// starts to arrive, or when there will be none. `scrigno mcp` opens again for its next request; if a command it started
+/// is still running then, that command's environment holds the same secrets and is as readable. Closing keeps later
+/// programs out; it does not throw out a debugger attached before, nor close a file already open on this memory. Does
+/// nothing in the app, which is always closed.
 pub fn open_to_identification() {
     #[cfg(target_os = "linux")]
     unix::open_to_identification();
