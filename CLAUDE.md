@@ -151,6 +151,9 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
 - Workflows (`.github/`): actions are pinned by commit SHA with a version comment (Dependabot updates them);
   `ci.yml` is reused by `release.yml`; release jobs use no caches on purpose. In-repo actions use `./...`, not the
   newer `$/...`, because actionlint rejects it (see `.github/zizmor.yml`).
+- Release tooling (`package.json`) is npm packages, but npm itself is kept out: `scripts/no-npm-plugin` stands in for `@semantic-release/npm`,
+  which `.releaserc.json` never loads and which brings all of npm along (its bundled packages cannot be updated on their own). After changing
+  the tooling run `npm ci --ignore-scripts` and a `npx --no-install semantic-release --dry-run --no-ci`, which publishes nothing.
 - Platform split: the agent and the command line run everywhere. `ipc/` and `peer/` each have a `unix` and a `windows` side
   with the same functions (on Unix `ipc::Stream` is `UnixStream`, so the serving code is shared); `winuser.rs` is Windows only.
   `screen_lock/` has one file per system behind the same `Session::is_locked`; `None` means "cannot say" and never locks.

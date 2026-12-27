@@ -1,0 +1,6 @@
+{
+  "name": "scrigno-no-npm-plugin",
+  "version": "14.0.0",
+  "private": true,
+  "description": "Stands in for @semantic-release/npm, which Scrigno never loads (see .releaserc.json) and which brings all of npm along."
+}
