@@ -286,7 +286,9 @@ fn openssh_logs_in_with_every_other_kind_of_key() {
         if kind == KeyGenType::Ed25519 || (kind == KeyGenType::PostQuantum && !openssh_knows_post_quantum_keys()) {
             continue;
         }
-        let Some(server) = Setup::start(&format!("{kind:?}"), kind, &["-t", "ed25519"], false) else {
+        // not just the kind: macOS takes `Rsa` and the `rsa` of the test above for one directory
+        let name = format!("client-{kind:?}");
+        let Some(server) = Setup::start(&name, kind, &["-t", "ed25519"], false) else {
             return;
         };
         let person = approves(&server.agent);
