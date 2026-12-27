@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.14.0](https://github.com/gippo-ai/scrigno/compare/v0.13.0...v0.14.0) (2026-12-27)
+
+### Features
+
+* release for Linux on 64-bit ARM ([f91cde2](https://github.com/gippo-ai/scrigno/commit/f91cde25c5d63bb0953dbd761bf2bfcbac0d0da4))
+
 ## [0.13.0](https://github.com/gippo-ai/scrigno/compare/v0.12.1...v0.13.0) (2026-12-27)
 
 ### Features
