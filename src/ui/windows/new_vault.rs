@@ -3,7 +3,6 @@
 use crate::ui::App;
 use crate::ui::state::Nav;
 use crate::ui::widgets::primary_button;
-use crate::vault::{VaultInfo, new_id};
 use eframe::egui;
 
 impl App {
@@ -32,22 +31,8 @@ impl App {
             });
         let name = self.new_vault_name.trim().to_string();
         if create && !name.is_empty() {
-            const COLORS: [[u8; 3]; 5] = [
-                [0x8e, 0x5c, 0xf7],
-                [0x2e, 0xb8, 0x72],
-                [0xf5, 0xa6, 0x23],
-                [0xe5, 0x4b, 0x6a],
-                [0x00, 0xb2, 0xc2],
-            ];
             if let Some(s) = self.session.as_mut() {
-                let color = COLORS[s.data.vaults.len() % COLORS.len()];
-                let id = new_id();
-                s.data.vaults.push(VaultInfo {
-                    id: id.clone(),
-                    name,
-                    color,
-                });
-                self.nav = Nav::Vault(id);
+                self.nav = Nav::Vault(s.data.add_vault(&name));
             }
             self.save();
             self.show_new_vault = false;

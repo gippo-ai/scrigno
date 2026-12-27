@@ -83,7 +83,7 @@ pub fn items_from_csv(text: &str, vault: &str) -> Vec<Item> {
     let cn = col(&["username", "login_username", "nome utente"]);
     let cp = col(&["password", "login_password"]);
     let cno = col(&["notes", "note", "extra"]);
-    let co = col(&["otp", "totp", "login_totp"]);
+    let co = col(&["otp", "totp", "login_totp", "otpauth", "otpsecret"]);
     let mut out = vec![];
     for r in rows.iter().skip(1) {
         let get = |c: Option<usize>| c.and_then(|c| r.get(c)).cloned().unwrap_or_default();
@@ -120,6 +120,22 @@ mod tests {
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].title, "Sito, uno");
         assert_eq!(items[0].password, "p\"w");
+    }
+
+    /// The columns other programs write: the one-time code must not get lost over the name of its own.
+    #[test]
+    fn the_columns_of_other_programs_are_read() {
+        let one = |text: &str| super::items_from_csv(text, "v").remove(0);
+        let apple = one(
+            "Title,URL,Username,Password,Notes,OTPAuth\nShop,https://a.it/,u,p,n,otpauth://totp/a?secret=JBSWY3DP\n",
+        );
+        assert_eq!(
+            (apple.notes.as_str(), apple.otp.as_str()),
+            ("n", "otpauth://totp/a?secret=JBSWY3DP")
+        );
+        let dashlane =
+            one("username,username2,title,password,note,url,category,otpSecret\nu,,Shop,p,n,a.it,,JBSWY3DP\n");
+        assert_eq!((dashlane.title.as_str(), dashlane.otp.as_str()), ("Shop", "JBSWY3DP"));
     }
 
     #[test]

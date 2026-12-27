@@ -120,11 +120,11 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
   answer starts to arrive or the request fails. That keeps later programs out, not one that attached a debugger or
   opened its memory before (where the system lets a program debug others of the same user), and a second request of
   `scrigno mcp` opens it again while the first may still hold its secrets.
-- **Hostile input is tested.** The parsers that read untrusted text or bytes (CSV, `otpauth://` addresses, pasted
-  keys, `agent.toml`, SSH agent messages, damaged vault files) have property tests that run with the normal test
+- **Hostile input is tested.** The parsers that read untrusted text or bytes (CSV and the exports of other
+  password managers, `otpauth://` addresses, pasted keys, `agent.toml`, SSH agent messages, damaged vault files) have property tests that run with the normal test
   suite: they must never panic, and what is exported must import back unchanged. On top of that they are fuzzed with
   coverage guidance (libFuzzer, `fuzz/`): one target for each of the vault file's header, SSH agent messages and
-  requests, `agent.toml`, pasted private keys, CSV, the breach list, command-line references and requests, what an agent sends to `scrigno mcp`,
+  requests, `agent.toml`, pasted private keys, CSV, other managers' exports, the breach list, command-line references and requests, what an agent sends to `scrigno mcp`,
   `otpauth://` addresses, recovery shares, and what the updater reads (GitHub's release description, the archive, the
   signed checksum list, the release notes). CI runs every target nightly, from the corpus earlier runs grew. A hang or
   an out-of-memory counts as a failure, not only a panic; for instance an encrypted key that asks for more than 256
@@ -176,7 +176,7 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
 | 4 | Malware as the same user, vault **locked** | Reads the data directory, queries the keystore | Sees nothing in the vault. But it can usually read the Secret Key: the macOS Keychain may prompt, while on Linux (Secret Service) and Windows (Credential Manager) any process of the user can read it without a prompt. Then this is adversary 2: the master password is all that stands in the way. |
 | 5 | Malware as the same user, vault **unlocked** | Watches the clipboard, talks to the agent socket, screen-scrapes, logs keys | **Largely out of scope.** Core dumps are blocked on Linux and macOS, debugger attach on Linux and macOS release builds, and opening the process to read its memory on Windows; the agent asks the person before each new application or terminal session signs (and says what it is signing). A keylogger or screen reader defeats the whole design. |
 | 6 | Replaces or rewrites the vault file | Swaps in an older copy, edits bytes, truncates | Edits and truncation fail authentication. An older copy is flagged as a rollback (with a keystore; without one the counter sits beside the file and only catches accidents). |
-| 7 | Hostile input | A crafted CSV, `otpauth://` address, pasted key or `agent.toml`; arbitrary bytes on the agent socket; a damaged vault file | Refused or handled without a crash: see "Hostile input is tested". The agent socket is `0600` (on Windows its pipe lets in your account alone). Property tests and nightly fuzzing cover the parsers (see "Hostile input is tested"), not the behaviour built on them. |
+| 7 | Hostile input | A crafted CSV or export of another manager, `otpauth://` address, pasted key or `agent.toml`; arbitrary bytes on the agent socket; a damaged vault file | Refused or handled without a crash: see "Hostile input is tested". The agent socket is `0600` (on Windows its pipe lets in your account alone). Property tests and nightly fuzzing cover the parsers (see "Hostile input is tested"), not the behaviour built on them. |
 | 8 | Supply chain | A malicious dependency or CI change, a tampered release | `cargo deny` (advisories, licenses, sources), actions pinned by commit SHA, `--locked` builds, checksums on releases signed with the release key (what the in-app updater checks), a CycloneDX SBOM per release target. Linux builds are reproducible from any directory and CI checks it; macOS builds only from the same checkout path on an Intel Mac (the release builds both Mac targets there); Windows is not covered. Releases are **not yet code-signed**. |
 | 13 | Gets the backup folder (cloud account, shared disk, stolen drive) | Reads every backup, offline guessing | The same as adversary 1: backups are copies of the sealed file. The names and sizes show when you worked and how often. Deleting backups is within reach of whoever can write the folder. |
 | 12 | Holds some recovery shares, or all of them | Combines them | Fewer than the threshold: nothing. Threshold or more: the Secret Key, which is what a leaked Emergency Kit gives, and still not the vault: the master password is needed. Rotating the Secret Key retires the shares. |
@@ -292,6 +292,8 @@ Stated plainly, so you can weigh them:
 - **Files are owner-only on Unix, not on Windows.** `0600` is a Unix mode; on Windows the files (vault, backups, exports,
   shares, Emergency Kit) get the permissions of the folder they are in, normally your profile. The Emergency Kit is saved
   in plain text into Downloads when you ask, like the shares: move it somewhere safe and delete it there.
+- **A file exported by another password manager is plain text,** and it was on the disk before Scrigno saw it. Scrigno offers to
+  delete it after the import, which removes the file but cannot wipe what an SSD, a backup or a synced folder kept of it.
 - **CSV export is plain text by design**, written with `0600` permissions. Delete it after use. Opening it in a
   spreadsheet can evaluate cells that start with `=`, `+`, `-` or `@`.
 - **`vault.scrigno.v1.bak`**, kept after upgrading from the old format, is protected by the old, weaker

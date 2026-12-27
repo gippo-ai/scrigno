@@ -300,3 +300,34 @@ fn a_key_that_cannot_be_used_says_why() {
     let old = format!("-----BEGIN {kind}-----\nnone\n-----END {kind}-----\n");
     assert!(import(&old, "", "c").unwrap_err().contains("ssh-keygen -p"));
 }
+
+/// RFC 8410, section 10.3: the same key alone and with its public key after it (there with an attribute, left out here).
+#[test]
+fn an_ed25519_key_in_pkcs8_is_imported() {
+    let pem = |der: &[u8]| {
+        use base64::Engine;
+        let body = base64::engine::general_purpose::STANDARD.encode(der);
+        format!("-----BEGIN PRIVATE KEY-----\n{body}\n-----END PRIVATE KEY-----\n")
+    };
+    let seed = data_encoding::HEXLOWER
+        .decode(b"d4ee72dbf913584ad5b6d8f1f769f8ad3afe7c28cbf1d4fbe097a88f44755842")
+        .unwrap();
+    let public = data_encoding::HEXLOWER
+        .decode(b"19bf44096984cdfe8541bac167dc3b96c85086aa30b6b6cb0c5c38ad703166e1")
+        .unwrap();
+    let head = [0x30, 0x2e, 2, 1, 0, 0x30, 5, 6, 3, 0x2b, 0x65, 0x70, 4, 0x22, 4, 0x20];
+    let alone = [&head[..], &seed].concat();
+    let d = import(&pem(&alone), "", "me").unwrap();
+    assert_eq!(d.key_type, "Ed25519");
+    let key = ssh_key::PublicKey::from_openssh(&d.public_key).unwrap();
+    assert_eq!(key.key_data().ed25519().unwrap().0[..], public[..]);
+
+    let mut both = [&alone[..], &[0x81, 0x21, 0], &public].concat();
+    (both[1], both[4]) = (0x51, 1);
+    assert_eq!(import(&pem(&both), "", "me").unwrap().public_key, d.public_key);
+    // damaged: a public key that is not its own, a byte too many, one too few
+    *both.last_mut().unwrap() ^= 1;
+    assert!(import(&pem(&both), "", "").is_err());
+    assert!(import(&pem(&[&alone[..], &[0]].concat()), "", "").is_err());
+    assert!(import(&pem(&alone[..47]), "", "").is_err());
+}

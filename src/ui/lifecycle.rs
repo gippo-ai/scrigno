@@ -156,6 +156,11 @@ impl App {
                 self.settings_tab = crate::ui::state::SettingsTab::Browser;
                 data.settings.browser_enabled = true;
             }
+            "import" => {
+                self.nav = Nav::Settings;
+                self.settings_tab = crate::ui::state::SettingsTab::Data;
+                self.show_import();
+            }
             "generator" => self.gen_open = true,
             "new" => self.show_new_item = true,
             // "item", and the default: the list with an SSH key open

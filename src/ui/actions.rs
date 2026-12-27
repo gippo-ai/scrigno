@@ -13,15 +13,19 @@ use std::time::Instant;
 use zeroize::Zeroizing;
 
 impl App {
-    pub(super) fn save(&mut self) {
+    /// Save the vault, or say why it was not; whether it was.
+    pub(super) fn save(&mut self) -> bool {
+        let mut saved = true;
         if let Some(s) = self.session.as_mut()
             && let Err(e) = s.save()
         {
             self.toast(tf!("Could not save: {e}", "Salvataggio non riuscito: {e}"));
+            saved = false;
         }
         self.sync_agent();
         self.sync_cli();
         self.sync_browser();
+        saved
     }
 
     pub(super) fn sync_agent(&mut self) {
@@ -60,6 +64,7 @@ impl App {
         // everything on screen or typed that belongs to the open vault: windows with keys and shares, half-typed passwords
         self.recovery_ui = None;
         self.restore_ui = None;
+        self.import = Default::default();
         self.cp_current.clear();
         self.cp_new.clear();
         self.cp_new2.clear();

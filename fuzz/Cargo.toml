@@ -32,6 +32,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "import_file"
+path = "fuzz_targets/import_file.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "csv_import"
 path = "fuzz_targets/csv_import.rs"
 test = false

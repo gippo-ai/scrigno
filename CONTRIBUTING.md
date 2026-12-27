@@ -71,7 +71,7 @@ To look at the window without a vault, render it from sample data:
 
 ```sh
 cargo run -- --screenshot docs/screenshot.png --view home
-# options: --view home|item|login|issue|security|ssh|settings|edit|generator|new|menu|approval|browser|browsers|lock|create, --dark,
+# options: --view home|item|login|issue|security|ssh|settings|edit|generator|new|menu|approval|browser|browsers|import|lock|create, --dark,
 #          --size 960x600, --lang it (this run only; the saved choice is untouched)
 #          --ppp 1 (draw at 1x, as on a 1080p monitor, whatever screen the window opens on)
 # use SCRIGNO_HOME=<empty dir> for lock and create, which read the data directory
@@ -100,6 +100,7 @@ src/
 ├── watchtower.rs  security review
 ├── generator/     password generation, strength meter, word lists
 ├── vault/         items, settings, storage, session, CSV, device key, rollback revision, backups
+├── import/        moving in from other password managers: 1PUX, Bitwarden JSON, CSV
 ├── cli/           command line: references, rules (broker), commands (client), MCP server (mcp)
 ├── browser/       logins for the browser extension: addresses, rules (broker), local program (host), connection
 ├── hub/           listening thread, queue and messages shared by the command line and the browser

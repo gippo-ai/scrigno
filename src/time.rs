@@ -22,6 +22,26 @@ pub fn fmt_time(t: i64) -> String {
     fmt_time_in(crate::i18n::lang(), t.saturating_add(local_offset(t)))
 }
 
+/// The day of a Unix timestamp that stands for a date alone (a birthday), read in UTC so that it never shifts.
+pub fn fmt_date(t: i64) -> String {
+    let full = fmt_time_in(crate::i18n::lang(), t);
+    full.split(' ').next().unwrap_or_default().into()
+}
+
+/// The Unix timestamp of a moment written `2024-02-29T13:05:07.123Z`, always in UTC. Anything else is `None`.
+pub fn parse_iso(text: &str) -> Option<i64> {
+    let text = text.strip_suffix('Z')?;
+    let (date, time) = text.split_once('T')?;
+    let time = time.split('.').next()?;
+    let parts = |s: &str, by: char| -> Option<[i64; 3]> {
+        let all: Option<Vec<i64>> = s.split(by).map(|p| p.parse::<u16>().ok().map(i64::from)).collect();
+        all?.try_into().ok()
+    };
+    let ([y, m, d], [h, min, s]) = (parts(date, '-')?, parts(time, ':')?);
+    let good = (1..=12).contains(&m) && (1..=31).contains(&d) && h < 24 && min < 60 && s <= 60;
+    good.then(|| days_from_civil(y, m, d) * 86400 + h * 3600 + min * 60 + s)
+}
+
 /// How far local time is ahead of UTC at the moment `t`, in seconds; 0 when the system cannot say.
 #[cfg(unix)]
 fn local_offset(t: i64) -> i64 {
@@ -74,7 +94,6 @@ fn local_offset(t: i64) -> i64 {
 
 /// Days from 1970-01-01 to a date of the proleptic Gregorian calendar (the inverse of the conversion in `fmt_time_in`;
 /// both are the "civil" algorithms from Howard Hinnant's date library notes).
-#[cfg(any(windows, test))]
 fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     let y = if m <= 2 { y - 1 } else { y };
     let era = y.div_euclid(400);
@@ -109,6 +128,25 @@ fn fmt_time_in(lang: crate::i18n::Lang, t: i64) -> String {
 mod tests {
     use super::*;
     use crate::i18n::Lang;
+
+    #[test]
+    fn a_written_moment_is_read_back() {
+        assert_eq!(parse_iso("2024-02-29T13:05:00.000Z"), Some(1_709_211_900));
+        assert_eq!(parse_iso("1970-01-01T00:00:00Z"), Some(0));
+        for bad in [
+            "",
+            "Z",
+            "2024-02-29",
+            "2024-13-01T00:00:00Z",
+            "2024-02-29T13:05Z",
+            "2024-02-29T25:00:00Z",
+            "a-b-cTd:e:fZ",
+        ] {
+            assert_eq!(parse_iso(bad), None, "{bad}");
+        }
+        assert_eq!(fmt_date(1_709_211_900), "2024-02-29");
+        assert_eq!(fmt_date(i64::MIN), fmt_date(i64::MIN), "no overflow");
+    }
 
     #[test]
     fn dates_follow_the_language() {

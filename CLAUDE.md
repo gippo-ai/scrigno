@@ -9,7 +9,7 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
 - `cargo run --release` - launch the app
 - `cargo test` - unit + end-to-end tests (fast once built)
 - `cargo run -- --screenshot docs/screenshot.png --view home` - render the UI from `demo::sample()` and exit; never touches a real vault.
-  `--view home|item|login|issue|security|ssh|settings|edit|generator|new|menu|approval|cli|browser|browsers|lock|create|updates|update`, `--dark`, `--size 960x600`,
+  `--view home|item|login|issue|security|ssh|settings|edit|generator|new|menu|approval|cli|browser|browsers|import|lock|create|updates|update`, `--dark`, `--size 960x600`,
   `--lang it` pick what to draw, `--ppp 1` draws at 1x (a 1080p monitor) whatever screen the window opens on (by default
   the picture has the scale of that screen, so check crispness with `--ppp 1`). `lock` and `create` read the data dir (account hint, "a vault exists"): run them with `SCRIGNO_HOME=<empty dir>`
 - `SCRIGNO_HOME=<dir> cargo run` - use a throwaway data dir instead of the real vault
@@ -97,6 +97,8 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
   widen that, the folder is the user's. A backup is made only from a file `Session::can_open` accepts. Restore keeps the old vault
   as `vault.scrigno.before-restore` and never touches the revision record (the rollback warning decides). `backup::due` is the one
   rule for when to back up; `ui/backup.rs` only calls it.
+- Import (`src/import/`): the file is untrusted and is told apart by its contents, not its name. Never drop anything in silence: a value of an
+  unknown kind becomes a field, and what has no place is counted in `LeftOut` and shown. `merge::content` decides when an item is already there.
 - Breach check (`src/breach.rs`): offline only, never add a network call here. The list is untrusted input (bounded line reads,
   step cap, errors not panics); only SHA-1 hex of a password is ever held, in `Zeroizing`. Results are cleared at lock.
 - `Session::save` takes `&mut self` and bumps `VaultData::revision`; `vault/revision.rs` keeps the newest revision seen

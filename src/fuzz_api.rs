@@ -68,6 +68,11 @@ pub fn csv_import(data: &[u8]) {
     }
 }
 
+/// A file exported by another password manager: every item in it is added or said to be there.
+pub fn import_file(data: &[u8]) {
+    crate::import::fuzz(data);
+}
+
 /// A raw message to the SSH agent's socket.
 pub fn agent_message(data: &[u8]) {
     crate::ssh::agent::fuzz::message(data);

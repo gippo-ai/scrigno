@@ -78,7 +78,8 @@ The name is Italian for *casket*. The interface is in English, and in Italian to
 - **Recovery**: an Emergency Kit, Secret Key shares you can give to people you trust (Shamir's secret sharing, any
   *k* of *n*), and Secret Key rotation that retires old kits and shares.
 - **Backups, import and export**: verified copies of the sealed vault in a folder you choose, restorable on a new
-  machine; CSV import and export of logins; OpenSSH and PKCS#8 key export.
+  machine; import from 1Password (1PUX), Bitwarden (JSON) and CSV files; CSV export of logins; OpenSSH and
+  PKCS#8 key export.
 - **Updates**: **Settings → General → Check now** asks GitHub for a newer release (a daily check is there too, off by
   default) and shows its notes. **Install** downloads it, checks the release signature and the archive's SHA-256,
   replaces the program and offers to restart; nothing changes if a check fails.
@@ -135,7 +136,7 @@ Dock. The app is signed ad hoc: the Keychain asks again for access to the Secret
 1. **Create a local vault.** Choose an alias and a master password. Scrigno then shows your
    **Emergency Kit** with the Secret Key. Save or print it and keep it somewhere safe: without the master password
    *and* the Secret Key the vault cannot be opened, and nobody can reset them for you.
-2. **Add items** with **New item** (`⌘N`), or import logins from a CSV file in **Settings → Data**.
+2. **Add items** with **New item** (`⌘N`), or [bring them over](#move-from-another-password-manager) from another manager.
 3. **Set up recovery** in **Settings → Recovery**: a backup folder under **Backup**, and optionally Secret Key shares for people
    you trust under **Account recovery**.
 4. **Choose your language** in **Settings → General** or on the lock screen.
@@ -192,6 +193,18 @@ such as `accounts.example.com` must be saved too. If nothing happens on a page y
 before you add it: it may be a look-alike. Dia looks for local programs in Chrome's folder, so connecting or disconnecting
 one of the two does the same to the other. On macOS keep Scrigno in the Applications folder: the system may stop a
 browser from starting programs that are in Documents, Desktop or Downloads.
+
+## Move from another password manager
+
+1. Export from the other program. In 1Password: **File → Export**, format 1PUX. In Bitwarden: **Export vault**, format
+   `.json` (not the encrypted one). Apple Passwords, browsers and most other managers export a CSV file.
+2. In **Settings → Data** drop the file on the window, or type its path, and read it. Scrigno shows what is in it.
+3. Add it. Vaults keep their names, Bitwarden's folders become tags, and an item that is already there is not added again.
+4. Check that everything arrived, then delete the exported file: **it holds every secret in plain text**.
+
+1PUX and JSON bring everything Scrigno has a place for: logins, one-time codes, cards, identities, notes, SSH keys, custom
+fields, tags and old passwords. Other kinds of item become secure notes that keep every field. CSV brings logins only.
+Attached files and passkeys are not imported, and the window says how many there are.
 
 ## Configuration
 

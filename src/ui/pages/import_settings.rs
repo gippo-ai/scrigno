@@ -1,0 +1,164 @@
+//! The "import" and "export" cards of the settings.
+
+use super::{setting_row, settings_card};
+use crate::import::Found;
+use crate::ui::import::{ImportUi, Step, contents};
+use crate::ui::theme::{danger, good, ink, muted, semibold, warn};
+use crate::ui::widgets::{check_box, combo_box, primary_button, tonal_button};
+use crate::vault::{VaultInfo, data_dir};
+use eframe::egui::{self, RichText};
+
+fn small(text: impl Into<String>) -> RichText {
+    RichText::new(text).size(12.0).color(muted())
+}
+
+fn said(ui: &mut egui::Ui, message: Option<&(bool, String)>) {
+    if let Some((ok, m)) = message {
+        ui.label(RichText::new(m).color(if *ok { good() } else { danger() }));
+    }
+}
+
+pub(super) fn import_cards(ui: &mut egui::Ui, state: &mut ImportUi, vaults: &[VaultInfo]) -> Option<Step> {
+    let mut step = None;
+    settings_card(
+        ui,
+        t!(
+            "Import from another password manager",
+            "Importa da un altro gestore di password"
+        ),
+        |ui| {
+            ui.label(small(t!(
+                "Reads the file exported by 1Password (1PUX) or Bitwarden (JSON, not encrypted), or a CSV file such as those \
+                 of Apple Passwords, browsers and other managers. You see what is in it before anything is added.",
+                "Legge il file esportato da 1Password (1PUX) o Bitwarden (JSON non cifrato), oppure un file CSV come quelli di \
+                 Password di Apple, dei browser e di altri gestori. Vedi cosa contiene prima che venga aggiunto qualcosa."
+            )));
+            let dropped = ui.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf()));
+            if let Some(path) = dropped {
+                state.path = path.display().to_string();
+                step = Some(Step::Read);
+            }
+            ui.horizontal(|ui| {
+                let hint = t!(
+                    "path of the file, or drop it here",
+                    "percorso del file, oppure trascinalo qui"
+                );
+                let edit = egui::TextEdit::singleline(&mut state.path)
+                    .hint_text(hint)
+                    .desired_width(320.0);
+                let typed = ui.add(edit);
+                if typed.changed() {
+                    // what was read is of another file
+                    state.found = None;
+                }
+                let enter = typed.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                let ready = !state.path.trim().is_empty();
+                let read = ui.add_enabled_ui(ready, |ui| tonal_button(ui, None, t!("Read the file", "Leggi il file")));
+                if ready && (enter || read.inner.clicked()) {
+                    step = Some(Step::Read);
+                }
+            });
+            if let Some(found) = &state.found {
+                summary(ui, found);
+                if found.groups.iter().any(|g| !g.name.is_empty()) {
+                    check_box(
+                        ui,
+                        &mut state.keep_vaults,
+                        t!(
+                            "Keep its vaults: each item goes into the one with the same name, made if it is not there",
+                            "Mantieni i suoi archivi: ogni elemento va in quello con lo stesso nome, creato se non c'è"
+                        ),
+                    );
+                } else {
+                    state.keep_vaults = false;
+                }
+                if !state.keep_vaults && vaults.len() > 1 {
+                    let into = vaults.iter().find(|v| v.id == state.into).unwrap_or(&vaults[0]);
+                    let shown = into.name.clone();
+                    setting_row(ui, t!("Add to the vault", "Aggiungi all'archivio"), |ui| {
+                        combo_box("import-into").selected_text(shown).show_ui(ui, |ui| {
+                            for v in vaults {
+                                ui.selectable_value(&mut state.into, v.id.clone(), &v.name);
+                            }
+                        });
+                    });
+                }
+                ui.horizontal(|ui| {
+                    if primary_button(ui, t!("Add to Scrigno", "Aggiungi a Scrigno")).clicked() {
+                        step = Some(Step::Add);
+                    }
+                    if ui.button(t!("Cancel", "Annulla")).clicked() {
+                        step = Some(Step::Cancel);
+                    }
+                });
+            }
+            said(ui, state.message.as_ref());
+            if let Some(path) = &state.leftover {
+                ui.label(RichText::new(t!(
+                    "The file you imported holds your secrets in plain text. Check that everything is here, then delete it.",
+                    "Il file importato contiene i tuoi segreti in chiaro. Controlla che ci sia tutto, poi eliminalo."
+                )).color(warn()));
+                ui.label(small(path.display().to_string()));
+                if tonal_button(ui, None, t!("Delete the file for good", "Elimina il file per sempre")).clicked() {
+                    step = Some(Step::DeleteFile);
+                }
+            }
+        },
+    );
+    settings_card(ui, t!("Export", "Esporta"), |ui| {
+        let label = t!(
+            "Export logins as CSV (not encrypted) to Downloads",
+            "Esporta i login in CSV (non cifrato) nei Download"
+        );
+        if ui.button(label).clicked() {
+            step = Some(Step::Export);
+        }
+        said(ui, state.export_message.as_ref());
+        let vault = data_dir().join("vault.scrigno");
+        ui.label(small(tf!(
+            "Encrypted vault: {}",
+            "Archivio cifrato: {}",
+            vault.display()
+        )));
+    });
+    step
+}
+
+fn summary(ui: &mut egui::Ui, found: &Found) {
+    ui.add_space(4.0);
+    ui.label(RichText::new(found.source.label()).family(semibold()).color(ink()));
+    ui.label(RichText::new(contents(found)).color(ink()));
+    let left = found.left_out;
+    let mut lost = |n: usize, one: &str, many: String| {
+        if n > 0 {
+            ui.label(RichText::new(if n == 1 { one.to_string() } else { many }).color(warn()));
+        }
+    };
+    let n = left.files;
+    lost(
+        n,
+        t!("1 attached file is not imported", "1 file allegato non viene importato"),
+        tf!(
+            "{n} attached files are not imported",
+            "{n} file allegati non vengono importati"
+        ),
+    );
+    let n = left.passkeys;
+    lost(
+        n,
+        t!("1 passkey is not imported", "1 passkey non viene importata"),
+        tf!("{n} passkeys are not imported", "{n} passkey non vengono importate"),
+    );
+    let n = left.keys;
+    lost(
+        n,
+        t!(
+            "1 SSH key is of a kind Scrigno cannot use: it is kept as a secure note",
+            "1 chiave SSH è di un tipo che Scrigno non può usare: viene conservata come nota sicura"
+        ),
+        tf!(
+            "{n} SSH keys are of a kind Scrigno cannot use: they are kept as secure notes",
+            "{n} chiavi SSH sono di un tipo che Scrigno non può usare: vengono conservate come note sicure"
+        ),
+    );
+}

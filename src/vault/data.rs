@@ -107,6 +107,23 @@ impl VaultData {
             recovery: None,
         }
     }
+    /// Make a vault called `name`, in the next of a few colours, and give its identifier.
+    pub fn add_vault(&mut self, name: &str) -> String {
+        const COLORS: [[u8; 3]; 5] = [
+            [0x8e, 0x5c, 0xf7],
+            [0x2e, 0xb8, 0x72],
+            [0xf5, 0xa6, 0x23],
+            [0xe5, 0x4b, 0x6a],
+            [0x00, 0xb2, 0xc2],
+        ];
+        let id = new_id();
+        self.vaults.push(VaultInfo {
+            id: id.clone(),
+            name: name.into(),
+            color: COLORS[self.vaults.len() % COLORS.len()],
+        });
+        id
+    }
     pub fn vault_name(&self, id: &str) -> String {
         self.vaults
             .iter()

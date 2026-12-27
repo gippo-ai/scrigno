@@ -17,6 +17,7 @@ mod cli;
 mod clipboard;
 mod detail;
 mod icons;
+mod import;
 mod items;
 mod lifecycle;
 mod pages;
@@ -140,8 +141,7 @@ pub struct App {
     show_secret_key: bool,
     confirm_forget: bool,
     settings_tab: state::SettingsTab,
-    csv_path: String,
-    csv_msg: Option<(bool, String)>,
+    import: import::ImportUi,
     // housekeeping
     clipboard: Option<arboard::Clipboard>,
     copied: Option<(Zeroizing<String>, Activity)>,
@@ -251,8 +251,7 @@ impl App {
             show_secret_key: false,
             confirm_forget: false,
             settings_tab: state::SettingsTab::default(),
-            csv_path: String::new(),
-            csv_msg: None,
+            import: Default::default(),
             clipboard: None,
             copied: None,
             toast: None,

@@ -1,12 +1,14 @@
 //! SSH key creation, import, export and signing.
 
 use crate::vault::{KeyGenType, SshData};
+use base64::Engine;
 use getrandom::SysRng;
 use rsa::rand_core::UnwrapErr;
 use rsa::sha2;
 use ssh_encoding::Encode;
-use ssh_key::private::{KeypairData, RsaKeypair};
+use ssh_key::private::{Ed25519Keypair, KeypairData, RsaKeypair};
 use ssh_key::{Algorithm, EcdsaCurve, HashAlg, LineEnding, PrivateKey};
+use zeroize::Zeroizing;
 
 /// RSA sizes offered and accepted (strings "RSA <2048-bit" / "RSA >4096-bit" mark the rest unsupported).
 pub const RSA_SIZES: [u32; 3] = [2048, 3072, 4096];
@@ -69,6 +71,30 @@ pub fn generate(kind: KeyGenType, rsa_bits: u32, comment: &str) -> Result<SshDat
     ssh_data(&key)
 }
 
+/// The seed of an Ed25519 key in PKCS#8 (RFC 8410, section 7). Its DER has one form, with the public key after it or not,
+/// so the bytes around the seed are compared as they are: anything else is not such a key.
+fn pkcs8_ed25519(text: &str) -> Option<Zeroizing<[u8; 32]>> {
+    const ALONE: [u8; 16] = [0x30, 0x2e, 2, 1, 0, 0x30, 5, 6, 3, 0x2b, 0x65, 0x70, 4, 0x22, 4, 0x20];
+    const WITH_PUBLIC: [u8; 16] = [0x30, 0x51, 2, 1, 1, 0x30, 5, 6, 3, 0x2b, 0x65, 0x70, 4, 0x22, 4, 0x20];
+    const PUBLIC: [u8; 3] = [0x81, 0x21, 0];
+    let body = text
+        .trim()
+        .strip_prefix("-----BEGIN PRIVATE KEY-----")?
+        .strip_suffix("-----END PRIVATE KEY-----")?;
+    let body: Zeroizing<String> = Zeroizing::new(body.split_whitespace().collect());
+    let der = Zeroizing::new(base64::engine::general_purpose::STANDARD.decode(body.as_bytes()).ok()?);
+    let (head, rest) = der.split_first_chunk::<16>()?;
+    let (seed, after) = rest.split_first_chunk::<32>()?;
+    let seed = Zeroizing::new(*seed);
+    let good = match *head {
+        ALONE => after.is_empty(),
+        // the public key must be this seed's, or the file is damaged
+        WITH_PUBLIC => after.strip_prefix(&PUBLIC) == Some(&Ed25519Keypair::from_seed(&seed).public.0[..]),
+        _ => false,
+    };
+    good.then_some(seed)
+}
+
 /// Import an OpenSSH, PKCS#8 or PKCS#1 private key, decrypting it with a passphrase if needed.
 pub fn import(text: &str, passphrase: &str, comment: &str) -> Result<SshData, String> {
     let text = text.trim();
@@ -99,16 +125,20 @@ pub fn import(text: &str, passphrase: &str, comment: &str) -> Result<SshData, St
     } else if text.contains("BEGIN RSA PRIVATE KEY") || text.contains("BEGIN PRIVATE KEY") {
         use rsa::pkcs1::DecodeRsaPrivateKey;
         use rsa::pkcs8::DecodePrivateKey;
-        let r = rsa::PrivateKey::from_pkcs1_pem(text)
-            .or_else(|_| rsa::PrivateKey::from_pkcs8_pem(text))
-            .map_err(|_| {
-                t!(
-                    "Unsupported format: only RSA in PKCS#1/PKCS#8, or OpenSSH",
-                    "Formato non supportato: solo RSA in PKCS#1/PKCS#8, oppure OpenSSH"
-                )
-                .to_string()
-            })?;
-        PrivateKey::from(RsaKeypair::try_from(r).map_err(|e| e.to_string())?)
+        if let Some(seed) = pkcs8_ed25519(text) {
+            PrivateKey::from(Ed25519Keypair::from_seed(&seed))
+        } else {
+            let r = rsa::PrivateKey::from_pkcs1_pem(text)
+                .or_else(|_| rsa::PrivateKey::from_pkcs8_pem(text))
+                .map_err(|_| {
+                    t!(
+                        "Unsupported format: only RSA in PKCS#1/PKCS#8, Ed25519 in PKCS#8, or OpenSSH",
+                        "Formato non supportato: solo RSA in PKCS#1/PKCS#8, Ed25519 in PKCS#8, oppure OpenSSH"
+                    )
+                    .to_string()
+                })?;
+            PrivateKey::from(RsaKeypair::try_from(r).map_err(|e| e.to_string())?)
+        }
     } else if text.contains("ENCRYPTED PRIVATE KEY") {
         return Err(t!(
             "Encrypted PKCS#8 keys are not supported: convert it to OpenSSH format",

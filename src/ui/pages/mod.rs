@@ -8,6 +8,7 @@ mod home;
 mod home_facts;
 mod home_list;
 mod home_overview;
+mod import_settings;
 mod recovery_settings;
 mod settings;
 mod ssh_agent;

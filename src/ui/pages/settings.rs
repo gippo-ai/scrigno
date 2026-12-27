@@ -11,9 +11,7 @@ use crate::ui::widgets::segmented;
 use crate::ui::widgets::tonal_button;
 use crate::ui::widgets::{check_box, shortcut};
 use crate::ui::widgets::{combo_box, language_combo};
-use crate::vault::{
-    ApprovalDuration, AuthModel, CAPTURE_PROTECTION, CLIPBOARD_CLEAR_SECS, KeyGenType, csv, data_dir, write_private,
-};
+use crate::vault::{ApprovalDuration, AuthModel, CAPTURE_PROTECTION, CLIPBOARD_CLEAR_SECS, KeyGenType};
 use eframe::egui::{self, RichText};
 
 impl App {
@@ -90,8 +88,7 @@ impl App {
         let backup_msg = self.backup_msg.clone();
         let confirm_delete = self.backup_confirm_delete;
         let mut change_pw = false;
-        let mut export_csv = false;
-        let mut import_csv = false;
+        let mut import_step = None;
         // (vault id, new name, whether typing is over and the name is to be saved)
         let mut rename: Option<(String, String, bool)> = None;
         let mut delete_vault: Option<String> = None;
@@ -102,9 +99,8 @@ impl App {
         let mut appearance = self.appearance;
         let mut language = crate::i18n::lang();
         let cp_msg = self.cp_msg.clone();
-        let csv_msg = self.csv_msg.clone();
-        let (cp_current, cp_new, cp_new2, csv_path) = (
-            &mut self.cp_current, &mut self.cp_new, &mut self.cp_new2, &mut self.csv_path,
+        let (cp_current, cp_new, cp_new2, import) = (
+            &mut self.cp_current, &mut self.cp_new, &mut self.cp_new2, &mut self.import,
         );
         egui::ScrollArea::vertical().id_salt(("settings",tab)).content_margin(egui::Margin { left: 0, right: 0, top: 0, bottom: 28 }).show(ui, |ui| {
             let st = &mut settings;
@@ -224,22 +220,7 @@ impl App {
                         }
                         ui.label(RichText::new(t!("A vault can be deleted only when it is empty. Its name matters to the SSH agent's configuration file.", "Un archivio si può eliminare solo quando è vuoto. Il nome conta per il file di configurazione dell'agente SSH.")).size(12.0).color(muted()));
                     });
-                    settings_card(ui, t!("Import and export", "Importa ed esporta"), |ui| {
-                        ui.label(RichText::new(t!("CSV file with columns: title, url, username, password, notes, otp", "File CSV con colonne: title, url, username, password, notes, otp")).size(12.0).color(muted()));
-                        ui.horizontal(|ui| {
-                            ui.add(egui::TextEdit::singleline(csv_path).hint_text(t!("path of the .csv file to import", "percorso del file .csv da importare")).desired_width(320.0));
-                            if tonal_button(ui, None, t!("Import logins", "Importa login")).clicked() {
-                                import_csv = true;
-                            }
-                        });
-                        if ui.button(t!("Export logins as CSV (not encrypted) to Downloads", "Esporta i login in CSV (non cifrato) nei Download")).clicked() {
-                            export_csv = true;
-                        }
-                        if let Some((ok, m)) = &csv_msg {
-                            ui.label(RichText::new(m).color(if *ok { good() } else { danger() }));
-                        }
-                        ui.label(RichText::new(tf!("Encrypted vault: {}", "Archivio cifrato: {}", data_dir().join("vault.scrigno").display())).size(12.0).color(muted()));
-                    });
+                    import_step = super::import_settings::import_cards(ui, import, &vaults);
                 }
                 Browser => browser_choice = super::browser_settings::browser_card(ui, st, &browser_view),
                 Developer => {
@@ -414,41 +395,11 @@ impl App {
                 }
             });
         }
-        if export_csv {
-            self.csv_msg = Some(match crate::ui::screens::export_dir() {
-                Ok(dir) => {
-                    let path = dir.join(t!("Scrigno - export.csv", "Scrigno - esportazione.csv"));
-                    let out = zeroize::Zeroizing::new(csv::export_logins(&s.data.items));
-                    match write_private(&path, &out) {
-                        Ok(_) => (true, tf!("Exported to {}", "Esportato in {}", path.display())),
-                        Err(e) => (false, e.to_string()),
-                    }
-                }
-                Err(e) => (false, e),
-            });
-        }
-        if import_csv {
-            let vault = s.data.vaults[0].id.clone();
-            self.csv_msg = Some(match std::fs::read_to_string(self.csv_path.trim()) {
-                Ok(text) => {
-                    let items = csv::items_from_csv(&text, &vault);
-                    let n = items.len();
-                    s.data.items.extend(items);
-                    dirty = true;
-                    (
-                        n > 0,
-                        if n == 1 {
-                            t!("1 login imported", "1 login importato").into()
-                        } else {
-                            tf!("{n} logins imported", "{n} login importati")
-                        },
-                    )
-                }
-                Err(e) => (false, e.to_string()),
-            });
-        }
         if dirty {
             self.save();
+        }
+        if let Some(step) = import_step {
+            self.import_step(step);
         }
     }
 }

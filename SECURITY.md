@@ -21,7 +21,7 @@ Only the latest release is supported: fixes land there.
 - Anything that lets someone without the master password **and** the Secret Key read a vault.
 - Anything that corrupts or silently alters a vault, or defeats its integrity checks (tampering, downgrade, rollback).
 - Secrets that leak outside the places the threat model names (logs, files, clipboard history, other processes).
-- Crashes or hangs on hostile input: a CSV, an `otpauth://` address, a pasted key, `agent.toml`, bytes on the
+- Crashes or hangs on hostile input: a CSV or another manager's export, an `otpauth://` address, a pasted key, `agent.toml`, bytes on the
   SSH agent socket.
 - SSH agent approvals that can be bypassed or confused.
 - Supply-chain weaknesses in the build and release pipeline.
