@@ -26,7 +26,7 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
   CycloneDX SBOMs, as the release `notices` job writes them; needs `cargo install --locked cargo-about --features cli`
   and `cargo install --locked cargo-cyclonedx`. A licence added to `deny.toml` must be added to `about.toml` too
 - `bash scripts/repro-build.sh [target]` - release build with normalised paths, the same one the release job runs;
-  Linux output is identical from any checkout path (CI checks it in `security.yml`), macOS only from the same path
+  Linux and Windows output is identical from any checkout path (CI checks it in `security.yml`), macOS only from the same path
   on an Intel Mac (the release builds both Mac targets on `macos-15-intel`).
 - `node tests/extension/run.mjs target/debug/scrigno` (after `cargo build`) - the browser extension in a real Chrome with a temporary profile
   and a stand-in app; run it after touching `extension/`, `src/browser/` or `src/hub/`. `SCRIGNO_TEST_CHROME=<path>` picks the browser

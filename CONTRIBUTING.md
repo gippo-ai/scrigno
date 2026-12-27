@@ -172,7 +172,7 @@ advisories daily.
 
 Each push to `main` runs the full CI, then [semantic-release](https://semantic-release.gitbook.io) reads the commits
 since the last tag. A release updates `CHANGELOG.md` and the version, tags `vX.Y.Z`, and attaches binaries for
-macOS (Apple Silicon and Intel), Linux on x86_64 and 64-bit ARM (reproducible byte for byte) and Windows x86_64, with a `SHA256SUMS` file,
+macOS (Apple Silicon and Intel), Linux on x86_64 and 64-bit ARM and Windows x86_64 (these three reproducible byte for byte), with a `SHA256SUMS` file,
 a CycloneDX SBOM per target and build provenance attestations. Every archive carries the licence notices of the crates
 compiled into it, written by `scripts/third-party.sh` from `about.toml` and `about.hbs` (cargo-about). Release jobs use no caches, on purpose.
 

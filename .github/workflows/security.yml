@@ -83,17 +83,20 @@ jobs:
 
   reproducible:
     name: Reproducible build (${{ matrix.os }})
-    # Builds each Linux release binary twice, from two different directories, and compares the bytes. Not part of
+    # Builds each Linux and Windows release binary twice, from two different directories, and compares the bytes. Not part of
     # the release gate: a mismatch is a finding to investigate, not a reason to hold back a fix.
     if: github.event_name != 'pull_request'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, ubuntu-22.04-arm] # the runners the Linux releases are built on
+        os: [ubuntu-22.04, ubuntu-22.04-arm, windows-latest] # the runners these releases are built on
     timeout-minutes: 60
     permissions:
       contents: read
+    defaults:
+      run:
+        shell: bash # on Windows too
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -103,12 +106,35 @@ jobs:
           cache: "false"
       - name: Build from two different directories
         run: |
-          for dir in "$RUNNER_TEMP/first" "$RUNNER_TEMP/elsewhere/much/deeper"; do
+          mkdir -p "$RUNNER_TEMP/out"
+          exe=scrigno
+          if [[ "$RUNNER_OS" == "Windows" ]]; then exe=scrigno.exe; fi
+          for name in first elsewhere/much/deeper; do
+            dir="$RUNNER_TEMP/$name"
             mkdir -p "$dir"
-            git archive HEAD | tar -x -C "$dir"
+            git archive HEAD | (cd "$dir" && tar -x)
             (cd "$dir" && bash scripts/repro-build.sh)
+            cp "$dir/target/release/$exe" "$RUNNER_TEMP/out/${name%%/*}"
           done
       - name: Compare
         run: |
-          sha256sum "$RUNNER_TEMP/first/target/release/scrigno" "$RUNNER_TEMP/elsewhere/much/deeper/target/release/scrigno"
-          cmp "$RUNNER_TEMP/first/target/release/scrigno" "$RUNNER_TEMP/elsewhere/much/deeper/target/release/scrigno"
+          cd "$RUNNER_TEMP/out"
+          sha256sum first elsewhere
+          cmp first elsewhere
+      - name: The program starts
+        # the tests run a debug build: this is the only place that starts the program as it is released
+        run: |
+          exe="$RUNNER_TEMP/first/target/release/scrigno"
+          status=0
+          SCRIGNO_HOME="$RUNNER_TEMP/empty" "$exe" status || status=$?
+          # 3: it ran, and says that the app is not open
+          [[ "$status" == 3 ]] || { echo "exit status $status, not 3"; exit 1; }
+      - name: Nothing of this machine is in it
+        # both builds share the home folder, so comparing them does not show that its path was left in
+        run: |
+          home="${USERPROFILE:-$HOME}"
+          if grep -aqF -- "$home" "$RUNNER_TEMP/out/first"; then
+            echo "the program holds the path $home"
+            grep -aoF -- "$home" "$RUNNER_TEMP/out/first" | wc -l
+            exit 1
+          fi

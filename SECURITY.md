@@ -41,7 +41,8 @@ repository is public, releases also carry build provenance attestations
 
 To check that a binary was built from the published source, rebuild it from the tag and compare. On Linux the
 build is reproducible from any directory; on macOS only from the same checkout path, on an Intel Mac like
-the release runner (see the header of `scripts/repro-build.sh`); Windows builds are not covered.
+the release runner; on Windows from any directory, with the same version of the Visual Studio Build Tools (see the
+header of `scripts/repro-build.sh`).
 
 ```sh
 git clone https://github.com/gippo-ai/scrigno.git && cd scrigno && git checkout v<version>

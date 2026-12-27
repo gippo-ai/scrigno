@@ -149,15 +149,11 @@ jobs:
         # so the binary reports the version it is released as; not committed from here
         run: bash scripts/set-version.sh "$VERSION"
       - name: Build
-        # same sources, same bytes: see scripts/repro-build.sh. Windows is not covered by it yet.
+        # same sources, same bytes: see scripts/repro-build.sh
         run: |
           read -ra targets <<< "$TARGETS"
           for target in "${targets[@]}"; do
-            if [[ "$RUNNER_OS" == "Windows" ]]; then
-              cargo build --release --locked --target "$target"
-            else
-              bash scripts/repro-build.sh "$target"
-            fi
+            bash scripts/repro-build.sh "$target"
           done
       - name: Package
         # one stdlib-only script for every OS: tar.gz on Unix, zip on Windows, LF checksum line
