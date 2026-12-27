@@ -5,16 +5,32 @@
 
 use security_framework::base::Error;
 use security_framework::os::macos::code_signing::{Flags, GuestAttributes, SecCode, SecRequirement};
+use std::fs::Metadata;
+use std::os::unix::fs::MetadataExt;
 
-/// Whether `pid` runs the program that is at `path` now. False when another one is there, when the code was altered since it
-/// started, when it has no signature to compare (possible on Intel only), and when the system cannot say.
+/// `errSecCSUnsigned`
+const UNSIGNED: i32 = -67062;
+
+/// Whether `pid` runs the program that is at `path` now, whose file is in the state `meta`. False when another one is there,
+/// when the code was altered since it started, and when the system cannot say.
+///
+/// An Intel Mac also runs programs without a signature, and linkers leave it out there: this program's own release is one.
+/// With nothing to compare, the file must not have changed since the process started. Elsewhere such a program is not
+/// identified.
 ///
 /// The caller then makes sure that the file it hashed is still the one at `path`, unchanged; moving a file is a change to
 /// it. What is left is a folder above it swapped for another and back within that moment. Whoever could do that runs as the
 /// same user, and can as well start the approved program.
-pub(super) fn is_file_at(pid: i32, path: &str) -> bool {
+pub(super) fn is_file_at(pid: i32, path: &str, meta: &Metadata) -> bool {
+    let unaltered = match signature(pid) {
+        Ok(()) => true,
+        Err(e) if cfg!(target_arch = "x86_64") && e.code() == UNSIGNED => {
+            super::imp::started(pid).is_some_and(|at| (meta.ctime(), meta.ctime_nsec() / 1000) < at)
+        }
+        Err(_) => false,
+    };
     // the system looks at the file where it is now, which is elsewhere if the running program was moved
-    signature(pid).is_ok() && super::program_path(pid) == path
+    unaltered && super::program_path(pid) == path
 }
 
 /// Compare the code the kernel loaded for `pid` with its file.
@@ -85,6 +101,33 @@ mod tests {
         assert_eq!(exe_hash(pid, path), None, "the name is another program's now");
     }
 
+    /// A program without a signature, as linkers make them for Intel.
+    #[cfg(target_arch = "x86_64")]
+    #[test]
+    fn a_program_without_a_signature_is_identified_until_its_file_changes() {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/running-test/unsigned");
+        std::fs::create_dir_all(&dir).unwrap();
+        let (program, spare) = (dir.join("program"), dir.join("spare"));
+        for at in [&program, &spare] {
+            put("/bin/sleep", at);
+            let strip = Command::new("/usr/bin/codesign")
+                .arg("--remove-signature")
+                .arg(at)
+                .status();
+            assert!(strip.unwrap().success());
+        }
+        let path = program.to_str().unwrap();
+        let child = Running(Command::new(&program).arg("60").spawn().unwrap());
+        let pid = child.0.id() as i32;
+        assert_eq!(super::signature(pid).unwrap_err().code(), super::UNSIGNED);
+        assert!(exe_hash(pid, path).is_some());
+
+        // the very same bytes, but put there later: nothing says they are what runs
+        std::fs::rename(&spare, &program).unwrap();
+        assert!(exe_hash(0, path).is_some());
+        assert_eq!(exe_hash(pid, path), None);
+    }
+
     #[test]
     fn moving_a_file_counts_as_a_change_to_it() {
         let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/running-test");
@@ -99,6 +142,15 @@ mod tests {
         std::fs::rename(&here, &there).unwrap();
         std::fs::rename(&there, &here).unwrap();
         assert_ne!(changed(&here), before);
+    }
+
+    #[test]
+    fn a_process_started_after_its_file_was_written() {
+        let me = std::process::id() as i32;
+        let (seconds, micros) = super::super::imp::started(me).unwrap();
+        let file = std::fs::metadata(std::env::current_exe().unwrap()).unwrap();
+        assert!(file.ctime() <= seconds && seconds <= crate::time::now() && micros < 1_000_000);
+        assert_eq!(super::super::imp::started(0), None);
     }
 
     #[test]

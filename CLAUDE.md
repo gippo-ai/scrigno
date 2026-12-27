@@ -18,6 +18,8 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
 - `rustup target add x86_64-pc-windows-msvc && cargo clippy --target x86_64-pc-windows-msvc --all-targets -- -D warnings` -
   checks the Windows build from macOS/Linux (analysis only: it cannot link or run). Do the same for
   `x86_64-unknown-linux-gnu` after touching `#[cfg]` code.
+- `cargo test --target x86_64-apple-darwin` (after `rustup target add`) - the Intel Mac tests on Apple Silicon, through Rosetta. Run it after
+  touching `src/peer/`: Intel programs may have no code signature, this one included
 - `scripts/make-macos-app.sh [--install]` - builds `target/Scrigno.app` (release binary, brand icon, ad-hoc signature) and with
   `--install` copies it to `/Applications` (or `~/Applications`); macOS only
 - `bash scripts/third-party.sh <version> <out-dir> <target>...` - licence notices (cargo-about, `about.toml` + `about.hbs`) and

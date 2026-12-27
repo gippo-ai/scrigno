@@ -252,7 +252,8 @@ Stated plainly, so you can weigh them:
   approved program, or a script run by an approved interpreter, inherits it. The hash is of the file on disk, read
   when the first signing request arrives. On macOS the system is then asked whether the process still runs what is in that
   file, by comparing code signatures: a program replaced after it started, or altered in memory, is not identified and is
-  asked about every time. So is one without any signature, which only an Intel Mac runs. A program of yours that swaps files or folders at the very
+  asked about every time. An Intel Mac also runs programs without any signature (the release for it is one): there the file must not have
+  changed since the program started, and an alteration in memory goes unnoticed. A program of yours that swaps files or folders at the very
   moment of the check can still pass for the approved one, as it could by starting that one. The system names the process that opened the connection: one that hands its connection to another and then becomes an approved
   program is taken for that program.
 - **What the prompt shows about the server is only as good as the client.** The fingerprint is verified (the server's key
