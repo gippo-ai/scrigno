@@ -3,7 +3,7 @@ name = "scrigno"
 version = "0.17.0"
 edition = "2024"
 # the toolchain pinned in rust-toolchain.toml: the only compiler CI builds and tests with
-rust-version = "1.100"
+rust-version = "1.101"
 description = "Local-first password manager with a built-in SSH agent"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/gippo-ai/scrigno"
