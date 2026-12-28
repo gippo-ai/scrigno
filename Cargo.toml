@@ -114,7 +114,7 @@ windows-native-keyring-store = "1.1.0"
 # Named pipes, process and account information for the SSH agent and the command line (`ipc/`, `peer/`, `winuser.rs`),
 # process hardening, sleep, the screen lock and the window in front (`hardening.rs`, `idle.rs`, `screen_lock/`,
 # `foreground/`)
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_Security_Authorization",
