@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.18.0](https://github.com/gippo-ai/scrigno/compare/v0.17.1...v0.18.0) (2026-12-28)
+
+### Features
+
+* **export:** export everything, passkeys included ([1c813ff](https://github.com/gippo-ai/scrigno/commit/1c813fffa8b7c1e77e54b03e94314d89d0b4477b))
+
 ## [0.17.1](https://github.com/gippo-ai/scrigno/compare/v0.17.0...v0.17.1) (2026-12-28)
 
 ### Bug Fixes
