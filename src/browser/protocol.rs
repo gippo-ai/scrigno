@@ -2,6 +2,7 @@
 
 use super::address::Address;
 use super::ceremony::{Asked, Ceremony, Made};
+use super::saving::Typed;
 use crate::hub::Service;
 use crate::hub::wire::Code;
 use serde::{Deserialize, Serialize};
@@ -43,6 +44,9 @@ pub struct Request {
     /// What the page wants of a passkey: then there are no fields to fill.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub passkey: Option<Asked>,
+    /// A login typed in the page, to be saved: then there is nothing to fill in either.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub save: Option<Typed>,
 }
 
 /// One login the person can pick.
@@ -80,6 +84,7 @@ pub struct Question {
     pub want: Vec<Want>,
     pub login: Option<String>,
     pub passkey: Option<Ceremony>,
+    pub save: Option<Typed>,
 }
 
 pub struct Browser;
@@ -106,8 +111,10 @@ impl Service for Browser {
         let no = |code| Err(Box::new(Browser::failure(code, "")));
         let mut want = req.want;
         want.dedup();
-        let page = Address::page(&req.origin)
-            .filter(|_| req.v == VERSION && req.passkey.is_some() == want.is_empty() && want.len() <= 3);
+        // one thing at a time
+        let asks = [!want.is_empty(), req.passkey.is_some(), req.save.is_some()];
+        let one = asks.into_iter().filter(|a| *a).count() == 1;
+        let page = Address::page(&req.origin).filter(|_| req.v == VERSION && one && want.len() <= 3);
         match page {
             None => no(Code::BadRequest),
             Some(_) if !enabled => no(Code::Disabled),
@@ -124,11 +131,17 @@ impl Service for Browser {
                     }
                     Some(Err(code)) => return no(code),
                 };
+                let save = match req.save.map(Typed::check) {
+                    None => None,
+                    Some(Some(typed)) => Some(typed),
+                    Some(None) => return no(Code::BadRequest),
+                };
                 Ok(Question {
                     page,
                     want,
                     login: req.login,
                     passkey,
+                    save,
                 })
             }
         }
@@ -181,6 +194,7 @@ mod tests {
             want: vec![Want::Password],
             login: None,
             passkey: None,
+            save: None,
         };
         assert_eq!(Browser::check(request(), true, false).unwrap_err().code, "locked");
         assert_eq!(Browser::check(request(), false, true).unwrap_err().code, "disabled");
@@ -200,6 +214,31 @@ mod tests {
         let yes = ask(ready, true).unwrap_err();
         assert!(yes.ok && yes.code.is_empty());
         assert_eq!(ask(ready, false).unwrap_err().code, "locked");
+    }
+
+    #[test]
+    fn a_login_to_save_comes_alone_and_its_password_is_never_written_out() {
+        let ask = |save: &str, more: &str, unlocked| {
+            let text = format!(r#"{{"v":1,"origin":"https://a.example","save":{save}{more}}}"#);
+            Browser::check(serde_json::from_str(&text).unwrap(), true, unlocked)
+        };
+        let login = r#"{"username":" anna\u200b ","password":" s3cret "}"#;
+        let q = ask(login, "", true).unwrap();
+        let typed = q.save.as_ref().unwrap();
+        assert_eq!((typed.username.as_str(), typed.password.as_str()), ("anna", " s3cret "));
+        assert!(!format!("{q:?}").contains("s3cret"));
+        assert_eq!(ask(login, "", false).unwrap_err().code, "locked");
+        for more in [r#","want":["password"]"#, r#","passkey":{"kind":"ready"}"#] {
+            assert_eq!(ask(login, more, true).unwrap_err().code, "bad_request");
+        }
+        let long = "x".repeat(5000);
+        for wrong in [
+            r#"{"username":"anna","password":""}"#.to_string(),
+            format!(r#"{{"password":"{long}"}}"#),
+            format!(r#"{{"username":"{long}","password":"a"}}"#),
+        ] {
+            assert_eq!(ask(&wrong, "", true).unwrap_err().code, "bad_request");
+        }
     }
 
     #[test]

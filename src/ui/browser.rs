@@ -5,12 +5,13 @@ use crate::browser::broker::Broker;
 use crate::browser::connect::{Found, Places};
 use crate::browser::passkeys::{Choice, Passkeys};
 use crate::browser::protocol::Browser;
+use crate::browser::saving::{self, Saving};
 use crate::browser::{bundle, endpoint};
 use crate::hub::Hub;
 use crate::hub::wire::Code;
 use crate::ui::App;
 use crate::ui::widgets::PromptClock;
-use crate::ui::windows::PasskeyWindow;
+use crate::ui::windows::{PasskeyWindow, SaveWindow};
 use crate::vault::{ACTIVITY_KEEP, ActivityEntry, data_dir};
 use eframe::egui;
 use std::time::{Duration, Instant};
@@ -27,6 +28,8 @@ pub(super) struct BrowserUi {
     pub picked: Option<(u64, String)>,
     pub passkeys: Passkeys,
     pub passkey_window: PasskeyWindow,
+    pub saving: Saving,
+    pub save_window: SaveWindow,
     /// Whether it was switched on the last time the vault was open.
     enabled: bool,
     bell: crate::foreground::Bell,
@@ -38,7 +41,7 @@ pub(super) struct BrowserUi {
 impl BrowserUi {
     /// Whether the person is being asked about anything.
     pub fn is_waiting(&self) -> bool {
-        self.broker.is_waiting() || self.passkeys.is_waiting()
+        self.broker.is_waiting() || self.passkeys.is_waiting() || self.saving.is_waiting()
     }
 
     /// The vault was locked, or the browser switched off: nothing is waited for any more.
@@ -46,6 +49,8 @@ impl BrowserUi {
         self.broker.lock();
         self.passkeys.lock();
         self.passkey_window.clear();
+        self.saving.lock();
+        self.save_window = SaveWindow::default();
     }
 
     /// The browsers on this computer, looked up again now and then while the settings are open.
@@ -121,8 +126,10 @@ impl App {
         let incoming = ui.hub.take_incoming();
         let mut lines = match self.session.as_ref().filter(|s| s.rollback.is_none()) {
             Some(s) => {
-                let (passkeys, logins) = incoming.into_iter().partition(|r| r.question.passkey.is_some());
+                let (saves, others): (Vec<_>, Vec<_>) = incoming.into_iter().partition(|r| r.question.save.is_some());
+                let (passkeys, logins) = others.into_iter().partition(|r| r.question.passkey.is_some());
                 let mut lines = ui.broker.intake(logins, &s.data);
+                lines.extend(ui.saving.intake(saves, &s.data));
                 lines.extend(ui.passkeys.intake(passkeys, &s.data));
                 lines
             }
@@ -135,12 +142,15 @@ impl App {
         };
         lines.extend(ui.broker.expire());
         lines.extend(ui.passkeys.expire());
+        lines.extend(ui.saving.expire());
         // a password typed for a request that is gone must not stay in memory
         if ui.passkeys.front().map(|p| p.serial) != Some(ui.passkey_window.serial()) {
             ui.passkey_window.clear();
         }
+        // in the order of the windows
         let asked = ui.broker.front().map(|p| p.serial);
-        let on_screen = asked.or_else(|| ui.passkeys.front().map(|p| p.serial));
+        let asked = asked.or_else(|| ui.passkeys.front().map(|p| p.serial));
+        let on_screen = asked.or_else(|| ui.saving.front().map(|p| p.serial));
         if ui.bell.rings(on_screen) {
             self.come_forward(ctx);
         }
@@ -164,6 +174,19 @@ impl App {
         if let Some(e) = done.trouble {
             self.foreground.stay();
             self.toast(tf!("Passkey not used: {e}", "Passkey non usata: {e}"));
+        }
+    }
+
+    /// The person's answer to the login that the browser wants to save.
+    pub(super) fn save_decide(&mut self, choice: saving::Choice) {
+        let Some(s) = self.session.as_mut() else { return };
+        let done = self.browser.saving.decide(choice, s);
+        self.browser.save_window = SaveWindow::default();
+        self.store_browser_activity(done.lines);
+        if let Some(e) = done.trouble {
+            self.foreground.stay();
+            self.toast(tf!("Login not saved: {e}", "Login non salvato: {e}"));
+            self.offer_merge();
         }
     }
 

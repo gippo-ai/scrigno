@@ -75,6 +75,7 @@ impl App {
             want: vec![Want::Username, Want::Password],
             login: None,
             passkey: None,
+            save: None,
         };
         let request = crate::hub::Incoming::detached(question, sample_browser());
         let _ = self.browser.broker.intake(vec![request], data);
@@ -114,9 +115,42 @@ impl App {
             want: vec![],
             login: None,
             passkey: Some(ceremony),
+            save: None,
         };
         let request = crate::hub::Incoming::detached(question, sample_browser());
         let _ = self.browser.passkeys.intake(vec![request], data);
+    }
+
+    /// Queue a login typed in a page: a new one, or a new password for one that is there (`--view save` and
+    /// `--view save-update`).
+    fn show_save_request(&mut self, data: &mut crate::vault::VaultData, update: bool) {
+        use crate::browser::address::Address;
+        use crate::browser::protocol::Question;
+        use crate::browser::saving::Typed;
+        let Some(item) = data.items.iter().find(|i| i.category == Category::Login) else {
+            return;
+        };
+        let address = item.urls.first().filter(|_| update).map(String::as_str);
+        let Some(page) = Address::saved(address.unwrap_or("https://shop.example.com")) else {
+            return;
+        };
+        let typed = Typed {
+            username: if update {
+                item.username.clone()
+            } else {
+                "anna@example.com".into()
+            },
+            password: "a-made-up-password".into(),
+        };
+        let question = Question {
+            page,
+            want: vec![],
+            login: None,
+            passkey: None,
+            save: Some(typed),
+        };
+        let request = crate::hub::Incoming::detached(question, sample_browser());
+        let _ = self.browser.saving.intake(vec![request], data);
     }
 
     /// Sets the window up to show one view of the sample vault in one theme, then close (`--screenshot`).
@@ -199,6 +233,8 @@ impl App {
             "browser" => self.show_browser_request(&mut data),
             "passkey" => self.show_passkey_request(&mut data, false),
             "passkey-new" => self.show_passkey_request(&mut data, true),
+            "save" => self.show_save_request(&mut data, false),
+            "save-update" => self.show_save_request(&mut data, true),
             "passkeys" => {
                 if let Some(i) = data.items.iter_mut().find(|i| i.category == Category::Login) {
                     i.passkeys = crate::demo::passkeys("example.com", &i.username);

@@ -20,6 +20,10 @@ export const PAGES = {
     <input id="next" type="password" autocomplete="new-password">
     <input id="again" type="password" autocomplete="new-password"></form>`,
   register: '<form><input id="full" name="full-name"><input id="a" type="password"><input id="b" type="password"></form>',
+  signup: `<form><input id="full" name="full-name"><input id="mail" type="email"><input id="a" type="password">
+    <input id="b" type="password"></form>`,
+  renew: `<input type="hidden" autocomplete="username" value="anna"><form><input id="now" type="password">
+    <input id="next" type="password"><input id="again" type="password"></form>`,
   framed: '<h1>Welcome</h1><iframe src="OTHER/login"></iframe>',
   customer: '<form><input id="user" placeholder="Codice utente"><input id="password" type="password"></form>',
   discount: '<form><input id="promo" placeholder="Codice sconto"></form>',

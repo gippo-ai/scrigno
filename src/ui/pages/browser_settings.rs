@@ -68,8 +68,8 @@ pub(super) fn browser_card(ui: &mut egui::Ui, st: &mut Settings, view: &View) ->
             ui,
             &mut st.browser_enabled,
             t!(
-                "Fill in logins in the browser, when I ask there",
-                "Compila i login nel browser, quando lo chiedo da lì"
+                "Fill in and save logins in the browser, when I ask there",
+                "Compila e salva i login nel browser, quando lo chiedo da lì"
             ),
         );
         ui.label(small(t!(
@@ -123,6 +123,10 @@ pub(super) fn browser_card(ui: &mut egui::Ui, st: &mut Settings, view: &View) ->
             ui.label(small(t!(
                 "On a login page click Scrigno's icon in the browser's toolbar, or press Alt+Shift+F.",
                 "Su una pagina di accesso premi l'icona di Scrigno nella barra del browser, oppure Alt+Maiusc+F."
+            )));
+            ui.label(small(t!(
+                "To save a login, type it in the page and do the same before you send it.",
+                "Per salvare un login, scrivilo nella pagina e fai lo stesso prima di inviarlo."
             )));
             ui.label(small(t!(
                 "For a passkey do the same first, then press the site's own button.",

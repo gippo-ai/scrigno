@@ -26,9 +26,9 @@ line and the browser run on their own threads (one listener, one per connection)
 | `src/recovery/` | splitting the Secret Key into shares and putting it back: GF(256) arithmetic, Shamir's scheme, the share text format with its integrity check |
 | `src/cli/` | `scrigno read` / `run` / `status` / `mcp`: references, what the command line may see, the rules for asking (`broker`), the commands (`client`), the MCP server for AI agents (`mcp`) |
 | `src/passkey/` | passkeys (WebAuthn): which site a page may name (`rp`), and the authenticator's bytes and signatures (`authenticator`); pure code |
-| `src/browser/` | logins and passkeys for the browser extension: which address may have which login (`address`), the rules for asking (`broker` for logins, `passkeys` for passkeys, whose requests are read by `ceremony`), the local program a browser starts (`host`), connecting a browser to it (`connect`), writing out the extension (`bundle`) |
+| `src/browser/` | logins and passkeys for the browser extension: which address may have which login (`address`), the rules for asking (`broker` for logins to fill in, `saving` for logins to save, `passkeys` for passkeys, whose requests are read by `ceremony`), the local program a browser starts (`host`), connecting a browser to it (`connect`), writing out the extension (`bundle`) |
 | `src/hub/` | what the command line and the browser share: the listening thread and its queue, the message framing, the client's side of an exchange |
-| `extension/` (outside `src/`) | the browser extension, plain JavaScript compiled into the program: `worker.js` asks, `page.js` looks at the page and fills it, `passkeys.js` stands in for the browser's passkey functions, `popup.*` is its small window |
+| `extension/` (outside `src/`) | the browser extension, plain JavaScript compiled into the program: `worker.js` asks, `page.js` looks at the page, fills it and reads the login to save, `passkeys.js` stands in for the browser's passkey functions, `popup.*` is its small window |
 | `src/ipc/` | the local transport of the agent, the command line and the browser: an owner-only Unix socket, or a named pipe that only your account can open (overlapped I/O with deadlines, so read and write timeouts work the same) |
 | `src/peer/` | who is on the other end of a local connection: pid, program path and SHA-256, terminal (logon) session, parent chain; read from the kernel on Unix and from the process APIs on Windows |
 | `src/winuser.rs` | Windows only: which account a process runs as, and the access lists: one gives a pipe to your account alone, one closes the process to your other programs |
@@ -148,6 +148,12 @@ found. That process (`host`) passes the message to `browser.sock` and the answer
 (`App::serve_browser`): `Broker::intake` finds the logins whose address covers the origin, answers at once when it can,
 or queues the request for the approval window. The worker hands the values to a script in the page that asks for them,
 after checking tab, frame and origin. Why: [ADR 0002](adr/0002-browser-fill-on-request.md).
+
+**Login to save** (`src/browser/saving/`): when a password is typed in the page the extension's window asks whether to save it
+or to fill in. To save, the script in the page returns the username and the password to the worker that started it, which
+sends them with the origin the same way as above. `Saving::intake` lists the logins whose address covers the origin and
+queues the request; `Saving::decide` writes the vault (`Session::save_login`) before it answers. Why:
+[ADR 0004](adr/0004-browser-save-on-request.md).
 
 **Passkey request** (`src/browser/passkeys/`): the same gesture puts two scripts in the page's top frame. `standIn`, among the
 page's own scripts, takes the place of `navigator.credentials.create` and `get`; `bridge`, in the extension's world, passes

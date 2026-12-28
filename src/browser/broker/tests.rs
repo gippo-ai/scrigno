@@ -52,6 +52,7 @@ fn ask_as(who: PeerInfo, page: &str, want: &[Want], login: Option<&str>) -> Aske
         want: want.to_vec(),
         login: login.map(Into::into),
         passkey: None,
+        save: None,
     };
     Incoming::for_test(question, who)
 }

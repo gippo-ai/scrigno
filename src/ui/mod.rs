@@ -326,6 +326,7 @@ impl eframe::App for App {
         self.cli_approval_window(&ctx);
         self.browser_approval_window(&ctx);
         self.passkey_approval_window(&ctx);
+        self.save_approval_window(&ctx);
         self.recovery_window(&ctx);
         self.restore_window(&ctx);
         self.merge_window(&ctx);
@@ -369,6 +370,7 @@ impl eframe::App for App {
         widgets::prompt_unseen(&mut self.cli_prompt_since, ctx);
         widgets::prompt_unseen(&mut self.browser.prompt_since, ctx);
         widgets::prompt_unseen(&mut self.browser.passkey_window.since, ctx);
+        widgets::prompt_unseen(&mut self.browser.save_window.since, ctx);
     }
 
     fn on_exit(&mut self) {

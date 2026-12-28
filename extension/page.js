@@ -2,8 +2,9 @@
 // the extension: the page's own scripts cannot see it or change what it calls. It must stand alone, so everything it
 // needs is inside it.
 //
-// 'look' says which fields the page has. 'fill' asks the worker for the values, naming the one-time number it was
-// given, and writes them. Values never travel as arguments: the worker first checks who is asking.
+// 'look' says which fields the page has, and whether a password is typed in them. 'fill' asks the worker for the values,
+// naming the one-time number it was given, and writes them. Values never travel as arguments: the worker first checks
+// who is asking. 'read' returns the login typed in the page, once the person has chosen to save it.
 
 export async function inPage(what, number, origin) {
   // the page may have moved since the person asked
@@ -56,9 +57,45 @@ export async function inPage(what, number, origin) {
         ? texts.find((el) => marked(el, 'email') || el.type === 'email' || userWords.test(named(el)))
         : undefined);
 
+  // The passwords typed in the page. The ones written here are not: this is kept in the extension's own world.
+  const written = (globalThis.scrignoWritten ??= new WeakMap());
+  const isPassword = (el) => el.type === 'password' || marked(el, 'current-password', 'new-password');
+  const typed = usable.filter(
+    (el) => isPassword(el) && !marked(el, 'one-time-code') && el.value && written.get(el) !== el.value,
+  );
+
   const fields = { username, password, otp: code };
   const want = Object.keys(fields).filter((name) => fields[name]);
-  if (what === 'look') return { want };
+  if (what === 'look') return { want, typed: typed.length > 0 };
+
+  if (what === 'read') {
+    // Of a change of password, the new one; unmarked, it is the one typed twice.
+    const marks = typed.filter((el) => marked(el, 'new-password'));
+    const unmarked = typed.filter((el) => !marked(el, 'current-password'));
+    let fresh = marks.length ? marks : unmarked.length ? unmarked : typed;
+    if (!marks.length && fresh.length > 2) fresh = fresh.slice(-2);
+    const chosen = fresh[0];
+    if (!chosen) return {};
+    if (fresh.some((el) => el.value !== chosen.value)) return { differ: true };
+    const names = texts.filter((el) => el.value.trim() && !isPassword(el));
+    const first = typed[0];
+    const near = names.filter(
+      (el) => el.form === first.form && el.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    const says = (el) => marked(el, 'email') || el.type === 'email' || userWords.test(named(el));
+    const name =
+      names.find((el) => marked(el, 'username')) ??
+      near.findLast(says) ??
+      near.at(-1) ??
+      names.find(says) ??
+      // a page that asks for the password alone often keeps the username in a field nobody sees
+      inputs.find((el) => marked(el, 'username') && el.value.trim());
+    // the limits of the app (`src/browser/saving/mod.rs`)
+    const fits = (text, max) => [...text].length <= max;
+    if (!fits(chosen.value, 1000)) return {};
+    const user = name?.value.trim() ?? '';
+    return { login: { username: fits(user, 200) ? user : '', password: chosen.value } };
+  }
 
   const values = await chrome.runtime.sendMessage({ give: number });
   if (!values) return { want, filled: [] };
@@ -69,6 +106,7 @@ export async function inPage(what, number, origin) {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, value);
     el.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, inputType: 'insertText' }));
     el.dispatchEvent(new Event('change', { bubbles: true }));
+    written.set(el, el.value);
   };
   const filled = [];
   for (const name of want) {

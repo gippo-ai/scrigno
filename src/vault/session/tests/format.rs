@@ -2,7 +2,7 @@
 
 use super::super::super::storage::{Envelope, written_by_newer_version_in};
 use super::*;
-use crate::vault::{Keep, Passkey, backup};
+use crate::vault::{Keep, NewLogin, Passkey, backup};
 
 #[test]
 fn a_vault_from_a_later_version_is_told_from_a_damaged_one() {
@@ -140,6 +140,31 @@ fn a_passkey_that_cannot_be_saved_is_taken_back() {
             .is_err()
     );
     assert!(s.add_passkey(Keep::In("gone".into()), passkey("q", "u")).is_err());
+    assert_eq!(s.data.items, before);
+    assert_eq!(std::fs::read_to_string(vault_path_in(&dir)).unwrap(), text);
+}
+
+#[test]
+fn a_login_that_cannot_be_saved_is_taken_back() {
+    let dir = test_dir("login-unsaved");
+    let mut s = Session::create_in(&dir, "a", PASSWORD).unwrap();
+    let typed = |password| NewLogin {
+        title: "example.com",
+        url: "https://example.com",
+        username: "anna",
+        password,
+    };
+    s.save_login(None, &typed("one")).unwrap();
+    let id = s.data.items[0].id.clone();
+    s.save_login(Some(&id), &typed("two")).unwrap();
+    let before = s.data.items.clone();
+    // another computer saved the vault meanwhile
+    let mut text = std::fs::read_to_string(vault_path_in(&dir)).unwrap();
+    text.push('\n');
+    std::fs::write(vault_path_in(&dir), &text).unwrap();
+    assert!(s.save_login(None, &typed("three")).is_err());
+    assert!(s.save_login(Some(&id), &typed("three")).is_err());
+    assert!(s.save_login(Some("gone"), &typed("three")).is_err());
     assert_eq!(s.data.items, before);
     assert_eq!(std::fs::read_to_string(vault_path_in(&dir)).unwrap(), text);
 }

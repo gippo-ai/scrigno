@@ -3,7 +3,8 @@
 //
 // It starts only from the extension's own window. A page cannot start a fill: its side can send the request for values,
 // and that is answered only to the script this worker started, in that tab, on that origin; and, once the person has
-// called the extension there, requests for passkeys, each of which Scrigno puts to the person.
+// called the extension there, requests for passkeys, each of which Scrigno puts to the person. A login typed in the page is
+// read only when the person has chosen to save it, and Scrigno asks before it does.
 
 import { inPage } from './page.js';
 import { bridge, inPlace, standIn } from './passkeys.js';
@@ -105,18 +106,22 @@ async function handOver(tabId, origin, values) {
   }
 }
 
-async function fill(tabId, login) {
+/** Fill in. `sure`: the person has seen that a password is typed there already, and wants another in its place. */
+async function fill(tabId, login, sure) {
   const origin = originOf((await chrome.tabs.get(tabId)).url);
   if (!origin) return { code: 'page' };
   const mayOffer = hasPasskeys(origin);
   let want;
+  let typed;
   let held = false;
   try {
     if (mayOffer) held = await standBy(tabId, false);
-    ({ want } = await inTab(tabId, 'look', null, origin));
+    ({ want, typed } = await inTab(tabId, 'look', null, origin));
   } catch {
     return { code: 'page' };
   }
+  // to save it or to write over it: only the person knows
+  if (typed && !login && !sure) return { code: 'typed', fields: want.length > 0 };
   if (!want?.length) {
     if (!mayOffer) return { code: 'no_fields' };
     if (held) return { code: 'held' };
@@ -139,10 +144,21 @@ async function fill(tabId, login) {
   }
 }
 
+/** Hand the login typed in the page to Scrigno, which asks the person where to keep it. */
+async function save(tabId) {
+  const origin = originOf((await chrome.tabs.get(tabId)).url);
+  if (!origin) return { code: 'page' };
+  const { login, differ } = await inTab(tabId, 'read', null, origin);
+  if (!login) return { code: differ ? 'differ' : 'nothing' };
+  // not given up when the tab goes elsewhere: what was typed may be sent while Scrigno is asking
+  const answer = await put({ v: 1, origin, save: login }, () => {});
+  return { code: answer.ok ? 'saved' : answer.code, origin };
+}
+
 /** The result on the button too: Scrigno coming to the front may have closed the window that would show it. */
 async function show(tabId, { code, origin }) {
-  const good = ['filled', 'ready', 'not_found_ready'].includes(code);
-  const mark = { filled: '✓', ready: '•', not_found_ready: '•', pick: '' }[code] ?? '!';
+  const good = ['filled', 'saved', 'ready', 'not_found_ready'].includes(code);
+  const mark = { filled: '✓', saved: '✓', ready: '•', not_found_ready: '•', pick: '', typed: '' }[code] ?? '!';
   try {
     await chrome.action.setBadgeBackgroundColor({ tabId, color: good ? '#0B1F5B' : '#B42318' });
     await chrome.action.setBadgeText({ tabId, text: mark });
@@ -152,9 +168,9 @@ async function show(tabId, { code, origin }) {
   }
 }
 
-function start(tabId, login) {
+function start(tabId, job) {
   if (!running.has(tabId)) {
-    const work = fill(tabId, login)
+    const work = job()
       .catch(() => ({ code: 'page' }))
       .then(async (result) => {
         running.delete(tabId);
@@ -169,9 +185,13 @@ function start(tabId, login) {
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (sender.id !== chrome.runtime.id) return;
   // the window under the button is in no tab: another extension can open the same page in one, and that is not a gesture
-  if (!sender.tab && sender.url === chrome.runtime.getURL('popup.html') && Number.isInteger(message.fill)) {
-    start(message.fill, message.login).then(reply);
-    return true;
+  if (!sender.tab && sender.url === chrome.runtime.getURL('popup.html')) {
+    const { fill: into, save: from, login, sure } = message;
+    const job = Number.isInteger(into) ? () => fill(into, login, sure) : Number.isInteger(from) && (() => save(from));
+    if (job) {
+      start(into ?? from, job).then(reply);
+      return true;
+    }
   }
   const w = typeof message.give === 'string' && waiting.get(message.give);
   if (w && sender.tab?.id === w.tabId && sender.frameId === 0 && sender.origin === w.origin) {

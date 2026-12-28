@@ -1,8 +1,10 @@
 //! An unlocked vault: create, unlock, save, change password, and upgrade from the legacy file format.
 
 mod create;
+mod logins;
 mod merge;
 mod passkeys;
+pub use logins::NewLogin;
 pub use merge::Copy;
 pub use passkeys::Keep;
 #[cfg(test)]

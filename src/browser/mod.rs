@@ -4,7 +4,8 @@
 //! `scrigno`, which the browser starts as its local program (`host`) and which passes the question on to the running,
 //! unlocked app over a local endpoint. The app alone decides which logins an address may have (`address`), asks the
 //! person (`broker`), and answers with the values. Passkeys take the same way (`ceremony`, `passkeys`), and there it
-//! answers with a signature: the key stays in the app. See docs/THREAT_MODEL.md for what that protects and what it does not.
+//! answers with a signature: the key stays in the app. The other way round, a login typed in a page is saved when the
+//! person asks for it there and confirms in the window (`saving`). See docs/THREAT_MODEL.md for what that protects and what it does not.
 
 pub mod address;
 pub mod broker;
@@ -14,6 +15,7 @@ pub mod connect;
 pub mod host;
 pub mod passkeys;
 pub mod protocol;
+pub mod saving;
 
 /// The extension's identifier, which the browser derives from the public key in its manifest. The other half of that key
 /// was never kept. A web store may give the extension another one: it would be added here.

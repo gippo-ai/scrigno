@@ -13,11 +13,13 @@ mod passkey_approval;
 mod recovery;
 mod restore;
 mod rollback;
+mod save_approval;
 mod ssh_approval;
 mod ssh_export;
 pub(crate) mod update;
 
 pub(in crate::ui) use passkey_approval::PasskeyWindow;
+pub(in crate::ui) use save_approval::SaveWindow;
 
 use crate::ui::App;
 use crate::ui::state::Screen;

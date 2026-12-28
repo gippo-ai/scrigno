@@ -1,9 +1,9 @@
 {
   "description": {
-    "message": "Fills in the logins saved in Scrigno, only when you ask and only on the site they are for."
+    "message": "Fills in and saves logins with Scrigno, only when you ask and only on the site they are for."
   },
   "action": {
-    "message": "Fill in with Scrigno"
+    "message": "Fill in or save with Scrigno"
   },
   "asking": {
     "message": "Asking Scrigno… If its window opens, confirm there."
@@ -24,7 +24,7 @@
     "message": "There is no login field here."
   },
   "not_found": {
-    "message": "No login is saved for $ORIGIN$. If this is the right site, add this address to the login in Scrigno.",
+    "message": "No login is saved for $ORIGIN$. To save one, type it in the page and press this button again. If you have one already, add this address to it in Scrigno.",
     "placeholders": {
       "origin": {
         "content": "$1"
@@ -65,7 +65,7 @@
     "message": "No login to fill in here, and another extension handles passkeys on this page. To use Scrigno's, turn passkeys off in that extension, then reload the page."
   },
   "not_found_ready": {
-    "message": "No login is saved for $ORIGIN$. To use a passkey, press the site's button now: Scrigno will answer. If you have a login for this site, add this address to it in Scrigno.",
+    "message": "No login is saved for $ORIGIN$. To save one, type it in the page and press this button again; if you have one already, add this address to it in Scrigno. To use a passkey, press the site's button now.",
     "placeholders": {
       "origin": {
         "content": "$1"
@@ -79,5 +79,32 @@
         "content": "$1"
       }
     }
+  },
+  "saved": {
+    "message": "saved"
+  },
+  "typed": {
+    "message": "A password is typed on this page."
+  },
+  "save": {
+    "message": "Save this login"
+  },
+  "save_how": {
+    "message": "Scrigno asks you to confirm"
+  },
+  "fill": {
+    "message": "Fill in from Scrigno"
+  },
+  "fill_how": {
+    "message": "In place of what is typed"
+  },
+  "differ": {
+    "message": "The new password is not typed the same way in both fields: correct it and try again."
+  },
+  "nothing": {
+    "message": "There is no password typed here to save."
+  },
+  "not_saved": {
+    "message": "Scrigno could not save the login: its window says why."
   }
 }

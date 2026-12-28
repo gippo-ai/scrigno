@@ -1,9 +1,9 @@
 {
   "description": {
-    "message": "Compila i login salvati in Scrigno, solo quando lo chiedi e solo sul sito a cui appartengono."
+    "message": "Compila e salva i login con Scrigno, solo quando lo chiedi e solo sul sito a cui appartengono."
   },
   "action": {
-    "message": "Compila con Scrigno"
+    "message": "Compila o salva con Scrigno"
   },
   "asking": {
     "message": "Chiedo a Scrigno… Se si apre la sua finestra, conferma lì."
@@ -24,7 +24,7 @@
     "message": "Qui non ci sono campi di accesso."
   },
   "not_found": {
-    "message": "Nessun login è salvato per $ORIGIN$. Se il sito è quello giusto, aggiungi questo indirizzo al login in Scrigno.",
+    "message": "Nessun login è salvato per $ORIGIN$. Per salvarne uno, scrivilo nella pagina e premi di nuovo questo pulsante. Se lo hai già, aggiungi questo indirizzo al login in Scrigno.",
     "placeholders": {
       "origin": {
         "content": "$1"
@@ -65,7 +65,7 @@
     "message": "Qui non c'è un login da compilare, e le passkey di questa pagina le gestisce un'altra estensione. Per usare quelle di Scrigno, disattiva le passkey in quell'estensione e ricarica la pagina."
   },
   "not_found_ready": {
-    "message": "Nessun login è salvato per $ORIGIN$. Per usare una passkey premi ora il pulsante del sito: risponderà Scrigno. Se hai già un login per questo sito, aggiungi questo indirizzo al login in Scrigno.",
+    "message": "Nessun login è salvato per $ORIGIN$. Per salvarne uno, scrivilo nella pagina e premi di nuovo questo pulsante; se lo hai già, aggiungi questo indirizzo al login in Scrigno. Per usare una passkey premi ora il pulsante del sito.",
     "placeholders": {
       "origin": {
         "content": "$1"
@@ -79,5 +79,32 @@
         "content": "$1"
       }
     }
+  },
+  "saved": {
+    "message": "salvato"
+  },
+  "typed": {
+    "message": "In questa pagina è scritta una password."
+  },
+  "save": {
+    "message": "Salva questo login"
+  },
+  "save_how": {
+    "message": "Scrigno ti chiede conferma"
+  },
+  "fill": {
+    "message": "Compila da Scrigno"
+  },
+  "fill_how": {
+    "message": "Al posto di quello che c'è scritto"
+  },
+  "differ": {
+    "message": "La nuova password non è uguale nei due campi: correggila e riprova."
+  },
+  "nothing": {
+    "message": "Qui non c'è una password scritta da salvare."
+  },
+  "not_saved": {
+    "message": "Scrigno non ha potuto salvare il login: la sua finestra dice perché."
   }
 }

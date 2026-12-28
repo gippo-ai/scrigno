@@ -16,6 +16,7 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
 | SSH private keys served by the agent | inside the vault; in memory while unlocked |
 | Secrets handed to scripts and AI agents (`scrigno read` / `run` / `mcp`) | read from the unlocked vault, only for items switched on, each time with the person's approval |
 | Logins filled in the browser | read from the unlocked vault, only for the address the browser reports, with the person's approval |
+| Logins typed in the browser and saved from there | read from the page when the person asks, written to the vault only after a confirmation in Scrigno's window |
 | Passkeys | the private keys are inside the vault; a site receives a signature, only for its own address and each time with the person's approval |
 | Integrity of the vault file | AEAD tag, authenticated header, revision counter |
 
@@ -179,6 +180,14 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
   at most once every ten seconds for each reason); an address without one is not, so the log is not a list of the sites
   you visit. Leaving the page for another site withdraws its request. Why it is built this way:
   [ADR 0002](adr/0002-browser-fill-on-request.md).
+- **A login typed in a page is saved only when asked there, and confirmed each time.** Scrigno never offers it by itself:
+  the person presses its button and chooses to save, and only then does the extension read the username and the password from
+  the page's top frame. The window shows the address the browser reports, the username and where the login will go: a new
+  login of that address alone, or one saved for it, whose old password goes to its history. Nothing is approved in
+  advance, and a refusal lasts 30 seconds. The vault is on disk before the browser is told that the login is saved. The
+  browser is never told whether the vault had that password already, so nobody can try passwords out this way. A request
+  that saves nothing on an address without a login is logged without the address. Why it is built this way:
+  [ADR 0004](adr/0004-browser-save-on-request.md).
 - **A passkey answers only its own site, and only with a decision each time.** The extension takes requests only in a tab
   where the person pressed its button, and only from the top frame. The app writes what is signed from the origin the
   browser reports, and refuses a page that names a site other than its own host or a parent domain that is not a public
@@ -294,10 +303,14 @@ Stated plainly, so you can weigh them:
 - **Once filled in, a password belongs to the page.** The site's own scripts, and other extensions that can read the page,
   can read it, and the values pass through the memory of the browser, which Scrigno cannot wipe. Over `http` anyone on the network
   can change the page: a login saved with an `http` address is filled there.
+- **A login is saved as the page has it.** The password was typed in the browser, whose memory Scrigno cannot wipe, and a
+  page may show one text and hold another: the window shows the username, and the password when asked. Scrigno cannot know
+  whether the site accepted it.
 - **Another program of yours can use the browser too.** With the vault unlocked, it can alter the extension's folder (the
   browser does not check it), or drive a browser you already approved, and receive what gets filled in. It can also start the
   local program itself: the window then names that program. A request for an address with no login fails without a window, so
-  such a program can learn which addresses have one.
+  such a program can learn which addresses have one. It can also ask to save a login, or a new password for one: the window
+  names the program, and the password it replaces stays in the history.
 - **A passkey in a vault can be copied by whoever can open the vault.** A hardware security key cannot: for the accounts
   that matter most it stays the better choice.
 - **A program running as you can ask for a passkey in the name of any site**, by altering the extension or starting the local

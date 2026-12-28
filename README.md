@@ -75,7 +75,7 @@ The name is Italian for *casket*. The interface is in English, and in Italian to
 - **MCP server for AI agents**: `scrigno mcp` runs commands for an agent with secrets in their environment and
   returns their output with the secret values concealed. There is no tool that reveals a value.
 - **Browser logins**: on a login page, one click on the extension fills in the username, password and one-time code, only
-  on the address saved in the login. Chrome and Chromium, and on macOS Arc and Dia. Off by default.
+  on the address saved in the login. It also saves the login you have typed in a page, when you ask. Chrome and Chromium, and on macOS Arc and Dia. Off by default.
 - **Passkeys**: made, kept in the vault and used on sites through the same extension, each time with your approval. The
   private key never leaves Scrigno.
 - **Recovery**: an Emergency Kit, Secret Key shares you can give to people you trust (Shamir's secret sharing, any
@@ -189,7 +189,7 @@ For an AI agent that speaks the Model Context Protocol, register `scrigno mcp` a
 in a client's `mcpServers` setting. The agent then calls `scrigno_run` with a command and `scrigno://` references;
 you approve in the window, and the output it reads has the secrets replaced by `<concealed by Scrigno>`.
 
-### Fill in logins in the browser
+### Fill in and save logins in the browser
 
 Turn it on in **Settings → Browser**, press **Connect** next to your browser and follow the page to add the extension: it
 comes inside Scrigno, and you load its folder once per browser, in developer mode. Then, on a login page, click Scrigno's
@@ -201,6 +201,11 @@ such as `accounts.example.com` must be saved too. If nothing happens on a page y
 before you add it: it may be a look-alike. Dia looks for local programs in Chrome's folder, so connecting or disconnecting
 one of the two does the same to the other. On macOS keep Scrigno in the Applications folder: the system may stop a
 browser from starting programs that are in Documents, Desktop or Downloads.
+
+To save a login, type it in the page, on the login form or the one to register, and press Scrigno's button **before you
+send the form**: choose **Save this login**, then confirm in Scrigno's window. If that address has logins already you can
+update one of them instead, and its old password goes to its history. A new password typed on a page to change it is saved
+the same way. Scrigno does not notice new logins by itself: it sees a page only when you press the button there.
 
 ### Use a passkey
 
@@ -282,9 +287,9 @@ vulnerability, follow [SECURITY.md](SECURITY.md); please do not open a public is
   both sides changed it, Scrigno never overwrites the other's work: it offers to merge the two, and **Settings → Data**
   merges any other copy. The version of an item changed last wins, by the clocks of the two computers. Copies
   from before or after a change of the master password or Secret Key cannot be merged.
-- **No mobile app**, and the browser extension fills in logins and answers for passkeys: it does not save logins, and it
+- **No mobile app**. The browser extension saves a login only when you ask, before the form is sent, and it
   skips forms and passkey requests embedded from another page. No Firefox or Safari, nor browsers installed as Snap or Flatpak packages. Filling is tested in Chrome on macOS
-  and Chromium on Linux, passkeys in Chrome on macOS; both were tried by hand in Dia. Windows and Arc have not been tried by hand.
+  and Chromium on Linux, saving and passkeys in Chrome on macOS; all three were tried by hand in Dia. Windows and Arc have not been tried by hand.
 - **On Windows** an approval for a program covers it anywhere in your Windows session (there are no terminal sessions
   to tell apart), and `scrigno run` waits for its command instead of becoming it. Details in the
   [threat model](docs/THREAT_MODEL.md).

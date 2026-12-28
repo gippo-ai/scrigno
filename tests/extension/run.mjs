@@ -14,6 +14,7 @@ import path from 'node:path';
 import { Chrome, findChrome, nap, until } from './chrome.mjs';
 import { PAGES } from './pages.mjs';
 import { PASSKEY_PAGE, passkeyTests } from './passkeys.mjs';
+import { savingTests } from './saving.mjs';
 
 const built = path.resolve(process.argv[2] ?? 'target/debug/scrigno');
 const chromePath = findChrome();
@@ -204,6 +205,11 @@ try {
     hungUps: () => hungUp,
   });
 
+  await savingTests({
+    ...{ chrome, test, open, worker, badge, says, asked, site, other, popup },
+    answers: (f) => (answer = f),
+  });
+
   await test('a page that goes to another site meanwhile gets nothing', async () => {
     const p = await open('login');
     answer = async (q) => {
@@ -265,7 +271,7 @@ try {
     // even code in the extension's own world of that page, as if the page had broken into it
     const world = chrome.contexts.findLast((c) => c.session === p.page && c.origin === `chrome-extension://${ID}`);
     const tabId = await chrome.run(await worker(), 'chrome.tabs.query({ active: true }).then(([t]) => t.id)');
-    for (const message of [{ fill: tabId }, { fill: tabId, login: 'x' }, { give: 'x' }, { give: null }, {}]) {
+    for (const message of [{ fill: tabId }, { fill: tabId, login: 'x' }, { save: tabId }, { give: 'x' }, { give: null }, {}]) {
       const said = await chrome.run(p.page, `chrome.runtime.sendMessage(${JSON.stringify(message)})`, world.id);
       assert.equal(said, null, JSON.stringify(message));
     }
