@@ -16,6 +16,7 @@ mod browser;
 mod cli;
 mod crypto;
 mod demo;
+mod export;
 mod foreground;
 #[cfg(fuzzing)]
 pub mod fuzz_api;

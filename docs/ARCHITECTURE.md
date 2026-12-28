@@ -20,6 +20,7 @@ line and the browser run on their own threads (one listener, one per connection)
 | `src/hardening.rs` | best-effort process hardening: no core dumps and no debugger attach on Unix; on Windows an access list for the process and crash reports without the heap |
 | `src/crypto/` | Secret Key, key derivation (Argon2id; legacy PBKDF2 for format 1), AES-256-GCM sealing with associated data, and `random`: the one place random values come from (the operating system's generator) |
 | `src/import/` | reading what other password managers export (1PUX, Bitwarden JSON with its passkeys, CSV) and merging it into the vault |
+| `src/export/` | everything in the vault as one JSON file in Bitwarden's format, passkeys included; `import` reads it back |
 | `src/vault/` | items, settings, the decrypted `VaultData`, the on-disk envelope, `Session`, device key, rollback revision, backups and restore, merging two copies (`merge`, from the marks `changes` leaves at each save), CSV |
 | `src/generator/` | password generation, strength meter, word lists |
 | `src/ssh/` | key creation, import, export and signing; `agent/` serves keys over a local socket (`ipc`) |
@@ -60,6 +61,7 @@ flowchart LR
   ui --> cli
   ui --> browser
   ui --> import
+  ui --> export
   ui --> recovery
   ui --> update
   ui --> watchtower
@@ -74,6 +76,9 @@ flowchart LR
   import --> vault
   import --> ssh
   import --> passkey
+  import --> export
+  export --> vault
+  export --> passkey
   watchtower --> vault
   watchtower --> generator
   vault --> crypto

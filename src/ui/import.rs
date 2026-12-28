@@ -1,9 +1,11 @@
-//! Importing from another password manager and exporting to CSV: what the window remembers of it, and the steps.
+//! Importing from another password manager and exporting: what the window remembers of it, and the steps.
 
+use crate::export;
 use crate::import::{self, Added, Found};
 use crate::ui::App;
-use crate::vault::{Category, csv, write_private};
-use std::path::PathBuf;
+use crate::ui::secret::SecretText;
+use crate::vault::{Category, VaultData, csv, write_private};
+use std::path::{Path, PathBuf};
 use zeroize::Zeroizing;
 
 #[derive(Default)]
@@ -20,7 +22,20 @@ pub(super) struct ImportUi {
     pub message: Option<(bool, String)>,
     /// The file just imported, which holds every secret in plain text and can be deleted from here.
     pub leftover: Option<PathBuf>,
+    /// The master password, asked for before anything is exported.
+    pub export_password: SecretText,
     pub export_message: Option<(bool, String)>,
+    /// The file just exported, which can be deleted from here too.
+    pub exported: Option<PathBuf>,
+}
+
+/// What to export, and as what.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Format {
+    /// Everything (`export`).
+    Json,
+    /// The logins alone.
+    Csv,
 }
 
 impl ImportUi {
@@ -51,7 +66,8 @@ pub(super) enum Step {
     Add,
     Cancel,
     DeleteFile,
-    Export,
+    Export(Format),
+    DeleteExport,
 }
 
 /// A label inside a sentence: "secure notes", "SSH keys".
@@ -109,6 +125,54 @@ fn outcome(added: Added) -> String {
     text
 }
 
+fn delete(path: &Path) -> (bool, String) {
+    match std::fs::remove_file(path) {
+        Ok(()) => (true, t!("File deleted", "File eliminato").into()),
+        Err(e) => (false, format!("{}: {e}", path.display())),
+    }
+}
+
+/// The name of the file, what goes in it, and what to say of that.
+fn exported(data: &VaultData, format: Format) -> (&'static str, Zeroizing<String>, String) {
+    let items = |n: usize| match n {
+        1 => t!("1 item exported", "1 elemento esportato").to_string(),
+        n => tf!("{n} items exported", "{n} elementi esportati"),
+    };
+    match format {
+        Format::Json => {
+            let out = export::everything(data);
+            let mut what = items(out.items);
+            match out.passkeys {
+                0 => {}
+                1 => what += t!(", with 1 passkey", ", con 1 passkey"),
+                n => what += &tf!(", with {n} passkeys", ", con {n} passkey"),
+            }
+            if out.left_out > 0 {
+                what += &tf!(
+                    ". Passkeys that cannot be read, not in the file: {}",
+                    ". Passkey illeggibili, assenti dal file: {}",
+                    out.left_out
+                );
+            }
+            let name = t!("Scrigno - export.json", "Scrigno - esportazione.json");
+            (name, out.text, what)
+        }
+        Format::Csv => {
+            let kept = || data.items.iter().filter(|i| i.trashed_at.is_none());
+            let mut what = items(kept().filter(|i| i.category.has_password()).count());
+            let left: usize = kept().map(|i| i.passkeys.len()).sum();
+            if left > 0 {
+                what += &tf!(
+                    ". Passkeys have no place in a CSV file: {left} left out",
+                    ". Le passkey non hanno posto in un file CSV: {left} escluse"
+                );
+            }
+            let name = t!("Scrigno - export.csv", "Scrigno - esportazione.csv");
+            (name, Zeroizing::new(csv::export_logins(&data.items)), what)
+        }
+    }
+}
+
 impl App {
     pub(super) fn import_step(&mut self, step: Step) {
         let ui = &mut self.import;
@@ -143,34 +207,37 @@ impl App {
             Step::Cancel => ui.found = None,
             Step::DeleteFile => {
                 if let Some(path) = ui.leftover.take() {
-                    ui.message = Some(match std::fs::remove_file(&path) {
-                        Ok(()) => (true, t!("File deleted", "File eliminato").into()),
-                        Err(e) => (false, format!("{}: {e}", path.display())),
-                    });
+                    ui.message = Some(delete(&path));
                 }
             }
-            Step::Export => self.export_csv(),
+            Step::Export(format) => self.export_items(format),
+            Step::DeleteExport => {
+                if let Some(path) = ui.exported.take() {
+                    ui.export_message = Some(delete(&path));
+                }
+            }
         }
     }
 
-    fn export_csv(&mut self) {
+    fn export_items(&mut self, format: Format) {
         let Some(s) = self.session.as_ref() else { return };
-        self.import.export_message = Some(match crate::ui::screens::export_dir() {
+        let ui = &mut self.import;
+        let sure = s.verify_password(&ui.export_password);
+        ui.export_password.clear();
+        ui.exported = None;
+        if !sure {
+            let wrong = t!("Wrong master password", "Password principale errata");
+            ui.export_message = Some((false, wrong.into()));
+            return;
+        }
+        let (name, text, what) = exported(&s.data, format);
+        ui.export_message = Some(match crate::ui::screens::export_dir() {
             Ok(dir) => {
-                let path = dir.join(t!("Scrigno - export.csv", "Scrigno - esportazione.csv"));
-                let out = Zeroizing::new(csv::export_logins(&s.data.items));
-                match write_private(&path, &out) {
-                    Ok(_) => {
-                        let mut text = tf!("Exported to {}", "Esportato in {}", path.display());
-                        let left = s.data.items.iter().filter(|i| i.trashed_at.is_none());
-                        let left: usize = left.map(|i| i.passkeys.len()).sum();
-                        if left > 0 {
-                            text += &tf!(
-                                ". Passkeys have no place in a CSV file: {left} left out",
-                                ". Le passkey non hanno posto in un file CSV: {left} escluse"
-                            );
-                        }
-                        (true, text)
+                let path = dir.join(name);
+                match write_private(&path, &text) {
+                    Ok(()) => {
+                        ui.exported = Some(path);
+                        (true, what)
                     }
                     Err(e) => (false, e.to_string()),
                 }
@@ -198,6 +265,8 @@ impl App {
                     ..Default::default()
                 },
             }),
+            export_message: Some((true, tf!("{} items exported", "{} elementi esportati", 12))),
+            exported: Some("~/Downloads/Scrigno - export.json".into()),
             ..Default::default()
         };
     }
@@ -230,6 +299,31 @@ mod tests {
         assert_eq!(outcome(passkeys), "0 items added, 4 already there, 2 passkeys added");
         assert_eq!(typed_path(" /tmp/a b.1pux "), PathBuf::from("/tmp/a b.1pux"));
         assert_eq!(typed_path("~/a.csv"), dirs::home_dir().unwrap().join("a.csv"));
+    }
+
+    #[test]
+    fn what_was_exported_is_said_and_what_was_not() {
+        let mut data = crate::demo::sample();
+        let count = data.items.len();
+        let (name, text, what) = exported(&data, Format::Json);
+        assert_eq!(
+            (name, what),
+            ("Scrigno - export.json", format!("{count} items exported"))
+        );
+        assert!(text.starts_with('{'));
+        let login = data.items.iter_mut().find(|i| i.category == Category::Login).unwrap();
+        login.passkeys = crate::demo::passkeys("example.com", "me");
+        let (_, _, what) = exported(&data, Format::Json);
+        assert!(
+            what.ends_with("Passkeys that cannot be read, not in the file: 2"),
+            "{what}"
+        );
+        let (_, text, what) = exported(&data, Format::Csv);
+        assert_eq!(
+            what.split(". ").nth(1),
+            Some("Passkeys have no place in a CSV file: 2 left out")
+        );
+        assert!(text.starts_with("title,"));
     }
 
     #[test]

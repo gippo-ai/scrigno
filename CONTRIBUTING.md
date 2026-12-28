@@ -109,6 +109,7 @@ src/
 ├── generator/     password generation, strength meter, word lists
 ├── vault/         items, settings, storage, session, CSV, device key, rollback revision, backups, merging two copies
 ├── import/        moving in from other password managers: 1PUX, Bitwarden JSON, CSV
+├── export/        everything in the vault as one file for other password managers (Bitwarden JSON)
 ├── cli/           command line: references, rules (broker), commands (client), MCP server (mcp)
 ├── passkey/       passkeys (WebAuthn): which site a page may name, the authenticator's bytes and signatures
 ├── browser/       logins and passkeys for the browser extension: addresses, rules, local program (host), connection

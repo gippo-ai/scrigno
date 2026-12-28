@@ -6,8 +6,9 @@ use super::item::{
     text,
 };
 use super::{Found, Group, LeftOut, Source, passkey, unreadable};
+use crate::export;
 use crate::time::{now, parse_iso};
-use crate::vault::{Category, FieldKind, Item, known};
+use crate::vault::{Category, Field, FieldKind, Item, known};
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -101,7 +102,20 @@ fn item(v: &Value, folders: &HashMap<&str, &str>, left_out: &mut LeftOut) -> Ite
             Some(3) => continue,
             _ => FieldKind::Text,
         };
-        push(&mut item, text(f, "name"), all_text(&f["value"]), shown);
+        let (label, value) = (text(f, "name"), all_text(&f["value"]));
+        if export::TAGS.matches(label) {
+            // Scrigno's own export: a second tag has no other place there
+            let tags = value.split(export::TAG_SEPARATOR).filter(|t| !t.is_empty());
+            item.tags.extend(tags.map(String::from));
+            continue;
+        }
+        // a detail this kind of item has a place for, which the format does not
+        let known = known::ALL.into_iter().find(|k| k.matches(label));
+        let free = |f: &&mut Field| f.value.is_empty() && known.is_some_and(|k| k.matches(&f.label));
+        match item.fields.iter_mut().find(free) {
+            Some(f) => f.value = value,
+            None => push(&mut item, label, value, shown),
+        }
     }
     for p in list(login, "fido2Credentials") {
         // only a login signs in with one

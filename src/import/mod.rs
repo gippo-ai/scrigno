@@ -106,7 +106,7 @@ pub fn read(path: &Path) -> Result<Found, String> {
     read_from(file)
 }
 
-fn read_from(mut file: impl Read + Seek) -> Result<Found, String> {
+pub(crate) fn read_from(mut file: impl Read + Seek) -> Result<Found, String> {
     let mut start = [0; 4];
     let n = file.read(&mut start).map_err(|e| e.to_string())?;
     file.rewind().map_err(|e| e.to_string())?;

@@ -2,7 +2,8 @@
 
 use super::{setting_row, settings_card};
 use crate::import::Found;
-use crate::ui::import::{ImportUi, Step, contents};
+use crate::ui::import::{Format, ImportUi, Step, contents};
+use crate::ui::secret::SecretUi;
 use crate::ui::theme::{danger, good, ink, muted, semibold, warn};
 use crate::ui::widgets::{check_box, combo_box, primary_button, tonal_button};
 use crate::vault::{VaultInfo, data_dir};
@@ -119,14 +120,46 @@ pub(super) fn import_cards(
         },
     );
     settings_card(ui, t!("Export", "Esporta"), |ui| {
-        let label = t!(
-            "Export logins as CSV (not encrypted) to Downloads",
-            "Esporta i login in CSV (non cifrato) nei Download"
-        );
-        if ui.button(label).clicked() {
-            step = Some(Step::Export);
-        }
+        ui.label(small(t!(
+            "Everything goes into a JSON file in Bitwarden's format, which many password managers can import: logins, notes, \
+             cards, identities, SSH keys and passkeys. A CSV file has the logins alone. Neither is encrypted, and the trash is \
+             left out. For a copy to keep, use a backup.",
+            "Tutto va in un file JSON nel formato di Bitwarden, che molti gestori di password sanno importare: login, note, \
+             carte, identità, chiavi SSH e passkey. Un file CSV contiene solo i login. Nessuno dei due è cifrato e il cestino \
+             resta escluso. Per una copia da conservare usa un backup."
+        )));
+        ui.label(t!(
+            "Confirm with the master password",
+            "Conferma con la password principale"
+        ));
+        let edit = egui::TextEdit::singleline(&mut state.export_password);
+        ui.secret_edit(edit.password(true).desired_width(260.0));
+        ui.add_enabled_ui(!state.export_password.is_empty(), |ui| {
+            ui.horizontal(|ui| {
+                let all = t!("Export everything (JSON)", "Esporta tutto (JSON)");
+                if tonal_button(ui, None, all).clicked() {
+                    step = Some(Step::Export(Format::Json));
+                }
+                let logins = t!("Export the logins (CSV)", "Esporta i login (CSV)");
+                if tonal_button(ui, None, logins).clicked() {
+                    step = Some(Step::Export(Format::Csv));
+                }
+            });
+        });
         said(ui, state.export_message.as_ref());
+        if let Some(path) = &state.exported {
+            ui.label(
+                RichText::new(t!(
+                    "This file holds your secrets in plain text. Delete it as soon as you have used it.",
+                    "Questo file contiene i tuoi segreti in chiaro. Eliminalo appena lo hai usato."
+                ))
+                .color(warn()),
+            );
+            ui.label(small(path.display().to_string()));
+            if tonal_button(ui, None, t!("Delete the file for good", "Elimina il file per sempre")).clicked() {
+                step = Some(Step::DeleteExport);
+            }
+        }
         let vault = data_dir().join("vault.scrigno");
         ui.label(small(tf!(
             "Encrypted vault: {}",

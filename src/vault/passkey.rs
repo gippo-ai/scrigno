@@ -16,7 +16,7 @@ pub struct Passkey {
     pub user_name: String,
     #[serde(default)]
     pub display_name: String,
-    /// The private half, a number of 32 bytes. Never shown, exported or given to the command line.
+    /// The private half, a number of 32 bytes. Never shown or given to the command line; `export` alone writes it out.
     pub private_key: String,
     pub created: i64,
     /// A newer one was made for the same account. It is kept, and offered after the newer one, because the site may have

@@ -42,6 +42,14 @@ pub fn parse_iso(text: &str) -> Option<i64> {
     good.then(|| days_from_civil(y, m, d) * 86400 + h * 3600 + min * 60 + s)
 }
 
+/// The moment `t` in UTC, as `parse_iso` reads it.
+pub fn to_iso(t: i64) -> String {
+    let (y, m, d) = civil_from_days(t.div_euclid(86400));
+    let s = t.rem_euclid(86400);
+    let (h, min, s) = (s / 3600, s % 3600 / 60, s % 60);
+    format!("{y:04}-{m:02}-{d:02}T{h:02}:{min:02}:{s:02}.000Z")
+}
+
 /// How far local time is ahead of UTC at the moment `t`, in seconds; 0 when the system cannot say.
 #[cfg(unix)]
 fn local_offset(t: i64) -> i64 {
@@ -92,7 +100,7 @@ fn local_offset(t: i64) -> i64 {
     seconds(&local) - seconds(&utc)
 }
 
-/// Days from 1970-01-01 to a date of the proleptic Gregorian calendar (the inverse of the conversion in `fmt_time_in`;
+/// Days from 1970-01-01 to a date of the proleptic Gregorian calendar (the inverse of `civil_from_days`;
 /// both are the "civil" algorithms from Howard Hinnant's date library notes).
 fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     let y = if m <= 2 { y - 1 } else { y };
@@ -104,9 +112,8 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     era * 146097 + doe - 719468
 }
 
-fn fmt_time_in(lang: crate::i18n::Lang, t: i64) -> String {
-    let days = t.div_euclid(86400);
-    let secs = t.rem_euclid(86400);
+/// The date `days` after 1970-01-01.
+fn civil_from_days(days: i64) -> (i64, i64, i64) {
     let z = days + 719468;
     let era = z.div_euclid(146097);
     let doe = z - era * 146097;
@@ -116,7 +123,12 @@ fn fmt_time_in(lang: crate::i18n::Lang, t: i64) -> String {
     let mp = (5 * doy + 2) / 153;
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = if m <= 2 { y + 1 } else { y };
+    (if m <= 2 { y + 1 } else { y }, m, d)
+}
+
+fn fmt_time_in(lang: crate::i18n::Lang, t: i64) -> String {
+    let (y, m, d) = civil_from_days(t.div_euclid(86400));
+    let secs = t.rem_euclid(86400);
     let (h, min) = (secs / 3600, (secs % 3600) / 60);
     match lang {
         crate::i18n::Lang::En => format!("{y}-{m:02}-{d:02} {h:02}:{min:02}"),
@@ -145,6 +157,10 @@ mod tests {
             assert_eq!(parse_iso(bad), None, "{bad}");
         }
         assert_eq!(fmt_date(1_709_211_900), "2024-02-29");
+        assert_eq!(to_iso(1_709_211_907), "2024-02-29T13:05:07.000Z");
+        for t in [0, 1, 951_782_399, 1_709_211_907, 4_102_444_800] {
+            assert_eq!(parse_iso(&to_iso(t)), Some(t));
+        }
         assert_eq!(fmt_date(i64::MIN), fmt_date(i64::MIN), "no overflow");
     }
 

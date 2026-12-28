@@ -17,7 +17,7 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
 | Secrets handed to scripts and AI agents (`scrigno read` / `run` / `mcp`) | read from the unlocked vault, only for items switched on, each time with the person's approval |
 | Logins filled in the browser | read from the unlocked vault, only for the address the browser reports, with the person's approval |
 | Logins typed in the browser and saved from there | read from the page when the person asks, written to the vault only after a confirmation in Scrigno's window |
-| Passkeys | the private keys are inside the vault; a site receives a signature, only for its own address and each time with the person's approval |
+| Passkeys | the private keys are inside the vault, and leave it only in a full export that you ask for; a site receives a signature, only for its own address and each time with the person's approval |
 | Integrity of the vault file | AEAD tag, authenticated header, revision counter |
 
 ## How the vault is protected
@@ -352,8 +352,10 @@ Stated plainly, so you can weigh them:
   delete it after the import, which removes the file but cannot wipe what an SSD, a backup or a synced folder kept of it.
   From Bitwarden that includes the private keys of passkeys. A site cannot tell an imported passkey from a copy of it: if
   the file may have been read by others, delete the passkey on its site and make a new one.
-- **CSV export is plain text by design**, written with `0600` permissions. Delete it after use. Opening it in a
-  spreadsheet can evaluate cells that start with `=`, `+`, `-` or `@`.
+- **An export is plain text by design**, written with `0600` permissions after the master password is typed again. The JSON file holds
+  everything, with the private keys of SSH keys and passkeys: whoever reads it can sign in as you, and a site cannot tell the copy. Scrigno
+  offers to delete it, with the same limits as above. Delete it after use. Opening a CSV file in a spreadsheet can
+  evaluate cells that start with `=`, `+`, `-` or `@`.
 - **`vault.scrigno.v1.bak`**, kept after upgrading from the old format, is protected by the old, weaker
   derivation. Delete it once you have checked the upgrade.
 - **The local rollback counter** can be reset with the vault if the keystore is unavailable or compromised.

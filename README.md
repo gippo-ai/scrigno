@@ -81,8 +81,8 @@ The name is Italian for *casket*. The interface is in English, and in Italian to
 - **Recovery**: an Emergency Kit, Secret Key shares you can give to people you trust (Shamir's secret sharing, any
   *k* of *n*), and Secret Key rotation that retires old kits and shares.
 - **Backups, import and export**: verified copies of the sealed vault in a folder you choose, restorable on a new
-  machine; import from 1Password (1PUX), Bitwarden (JSON, with its passkeys) and CSV files; CSV export of logins; OpenSSH and
-  PKCS#8 key export.
+  machine; import from 1Password (1PUX), Bitwarden (JSON, with its passkeys) and CSV files;
+  export of everything as JSON that other managers read, or of the logins as CSV; OpenSSH and PKCS#8 key export.
 - **Two computers**: when two copies of the vault were both changed, Scrigno merges them, item by item, after showing what
   would happen. It reads a file; it does not send or fetch one.
 - **Updates**: **Settings → General → Check now** asks GitHub for a newer release (a daily check is there too, off by
@@ -241,6 +241,21 @@ and a site that remembers one would refuse them. If you imported from Bitwarden 
 import again: each goes into the login that is already there. An imported passkey also keeps working in Bitwarden, so try
 it in Scrigno before you delete it there. The first one changes the vault's format, as [above](#use-a-passkey).
 
+## Move to another password manager
+
+1. In **Settings → Data → Export** type the master password and choose **Export everything (JSON)**. The file goes to your
+   Downloads folder.
+2. Import it in the other program as a Bitwarden JSON file: that is its format, which many managers read.
+3. Check that everything arrived, then delete the file from the same card: **it holds every secret in plain text**, private
+   keys of SSH keys and passkeys included.
+
+The items in the trash are left out. A vault, or the first tag when there is only one vault, becomes the folder; the other tags, and
+details without a place of their own such as a card's PIN, become named fields. What the SSH agent and the command line
+may do with an item stays behind. The other program may take less than the file has: some keep one passkey for each
+login, or no passkeys at all. **Export the logins (CSV)** is for programs that do not read the JSON.
+
+For a copy to come back to, use a backup instead: it is encrypted and complete.
+
 ## Configuration
 
 | Variable       | Purpose                                                                   |
@@ -281,7 +296,7 @@ vulnerability, follow [SECURITY.md](SECURITY.md); please do not open a public is
 
 ## Known limitations
 
-- **Passkeys work in the browser only**, not in Safari or other programs, and cannot be exported. A site
+- **Passkeys work in the browser only**, not in Safari or other programs. A site
   that needs the `prf` or `largeBlob` extension, or does not accept ES256, gets the browser's own.
 - **No sync service, by design.** Carry the vault file between machines, or keep it in a folder that a service syncs. When
   both sides changed it, Scrigno never overwrites the other's work: it offers to merge the two, and **Settings → Data**
