@@ -62,7 +62,9 @@ export class Chrome {
   send(method, params = {}, sessionId = undefined) {
     const id = ++this.#next;
     return new Promise((resolve, reject) => {
-      const late = setTimeout(() => reject(new Error(`no answer to ${method}`)), 15000);
+      // the first answer also waits for Chrome to start, which is slow on a machine that has just compiled everything
+      const patience = id === 1 ? 60000 : 15000;
+      const late = setTimeout(() => reject(new Error(`no answer to ${method}`)), patience);
       this.#answers.set(id, (message) => {
         clearTimeout(late);
         if (message.error) reject(new Error(`${method}: ${message.error.message}`));
