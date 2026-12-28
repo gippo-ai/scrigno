@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.0](https://github.com/gippo-ai/scrigno/compare/v0.18.0...v0.19.0) (2026-12-28)
+
+### Features
+
+* **browser:** make a password for the page that asks for one ([277601d](https://github.com/gippo-ai/scrigno/commit/277601d74a1bafefcbb9d5c234445d2196c6ab9d))
+* **totp:** read a one-time code from a picture of its QR code ([33b3f85](https://github.com/gippo-ai/scrigno/commit/33b3f85fd73c8bb385e0bca9699212e6a294c4de))
+
 ## [0.18.0](https://github.com/gippo-ai/scrigno/compare/v0.17.1...v0.18.0) (2026-12-28)
 
 ### Features
