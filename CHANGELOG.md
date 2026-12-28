@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.17.0](https://github.com/gippo-ai/scrigno/compare/v0.16.0...v0.17.0) (2026-12-28)
+
+### Features
+
+* **browser:** save a login typed in a page ([47521b5](https://github.com/gippo-ai/scrigno/commit/47521b5eca65c04272b5a6d88efd0982e45f1740))
+
 ## [0.16.0](https://github.com/gippo-ai/scrigno/compare/v0.15.0...v0.16.0) (2026-12-27)
 
 ### Features
