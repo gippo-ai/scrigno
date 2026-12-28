@@ -245,11 +245,6 @@ Stated plainly, so you can weigh them:
   release drops it, the screen lock goes unnoticed. On Linux it needs `systemd-logind` and a desktop that tells it (GNOME
   and KDE do; a window manager with a locker of its own may not). Where the system cannot say, only the idle timer and the
   lock on wake are left, and the app does not warn about it.
-- **On Linux another local user can cut Scrigno off from D-Bus**
-  ([RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724.html), in the `zbus` library). Nothing in the vault is
-  exposed, but the app connects again only after a minute, during which it does not hear that the screen was locked, and this
-  can be repeated. The idle timer still locks it. The accessibility toolkit the interface depends on cannot use the fixed
-  library yet, so `deny.toml` carries a temporary exception, to be removed as soon as it can.
 - **Process hardening has limits.** On Windows the access list does not stop an administrator or the system, nor the
   program that started Scrigno (it was handed full access at that moment) or one that opened the process before the list was
   set; it covers the process, not its threads, which have lists of their own; and full crash dumps that an administrator turned on
