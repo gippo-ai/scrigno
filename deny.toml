@@ -14,12 +14,7 @@ targets = [
 # Known vulnerabilities, unsound and unmaintained crates fail the build. Yanked releases too.
 yanked = "deny"
 # Every entry needs a reason. Remove it as soon as a fixed release is available.
-ignore = [
-    # zbus (Linux only). Not ignored but fixed: 5.19.1, the version in Cargo.lock, has the correction
-    # (https://github.com/z-galaxy/zbus/issues/2264), but the advisory still names 6.9.0 as the first fixed one. Remove this
-    # entry when the advisory lists 5.19.1 too, and never go back to an earlier zbus 5.
-    { id = "RUSTSEC-2026-0724", reason = "fixed in the zbus 5.19.1 we use; the advisory does not list it yet" },
-]
+ignore = []
 
 [licenses]
 # Permissive licenses only. Copyleft appears in the tree solely as the unused side of an "OR" expression.
