@@ -96,7 +96,7 @@
     "message": "Fill in from Scrigno"
   },
   "fill_how": {
-    "message": "In place of what is typed"
+    "message": "With the login saved for this site"
   },
   "differ": {
     "message": "The new password is not typed the same way in both fields: correct it and try again."
@@ -106,5 +106,27 @@
   },
   "not_saved": {
     "message": "Scrigno could not save the login: its window says why."
+  },
+  "new": {
+    "message": "This page asks for a new password."
+  },
+  "create": {
+    "message": "Create a password"
+  },
+  "create_how": {
+    "message": "Scrigno saves it, then writes it here"
+  },
+  "created": {
+    "message": "password created, saved and filled in"
+  },
+  "kept": {
+    "message": "The new password is saved in Scrigno, but the page changed before it could be written: copy it from there."
+  },
+  "no_new": {
+    "message": "There is no field here that Scrigno can make a password for."
+  },
+  "keys": {
+    "message": "The shortcut $KEYS$ also types a character in the page. Press here and set ⌘⇧Y in its place.",
+    "placeholders": { "keys": { "content": "$1" } }
   }
 }

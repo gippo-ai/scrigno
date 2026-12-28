@@ -14,7 +14,7 @@ import path from 'node:path';
 import { Chrome, findChrome, nap, until } from './chrome.mjs';
 import { PAGES } from './pages.mjs';
 import { PASSKEY_PAGE, passkeyTests } from './passkeys.mjs';
-import { savingTests } from './saving.mjs';
+import { creatingTests, savingTests } from './saving.mjs';
 
 const built = path.resolve(process.argv[2] ?? 'target/debug/scrigno');
 const chromePath = findChrome();
@@ -165,7 +165,6 @@ try {
     'a customer code is a username': ['customer', ['username', 'password'], { user: 'anna', password: 's3cret' }],
     'a one-time code named in Italian': ['codice', ['otp'], { code: '123456' }],
     'a one-time code in six boxes': ['boxes', ['otp'], { b1: '1', b2: '2', b6: '6' }],
-    'a change of password gets the current one only': ['change', ['password'], { now: 's3cret', next: '', again: '' }],
     'a form made of web components': ['component', ['username', 'password'], {}],
   };
   for (const [name, [page, want, values]] of Object.entries(wants)) {
@@ -179,7 +178,6 @@ try {
   }
 
   for (const [name, page] of Object.entries({
-    'a registration form': 'register',
     'a code that is not for logging in': 'discount',
     'a frame of another site': 'framed',
     'fields the person cannot see': 'hidden',
@@ -193,7 +191,7 @@ try {
   }
 
   await test('where browsers have no passkeys either, there is nothing to ask', async () => {
-    const p = await open('register', other);
+    const p = await open('discount', other);
     await p.press();
     says(await badge(), 'no_fields');
     assert.deepEqual(asked, []);
@@ -205,10 +203,9 @@ try {
     hungUps: () => hungUp,
   });
 
-  await savingTests({
-    ...{ chrome, test, open, worker, badge, says, asked, site, other, popup },
-    answers: (f) => (answer = f),
-  });
+  const tools = { chrome, test, open, worker, badge, says, asked, site, other, popup };
+  await savingTests({ ...tools, answers: (f) => (answer = f) });
+  await creatingTests({ ...tools, answers: (f) => (answer = f), hungUps: () => hungUp });
 
   await test('a page that goes to another site meanwhile gets nothing', async () => {
     const p = await open('login');
@@ -255,7 +252,7 @@ try {
     const p = await open('login');
     await p.press();
     const window = await chrome.attach((await popup()).targetId);
-    await until('the choices', () => chrome.run(window, `document.querySelectorAll('button').length === 2`));
+    await until('the choices', () => chrome.run(window, `document.querySelectorAll('#logins button').length === 2`));
     assert.equal(await chrome.run(window, `document.querySelectorAll('#logins img').length`), 0, 'a title is only text');
     assert.equal(await p.value('password'), '');
     await chrome.run(window, `document.querySelectorAll('button')[1].click()`);
@@ -271,7 +268,8 @@ try {
     // even code in the extension's own world of that page, as if the page had broken into it
     const world = chrome.contexts.findLast((c) => c.session === p.page && c.origin === `chrome-extension://${ID}`);
     const tabId = await chrome.run(await worker(), 'chrome.tabs.query({ active: true }).then(([t]) => t.id)');
-    for (const message of [{ fill: tabId }, { fill: tabId, login: 'x' }, { save: tabId }, { give: 'x' }, { give: null }, {}]) {
+    const acts = ['fill', 'save', 'create'].map((act) => ({ tab: tabId, act, sure: true }));
+    for (const message of [...acts, { give: 'x' }, { give: null }, {}]) {
       const said = await chrome.run(p.page, `chrome.runtime.sendMessage(${JSON.stringify(message)})`, world.id);
       assert.equal(said, null, JSON.stringify(message));
     }
@@ -320,6 +318,34 @@ try {
     says(await badge(), 'not_connected');
     connect();
   });
+
+  // last: it puts an older copy of the extension in place
+  if (process.platform === 'darwin') {
+    await test('a shortcut that types in the page is pointed out, with the way to change it', async () => {
+      const notice = async () => {
+        await (await open('signup')).press();
+        const window = await chrome.attach((await popup()).targetId);
+        await until('the choices', () => chrome.run(window, `document.querySelectorAll('li').length`));
+        return [window, await chrome.run(window, `document.getElementById('keys').hidden || document.getElementById('keys').textContent`)];
+      };
+      assert.equal((await notice())[1], true);
+      for (const t of await chrome.targets()) {
+        if (t.type === 'page') await chrome.send('Target.closeTarget', { targetId: t.targetId }).catch(() => {});
+      }
+      const copy = path.join(root, 'older');
+      fs.cpSync('extension', copy, { recursive: true });
+      const asks = JSON.parse(fs.readFileSync(path.join(copy, 'manifest.json')));
+      delete asks.commands._execute_action.suggested_key.mac;
+      fs.writeFileSync(path.join(copy, 'manifest.json'), JSON.stringify(asks));
+      await chrome.send('Extensions.loadUnpacked', { path: copy });
+      const [window, shown] = await notice();
+      assert.match(String(shown), /⌥⇧F/);
+      await chrome.run(window, `document.getElementById('keys').click()`);
+      await until('the page of the shortcuts', async () =>
+        (await chrome.targets()).some((t) => t.url === 'chrome://extensions/shortcuts'),
+      );
+    });
+  }
 } finally {
   await chrome.close();
   app.close();

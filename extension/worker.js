@@ -113,15 +113,19 @@ async function fill(tabId, login, sure) {
   const mayOffer = hasPasskeys(origin);
   let want;
   let typed;
+  let asksNew;
+  let make;
   let held = false;
   try {
     if (mayOffer) held = await standBy(tabId, false);
-    ({ want, typed } = await inTab(tabId, 'look', null, origin));
+    ({ want, typed, asksNew, make } = await inTab(tabId, 'look', null, origin));
   } catch {
     return { code: 'page' };
   }
-  // to save it or to write over it: only the person knows
-  if (typed && !login && !sure) return { code: 'typed', fields: want.length > 0 };
+  // a new password is the person's to choose, or to have made
+  if (asksNew && !login && !sure) return { code: 'new', fields: want.length > 0 };
+  // to save it or to write over it, also with a password made for the page: only the person knows
+  if (typed && !login && !sure) return { code: 'typed', fields: want.length > 0, make };
   if (!want?.length) {
     if (!mayOffer) return { code: 'no_fields' };
     if (held) return { code: 'held' };
@@ -131,7 +135,11 @@ async function fill(tabId, login, sure) {
   }
   const answer = await ask(tabId, { v: 1, origin, want, ...(login ? { login } : {}) });
   // the field may be there for a passkey, on a site that has none here yet
-  if (answer.code === 'not_found' && mayOffer) return { code: held ? 'not_found_held' : 'not_found_ready', origin };
+  if (answer.code === 'not_found') {
+    // a form to register with one password field looks like one to log in
+    const one = want.includes('password');
+    return { code: mayOffer ? (held ? 'not_found_held' : 'not_found_ready') : 'not_found', origin, make: one };
+  }
   if (!answer.ok) return { code: answer.code, origin };
   if (answer.logins?.length) return { code: 'pick', logins: answer.logins };
   const { username, password, otp } = answer;
@@ -155,10 +163,28 @@ async function save(tabId) {
   return { code: answer.ok ? 'saved' : answer.code, origin };
 }
 
+/** Have Scrigno make a password for the page, which saves it and only then gives it. */
+async function create(tabId) {
+  const origin = originOf((await chrome.tabs.get(tabId)).url);
+  if (!origin) return { code: 'page' };
+  const { wanted } = await inTab(tabId, 'want', null, origin);
+  if (!wanted) return { code: 'no_new' };
+  const answer = await ask(tabId, { v: 1, origin, create: wanted });
+  if (!answer.ok) return { code: answer.code, origin };
+  const { username, password, fresh } = answer;
+  try {
+    const filled = await handOver(tabId, origin, { username, password, fresh });
+    return { code: filled.length ? 'created' : 'kept' };
+  } catch {
+    return { code: 'kept' };
+  }
+}
+
 /** The result on the button too: Scrigno coming to the front may have closed the window that would show it. */
 async function show(tabId, { code, origin }) {
-  const good = ['filled', 'saved', 'ready', 'not_found_ready'].includes(code);
-  const mark = { filled: '✓', saved: '✓', ready: '•', not_found_ready: '•', pick: '', typed: '' }[code] ?? '!';
+  const good = ['filled', 'saved', 'created', 'ready', 'not_found_ready'].includes(code);
+  const marks = { filled: '✓', saved: '✓', created: '✓', ready: '•', not_found_ready: '•', pick: '', typed: '', new: '' };
+  const mark = marks[code] ?? '!';
   try {
     await chrome.action.setBadgeBackgroundColor({ tabId, color: good ? '#0B1F5B' : '#B42318' });
     await chrome.action.setBadgeText({ tabId, text: mark });
@@ -186,10 +212,10 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (sender.id !== chrome.runtime.id) return;
   // the window under the button is in no tab: another extension can open the same page in one, and that is not a gesture
   if (!sender.tab && sender.url === chrome.runtime.getURL('popup.html')) {
-    const { fill: into, save: from, login, sure } = message;
-    const job = Number.isInteger(into) ? () => fill(into, login, sure) : Number.isInteger(from) && (() => save(from));
-    if (job) {
-      start(into ?? from, job).then(reply);
+    const { tab, act, login, sure } = message;
+    const jobs = { fill: () => fill(tab, login, sure), save: () => save(tab), create: () => create(tab) };
+    if (Number.isInteger(tab) && Object.hasOwn(jobs, act)) {
+      start(tab, jobs[act]).then(reply);
       return true;
     }
   }

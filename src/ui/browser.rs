@@ -126,7 +126,7 @@ impl App {
         let incoming = ui.hub.take_incoming();
         let mut lines = match self.session.as_ref().filter(|s| s.rollback.is_none()) {
             Some(s) => {
-                let (saves, others): (Vec<_>, Vec<_>) = incoming.into_iter().partition(|r| r.question.save.is_some());
+                let (saves, others): (Vec<_>, Vec<_>) = incoming.into_iter().partition(|r| r.question.keep.is_some());
                 let (passkeys, logins) = others.into_iter().partition(|r| r.question.passkey.is_some());
                 let mut lines = ui.broker.intake(logins, &s.data);
                 lines.extend(ui.saving.intake(saves, &s.data));
@@ -177,7 +177,7 @@ impl App {
         }
     }
 
-    /// The person's answer to the login that the browser wants to save.
+    /// The person's answer to the login to save, or to make a password for.
     pub(super) fn save_decide(&mut self, choice: saving::Choice) {
         let Some(s) = self.session.as_mut() else { return };
         let done = self.browser.saving.decide(choice, s);

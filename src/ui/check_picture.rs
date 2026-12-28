@@ -75,7 +75,7 @@ impl App {
             want: vec![Want::Username, Want::Password],
             login: None,
             passkey: None,
-            save: None,
+            keep: None,
         };
         let request = crate::hub::Incoming::detached(question, sample_browser());
         let _ = self.browser.broker.intake(vec![request], data);
@@ -115,18 +115,18 @@ impl App {
             want: vec![],
             login: None,
             passkey: Some(ceremony),
-            save: None,
+            keep: None,
         };
         let request = crate::hub::Incoming::detached(question, sample_browser());
         let _ = self.browser.passkeys.intake(vec![request], data);
     }
 
     /// Queue a login typed in a page: a new one, or a new password for one that is there (`--view save` and
-    /// `--view save-update`).
-    fn show_save_request(&mut self, data: &mut crate::vault::VaultData, update: bool) {
+    /// `--view save-update`); or, with `make`, a password wanted (`--view make` and `--view make-update`).
+    fn show_save_request(&mut self, data: &mut crate::vault::VaultData, update: bool, make: bool) {
         use crate::browser::address::Address;
         use crate::browser::protocol::Question;
-        use crate::browser::saving::Typed;
+        use crate::browser::saving::{Keep, Typed, Wanted};
         let Some(item) = data.items.iter().find(|i| i.category == Category::Login) else {
             return;
         };
@@ -134,21 +134,35 @@ impl App {
         let Some(page) = Address::saved(address.unwrap_or("https://shop.example.com")) else {
             return;
         };
-        let typed = Typed {
-            username: if update {
-                item.username.clone()
-            } else {
-                "anna@example.com".into()
-            },
-            password: "a-made-up-password".into(),
+        let username = if update {
+            item.username.as_str()
+        } else {
+            "anna@example.com"
+        };
+        let keep = if make {
+            Keep::Wanted(Wanted {
+                username: username.into(),
+                change: update,
+                current: update,
+                max: None,
+            })
+        } else {
+            Keep::Typed(Typed {
+                username: username.into(),
+                password: "a-made-up-password".into(),
+                change: update,
+            })
         };
         let question = Question {
             page,
             want: vec![],
             login: None,
             passkey: None,
-            save: Some(typed),
+            keep: Some(keep),
         };
+        if let Some(item) = data.items.iter_mut().find(|i| make && i.category == Category::Login) {
+            item.password_history = vec![(crate::time::now() - 120, "earlier".into())];
+        }
         let request = crate::hub::Incoming::detached(question, sample_browser());
         let _ = self.browser.saving.intake(vec![request], data);
     }
@@ -233,8 +247,10 @@ impl App {
             "browser" => self.show_browser_request(&mut data),
             "passkey" => self.show_passkey_request(&mut data, false),
             "passkey-new" => self.show_passkey_request(&mut data, true),
-            "save" => self.show_save_request(&mut data, false),
-            "save-update" => self.show_save_request(&mut data, true),
+            "save" => self.show_save_request(&mut data, false, false),
+            "save-update" => self.show_save_request(&mut data, true, false),
+            "make" => self.show_save_request(&mut data, false, true),
+            "make-update" => self.show_save_request(&mut data, true, true),
             "passkeys" => {
                 if let Some(i) = data.items.iter_mut().find(|i| i.category == Category::Login) {
                     i.passkeys = crate::demo::passkeys("example.com", &i.username);

@@ -2,7 +2,7 @@
 
 use super::address::Address;
 use super::ceremony::{Asked, Ceremony, Made};
-use super::saving::Typed;
+use super::saving::{Keep, Typed, Wanted};
 use crate::hub::Service;
 use crate::hub::wire::Code;
 use serde::{Deserialize, Serialize};
@@ -47,6 +47,9 @@ pub struct Request {
     /// A login typed in the page, to be saved: then there is nothing to fill in either.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub save: Option<Typed>,
+    /// A password wanted for a new login, or in place of the one that a login has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub create: Option<Wanted>,
 }
 
 /// One login the person can pick.
@@ -71,6 +74,9 @@ pub struct Response {
     pub password: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub otp: Option<String>,
+    /// A password just made and saved; `password` is then the one it takes the place of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fresh: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub logins: Vec<Login>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -84,7 +90,7 @@ pub struct Question {
     pub want: Vec<Want>,
     pub login: Option<String>,
     pub passkey: Option<Ceremony>,
-    pub save: Option<Typed>,
+    pub keep: Option<Keep>,
 }
 
 pub struct Browser;
@@ -112,7 +118,12 @@ impl Service for Browser {
         let mut want = req.want;
         want.dedup();
         // one thing at a time
-        let asks = [!want.is_empty(), req.passkey.is_some(), req.save.is_some()];
+        let asks = [
+            !want.is_empty(),
+            req.passkey.is_some(),
+            req.save.is_some(),
+            req.create.is_some(),
+        ];
         let one = asks.into_iter().filter(|a| *a).count() == 1;
         let page = Address::page(&req.origin).filter(|_| req.v == VERSION && one && want.len() <= 3);
         match page {
@@ -131,17 +142,20 @@ impl Service for Browser {
                     }
                     Some(Err(code)) => return no(code),
                 };
-                let save = match req.save.map(Typed::check) {
-                    None => None,
-                    Some(Some(typed)) => Some(typed),
-                    Some(None) => return no(Code::BadRequest),
+                let keep = match (req.save, req.create) {
+                    (Some(typed), _) => typed.check().map(Keep::Typed),
+                    (None, Some(wanted)) => wanted.check().map(Keep::Wanted),
+                    (None, None) => None,
                 };
+                if keep.is_none() && want.is_empty() && passkey.is_none() {
+                    return no(Code::BadRequest);
+                }
                 Ok(Question {
                     page,
                     want,
                     login: req.login,
                     passkey,
-                    save,
+                    keep,
                 })
             }
         }
@@ -195,6 +209,7 @@ mod tests {
             login: None,
             passkey: None,
             save: None,
+            create: None,
         };
         assert_eq!(Browser::check(request(), true, false).unwrap_err().code, "locked");
         assert_eq!(Browser::check(request(), false, true).unwrap_err().code, "disabled");
@@ -224,11 +239,17 @@ mod tests {
         };
         let login = r#"{"username":" anna\u200b ","password":" s3cret "}"#;
         let q = ask(login, "", true).unwrap();
-        let typed = q.save.as_ref().unwrap();
+        let Some(Keep::Typed(typed)) = &q.keep else {
+            panic!("a login typed in the page")
+        };
         assert_eq!((typed.username.as_str(), typed.password.as_str()), ("anna", " s3cret "));
         assert!(!format!("{q:?}").contains("s3cret"));
         assert_eq!(ask(login, "", false).unwrap_err().code, "locked");
-        for more in [r#","want":["password"]"#, r#","passkey":{"kind":"ready"}"#] {
+        for more in [
+            r#","want":["password"]"#,
+            r#","passkey":{"kind":"ready"}"#,
+            r#","create":{}"#,
+        ] {
             assert_eq!(ask(login, more, true).unwrap_err().code, "bad_request");
         }
         let long = "x".repeat(5000);
@@ -239,6 +260,26 @@ mod tests {
         ] {
             assert_eq!(ask(&wrong, "", true).unwrap_err().code, "bad_request");
         }
+    }
+
+    #[test]
+    fn a_password_is_wanted_for_a_field_long_enough() {
+        let ask = |create: &str| {
+            let text = format!(r#"{{"v":1,"origin":"https://a.example","create":{create}}}"#);
+            Browser::check(serde_json::from_str(&text).unwrap(), true, true).map(|q| q.keep)
+        };
+        let wanted = |username: &str, change, max| {
+            Some(Keep::Wanted(Wanted {
+                username: username.into(),
+                change,
+                current: change,
+                max,
+            }))
+        };
+        assert_eq!(ask("{}").unwrap(), wanted("", false, None));
+        let all = r#"{"username":" anna ","change":true,"current":true,"max":16}"#;
+        assert_eq!(ask(all).unwrap(), wanted("anna", true, Some(16)));
+        assert_eq!(ask(r#"{"max":4}"#).unwrap_err().code, "bad_request");
     }
 
     #[test]

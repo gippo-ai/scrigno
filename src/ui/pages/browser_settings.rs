@@ -120,13 +120,21 @@ pub(super) fn browser_card(ui: &mut egui::Ui, st: &mut Settings, view: &View) ->
                 )));
             }
             heading(ui, t!("3. Use it", "3. Usala"));
-            ui.label(small(t!(
-                "On a login page click Scrigno's icon in the browser's toolbar, or press Alt+Shift+F.",
-                "Su una pagina di accesso premi l'icona di Scrigno nella barra del browser, oppure Alt+Maiusc+F."
+            // the ones of `extension/manifest.json`
+            let keys = if cfg!(target_os = "macos") {
+                "⌘⇧Y"
+            } else {
+                t!("Alt+Shift+F", "Alt+Maiusc+F")
+            };
+            ui.label(small(tf!(
+                "On a login page click Scrigno's icon in the browser's toolbar, or press {keys}.",
+                "Su una pagina di accesso premi l'icona di Scrigno nella barra del browser, oppure {keys}."
             )));
             ui.label(small(t!(
-                "To save a login, type it in the page and do the same before you send it.",
-                "Per salvare un login, scrivilo nella pagina e fai lo stesso prima di inviarlo."
+                "To save a login, type it in the page and do the same before you send it. Where a site asks for a new \
+                 password, Scrigno can make it.",
+                "Per salvare un login, scrivilo nella pagina e fai lo stesso prima di inviarlo. Dove un sito chiede una \
+                 password nuova, può crearla Scrigno."
             )));
             ui.label(small(t!(
                 "For a passkey do the same first, then press the site's own button.",

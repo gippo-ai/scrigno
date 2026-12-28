@@ -158,7 +158,9 @@ after checking tab, frame and origin. Why: [ADR 0002](adr/0002-browser-fill-on-r
 or to fill in. To save, the script in the page returns the username and the password to the worker that started it, which
 sends them with the origin the same way as above. `Saving::intake` lists the logins whose address covers the origin and
 queues the request; `Saving::decide` writes the vault (`Session::save_login`) before it answers. Why:
-[ADR 0004](adr/0004-browser-save-on-request.md).
+[ADR 0004](adr/0004-browser-save-on-request.md). A password wanted for a page (`Keep::Wanted`) takes the same way: the window
+makes it (`generator::generate_within`), `decide` saves it and then answers with it, and the worker hands it to the page like a
+login. Why: [ADR 0005](adr/0005-passwords-made-for-a-page.md).
 
 **Passkey request** (`src/browser/passkeys/`): the same gesture puts two scripts in the page's top frame. `standIn`, among the
 page's own scripts, takes the place of `navigator.credentials.create` and `get`; `bridge`, in the extension's world, passes

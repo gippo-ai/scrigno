@@ -32,7 +32,7 @@ fn ask(page: &str, verify: bool, kind: Kind) -> Asked {
             verify: if verify { Verify::Required } else { Verify::Preferred },
             kind,
         }),
-        save: None,
+        keep: None,
     };
     Incoming::for_test(question, peer)
 }

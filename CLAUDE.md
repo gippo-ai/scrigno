@@ -9,7 +9,7 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
 - `cargo run --release` - launch the app
 - `cargo test` - unit + end-to-end tests (fast once built)
 - `cargo run -- --screenshot docs/screenshot.png --view home` - render the UI from `demo::sample()` and exit; never touches a real vault.
-  `--view home|item|login|issue|security|ssh|key|settings|edit|generator|new|menu|approval|cli|browser|browsers|passkey|passkey-new|passkeys|save|save-update|import|merge|lock|newer|create|updates|update`, `--dark`, `--size 960x600`,
+  `--view home|item|login|issue|security|ssh|key|settings|edit|generator|new|menu|approval|cli|browser|browsers|passkey|passkey-new|passkeys|save|save-update|make|make-update|import|merge|lock|newer|create|updates|update`, `--dark`, `--size 960x600`,
   `--lang it` pick what to draw, `--ppp 1` draws at 1x (a 1080p monitor) whatever screen the window opens on (by default
   the picture has the scale of that screen, so check crispness with `--ppp 1`). `lock` and `create` read the data dir (account hint, "a vault exists"): run them with `SCRIGNO_HOME=<empty dir>`
 - `SCRIGNO_HOME=<dir> cargo run` - use a throwaway data dir instead of the real vault
@@ -99,6 +99,7 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
 - Saving a login from the browser (`src/browser/saving/`): only when the person asks, one window each time, nothing approved in advance.
   Never tell the browser whether a password was there already, and answer "saved" only after `Session::save_login`. The page's
   script returns what was typed to the worker that started it ('read' in `page.js`): never send it before the person chose to save.
+  A password made for a page (`Keep::Wanted`) is made in the window and on disk before the page has it: never the other way round.
 - Passkeys (`src/passkey/`, `src/browser/passkeys/`): never answer without a decision, never remember one, and set "user verified" only when the
   master password was typed in that window. `not_found` means "let the browser answer". A new passkey goes through `Session::add_passkey`
   (saved before the site hears of it, undone if the save fails). In `extension/passkeys.js`, `standIn` and `bridge` are injected on their own:

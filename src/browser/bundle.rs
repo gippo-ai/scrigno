@@ -105,6 +105,15 @@ mod tests {
         assert_eq!(m["version"], version());
     }
 
+    /// On a Mac, Option with a letter types a character: a browser that also gives the keys to the page would leave it in
+    /// the field the person is in. Dia also leaves out shortcuts without Command.
+    #[test]
+    fn the_shortcut_on_a_mac_has_command() {
+        let keys = &manifest()["commands"]["_execute_action"]["suggested_key"];
+        assert_eq!(keys["mac"], "Command+Shift+Y");
+        assert_eq!(keys["default"], "Alt+Shift+F");
+    }
+
     #[test]
     fn every_file_of_the_folder_is_in_the_program_and_changed_ones_are_put_back() {
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("extension");

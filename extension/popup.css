@@ -52,6 +52,14 @@ button {
   text-align: start;
   cursor: pointer;
 }
+button[hidden] {
+  display: none;
+}
+#keys {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
 button:hover {
   border-color: var(--action);
 }

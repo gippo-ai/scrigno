@@ -75,7 +75,7 @@ The name is Italian for *casket*. The interface is in English, and in Italian to
 - **MCP server for AI agents**: `scrigno mcp` runs commands for an agent with secrets in their environment and
   returns their output with the secret values concealed. There is no tool that reveals a value.
 - **Browser logins**: on a login page, one click on the extension fills in the username, password and one-time code, only
-  on the address saved in the login. It also saves the login you have typed in a page, when you ask. Chrome and Chromium, and on macOS Arc and Dia. Off by default.
+  on the address saved in the login. It also saves the login you have typed in a page, or makes the password for a new one, when you ask. Chrome and Chromium, and on macOS Arc and Dia. Off by default.
 - **Passkeys**: made, kept in the vault and used on sites through the same extension, each time with your approval. The
   private key never leaves Scrigno.
 - **Recovery**: an Emergency Kit, Secret Key shares you can give to people you trust (Shamir's secret sharing, any
@@ -193,7 +193,8 @@ you approve in the window, and the output it reads has the secrets replaced by `
 
 Turn it on in **Settings → Browser**, press **Connect** next to your browser and follow the page to add the extension: it
 comes inside Scrigno, and you load its folder once per browser, in developer mode. Then, on a login page, click Scrigno's
-icon in the toolbar or press `Alt+Shift+F`. The first time on a site you confirm in Scrigno's window; the confirmation
+icon in the toolbar or press `Alt+Shift+F` (`⌘⇧Y` on a Mac). An
+extension added by an earlier version may keep `⌥⇧F` there, which also types a character in the page: Scrigno's small window says so and opens the page to change it. The first time on a site you confirm in Scrigno's window; the confirmation
 lasts until Scrigno locks. You press the site's own button to log in.
 
 A login is filled in only on an address saved in it: the scheme, host and port must match, `www.` aside, and a subdomain
@@ -207,9 +208,15 @@ send the form**: choose **Save this login**, then confirm in Scrigno's window. I
 update one of them instead, and its old password goes to its history. A new password typed on a page to change it is saved
 the same way. Scrigno does not notice new logins by itself: it sees a page only when you press the button there.
 
+Where a site asks for a new password, the button offers **Create a password** too. Scrigno's window shows one, made with your
+generator settings: you can ask for another, change its length or add symbols. **Save and fill in** keeps it in the vault first,
+then writes it in the page. On a page to change a password it also fills in the old one, if the page asks for it, and asks which login it is about when the
+address has several. If the site
+then refuses the new password, the old one is in the login's history, and at the next try Scrigno proposes it as the current one.
+
 ### Use a passkey
 
-1. On the site, click Scrigno's icon (or press `Alt+Shift+F`). If there is nothing to fill in, it says that Scrigno will answer.
+1. On the site, click Scrigno's icon (or press its shortcut). If there is nothing to fill in, it says that Scrigno will answer.
 2. Press the site's own button to create a passkey or to sign in with one.
 3. Confirm in Scrigno's window. The master password is asked when the site requires proof that it
    is you; otherwise it is optional, but some sites refuse a passkey without it. **Use the browser** leaves the request to the browser's own passkeys or to a security key.

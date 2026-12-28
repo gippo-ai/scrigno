@@ -9,6 +9,26 @@ const PAGE: &str = "https://www.example.com";
 type Asked = (Incoming<Browser>, Receiver<Response>);
 
 fn ask_on(page: &str, username: &str, password: &str) -> Asked {
+    let typed = Typed {
+        username: username.into(),
+        password: password.into(),
+        change: false,
+    };
+    keep_on(page, Keep::Typed(typed))
+}
+
+/// A page that asks for a new password.
+fn want(username: &str, current: bool) -> Asked {
+    let wanted = Wanted {
+        username: username.into(),
+        change: current,
+        current,
+        max: None,
+    };
+    keep_on(PAGE, Keep::Wanted(wanted))
+}
+
+fn keep_on(page: &str, keep: Keep) -> Asked {
     let peer = PeerInfo {
         pid: 100,
         path: "/Applications/Scrigno.app/Contents/MacOS/scrigno".into(),
@@ -23,10 +43,7 @@ fn ask_on(page: &str, username: &str, password: &str) -> Asked {
         want: vec![],
         login: None,
         passkey: None,
-        save: Some(Typed {
-            username: username.into(),
-            password: password.into(),
-        }),
+        keep: Some(keep),
     };
     Incoming::for_test(question, peer)
 }
@@ -55,6 +72,17 @@ fn save(id: &str, username: &str) -> Choice {
     Choice::Save {
         id: id.into(),
         username: username.into(),
+        made: Zeroizing::new(String::new()),
+        past: None,
+    }
+}
+
+fn make(id: &str, username: &str) -> Choice {
+    Choice::Save {
+        id: id.into(),
+        username: username.into(),
+        made: Zeroizing::new("made here".into()),
+        past: None,
     }
 }
 
@@ -198,4 +226,123 @@ fn a_login_deleted_meanwhile_is_not_reported_as_saved() {
     let o = b.decide(save("a", "anna"), &mut s);
     assert!(o.trouble.is_some());
     assert_eq!(rx.try_recv().unwrap().code, NOT_SAVED);
+}
+
+#[test]
+fn a_password_made_here_is_saved_before_the_page_has_it() {
+    let (mut b, mut s) = vault(vec![]);
+    let (inc, rx) = want("anna", true);
+    b.intake(vec![inc], &s.data);
+    let o = b.decide(make("", "anna"), &mut s);
+    let r = rx.try_recv().unwrap();
+    assert_eq!(r.fresh.as_deref(), Some("made here"));
+    assert!(r.ok && r.password.is_none() && r.username.is_none());
+    let i = &s.data.items[0];
+    assert_eq!((i.username.as_str(), i.password.as_str()), ("anna", "made here"));
+    assert!(!format!("{:?}", o.lines).contains("made here"));
+
+    let (inc, rx) = want("", false);
+    b.intake(vec![inc], &s.data);
+    b.decide(make("", "bruno"), &mut s);
+    let r = rx.try_recv().unwrap();
+    assert_eq!(
+        r.username.as_deref(),
+        Some("bruno"),
+        "typed in the window, for the page's empty field"
+    );
+}
+
+#[test]
+fn a_change_of_password_gives_the_old_one_only_to_a_page_that_asks_for_it() {
+    for current in [true, false] {
+        let (mut b, mut s) = vault(vec![login("a", "anna", PAGE)]);
+        let (inc, rx) = want("", current);
+        b.intake(vec![inc], &s.data);
+        assert_eq!(b.front().unwrap().targets[0].id, "a");
+        b.decide(make("a", ""), &mut s);
+        let r = rx.try_recv().unwrap();
+        assert_eq!(r.password.as_deref(), current.then_some("old"));
+        assert_eq!(r.fresh.as_deref(), Some("made here"));
+        let i = &s.data.items[0];
+        assert_eq!(
+            (i.password.as_str(), i.password_history[0].1.as_str()),
+            ("made here", "old")
+        );
+    }
+}
+
+#[test]
+fn a_password_that_could_not_be_saved_is_not_given() {
+    let (mut b, mut s) = vault(vec![login("a", "anna", PAGE)]);
+    for (id, made) in [("a", ""), ("gone", "made here")] {
+        let (inc, rx) = want("anna", true);
+        b.intake(vec![inc], &s.data);
+        let choice = Choice::Save {
+            id: id.into(),
+            username: String::new(),
+            made: Zeroizing::new(made.into()),
+            past: None,
+        };
+        b.decide(choice, &mut s);
+        let r = rx.try_recv().unwrap();
+        assert!(!r.ok && r.fresh.is_none() && r.password.is_none());
+    }
+    assert_eq!(s.data.items[0].password, "old");
+}
+
+#[test]
+fn a_change_of_password_never_proposes_a_new_login_where_there_are_some() {
+    let two = vec![login("a", "anna", PAGE), login("b", "bruno", PAGE)];
+    let ask = |items: &[Item], username: &str, change| {
+        let (mut b, s) = vault(items.to_vec());
+        let (inc, _rx) = want(username, change);
+        b.intake(vec![inc], &s.data);
+        let p = b.front().unwrap();
+        let ids: Vec<_> = p.targets.iter().map(|t| t.id.clone()).collect();
+        (ids, p.proposed.map(String::from))
+    };
+    let ids = |list: [&str; 3]| list.map(String::from).to_vec();
+    assert_eq!(
+        ask(&two, "", true),
+        (ids(["a", "b", ""]), None),
+        "the person says which"
+    );
+    assert_eq!(ask(&two, "bruno", true), (ids(["b", "a", ""]), Some("b".into())));
+    assert_eq!(ask(&two, "", false), (ids(["", "a", "b"]), Some(String::new())));
+    assert_eq!(ask(&two[..1], "", true).1, Some("a".into()));
+    assert_eq!(ask(&[], "", true).1, Some(String::new()));
+}
+
+#[test]
+fn a_change_that_did_not_go_through_can_be_tried_again_with_the_password_the_site_has() {
+    let (mut b, mut s) = vault(vec![login("a", "anna", PAGE)]);
+    let now = crate::time::now();
+    for n in 0..3 {
+        let (inc, rx) = want("", true);
+        b.intake(vec![inc], &s.data);
+        let past = b.front().unwrap().targets[0].before_tries(now + 1);
+        let choice = Choice::Save {
+            id: "a".into(),
+            username: String::new(),
+            made: Zeroizing::new(format!("try {n}")),
+            past,
+        };
+        b.decide(choice, &mut s);
+        assert_eq!(rx.try_recv().unwrap().password.as_deref(), Some("old"), "try {n}");
+    }
+    let of = |past: &[i64]| Target {
+        id: "a".into(),
+        title: String::new(),
+        username: String::new(),
+        same: false,
+        past: past.iter().map(|ago| now - ago).collect(),
+    };
+    assert_eq!(of(&[]).before_tries(now), None);
+    assert_eq!(
+        of(&[86_400]).before_tries(now),
+        None,
+        "nothing to ask about yesterday's change"
+    );
+    assert_eq!(of(&[10, 60, 86_400]).before_tries(now), Some(1));
+    assert_eq!(of(&[-86_400]).before_tries(now), None, "a clock that went back");
 }

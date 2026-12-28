@@ -1,4 +1,5 @@
-//! What to ask the person, and what to do with the answer, when they want a login typed in the browser to be saved.
+//! What to ask the person, and what to do with the answer, when they want a login typed in the browser to be saved, or a
+//! password made there for a new login or in place of an old one.
 //!
 //! Like the other two brokers it never touches the window or the endpoint. What differs, and why:
 //! - **Every login is confirmed in the window**, with the address and the names in sight. Nothing is approved in advance:
@@ -6,7 +7,9 @@
 //! - The logins that can be updated come from the page's address alone, by the rule that fills them in.
 //! - Whether the password is one the vault has already is told to the person and never to the browser: otherwise
 //!   whoever can ask could try passwords out.
-//! - The vault is on disk before the browser hears that the login is saved (`Session::save_login`).
+//! - The vault is on disk before the browser hears that the login is saved (`Session::save_login`), and before a password
+//!   made here is given to the page: one the site has and the vault does not would lock the person out.
+//! - A password is made and chosen in the window. The page says only how long it may be.
 
 use super::address::Address;
 use super::broker::{COOLDOWN, Place, log};
@@ -19,7 +22,7 @@ use crate::textsafe;
 use crate::vault::{ActivityEntry, Category, Item, NewLogin, Session, VaultData, outcome};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
-use zeroize::{Zeroize, ZeroizeOnDrop};
+use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 #[cfg(test)]
 mod tests;
@@ -27,9 +30,15 @@ mod tests;
 /// The longest username and password taken, in characters. `extension/page.js` has the same limits.
 const MAX_USERNAME: usize = 200;
 const MAX_PASSWORD: usize = 1000;
+/// A field that takes fewer characters than this is not one to make a password for. The page's script knows it too.
+const SHORTEST: usize = 8;
 /// The most logins offered, and how much of each name.
 const MAX_LOGINS: usize = 50;
 const MAX_NAME: usize = 100;
+/// How many replaced passwords can be given as the one in use, and for how many seconds a try counts as part of the same
+/// change.
+const PAST: usize = 3;
+const RETRY_WITHIN: i64 = 15 * 60;
 
 /// A login as it was typed in the page.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
@@ -38,6 +47,9 @@ pub struct Typed {
     #[serde(default)]
     pub username: String,
     pub password: String,
+    /// The page asks for the password in use too: it is there to change the one of a login, not to make a new login.
+    #[serde(default)]
+    pub change: bool,
 }
 
 impl std::fmt::Debug for Typed {
@@ -46,16 +58,79 @@ impl std::fmt::Debug for Typed {
     }
 }
 
+/// A username without characters that cannot be seen; `None` when it is too long.
+fn clean(username: &str) -> Option<String> {
+    let shown: String = username.chars().filter(|c| !textsafe::is_hidden(*c)).collect();
+    let name = shown.trim();
+    (name.chars().count() <= MAX_USERNAME).then(|| name.into())
+}
+
 impl Typed {
-    /// The same, fit to be shown and kept: a username without characters that cannot be seen. The password is left as it
-    /// is, spaces included. `None` when there is no password or one of the two is too long.
+    /// The same, with a username fit to be shown and kept. The password is left as it is, spaces included. `None` when
+    /// there is no password or one of the two is too long.
     pub fn check(mut self) -> Option<Typed> {
-        let shown: String = self.username.chars().filter(|c| !textsafe::is_hidden(*c)).collect();
-        self.username = shown.trim().into();
-        let fits = |text: &str, max| text.chars().count() <= max;
-        let good =
-            !self.password.is_empty() && fits(&self.username, MAX_USERNAME) && fits(&self.password, MAX_PASSWORD);
-        good.then_some(self)
+        self.username = clean(&self.username)?;
+        (!self.password.is_empty() && self.password.chars().count() <= MAX_PASSWORD).then_some(self)
+    }
+}
+
+/// What a page that asks for a new password says of it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Wanted {
+    /// Empty when nothing is typed, or there is no field for it.
+    #[serde(default)]
+    pub username: String,
+    /// The page asks for the password in use too, as for a typed login.
+    #[serde(default)]
+    pub change: bool,
+    /// Its field for that is empty.
+    #[serde(default)]
+    pub current: bool,
+    /// The most characters its fields take.
+    #[serde(default)]
+    pub max: Option<usize>,
+}
+
+impl Wanted {
+    pub fn check(mut self) -> Option<Wanted> {
+        self.username = clean(&self.username)?;
+        self.max.is_none_or(|m| m >= SHORTEST).then_some(self)
+    }
+
+    /// The most characters a password made for it may have.
+    pub fn room(&self) -> usize {
+        self.max.unwrap_or(MAX_PASSWORD).min(MAX_PASSWORD)
+    }
+}
+
+/// A login to keep: typed in the page, or one that a password is to be made for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Keep {
+    Typed(Typed),
+    Wanted(Wanted),
+}
+
+impl Keep {
+    pub fn username(&self) -> &str {
+        match self {
+            Keep::Typed(t) => &t.username,
+            Keep::Wanted(w) => &w.username,
+        }
+    }
+
+    /// The page is one to change a password.
+    pub fn is_change(&self) -> bool {
+        match self {
+            Keep::Typed(t) => t.change,
+            Keep::Wanted(w) => w.change,
+        }
+    }
+
+    fn typed_password(&self) -> Option<&str> {
+        match self {
+            Keep::Typed(t) => Some(&t.password),
+            Keep::Wanted(_) => None,
+        }
     }
 }
 
@@ -68,12 +143,24 @@ pub struct Target {
     pub username: String,
     /// It has this very password already.
     pub same: bool,
+    /// When each of its last passwords was replaced, newest first.
+    pub past: Vec<i64>,
+}
+
+impl Target {
+    /// The password from before the changes of the last few minutes, as an index of `past`. `None` when there were none, and the
+    /// site has the one in the login. Otherwise only the person knows whether the site took them: the login is
+    /// updated before the site is, so after a change that did not go through it is the one from before the last few tries.
+    pub fn before_tries(&self, now: i64) -> Option<usize> {
+        self.past.iter().rposition(|t| (0..RETRY_WITHIN).contains(&(now - t)))
+    }
 }
 
 struct Waiting {
     incoming: Incoming<Browser>,
-    typed: Typed,
+    keep: Keep,
     targets: Vec<Target>,
+    proposed: Option<String>,
 }
 
 /// What the approval window shows.
@@ -81,18 +168,22 @@ pub struct Prompt<'a> {
     pub serial: u64,
     pub peer: &'a PeerInfo,
     pub page: &'a Address,
-    pub typed: &'a Typed,
-    /// The first is the one proposed.
+    pub keep: &'a Keep,
     pub targets: &'a [Target],
+    /// The identifier of the target to propose; `None` when only the person can tell which.
+    pub proposed: Option<&'a str>,
 }
 
 /// The person's answer.
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Choice {
-    /// Save it in the target of this identifier. The username counts for a new login, or for one that has none.
+    /// Save it in the target of this identifier. The username counts for a new login, or for one that has none; `made` is
+    /// the password made in the window, when one is wanted.
     Save {
         id: String,
         username: String,
+        made: Zeroizing<String>,
+        /// The password to give as the one in use: an index of `Target::past`, or `None` for the one the login has.
+        past: Option<usize>,
     },
     Deny,
 }
@@ -116,30 +207,34 @@ fn title(page: &Address) -> &str {
     host.strip_prefix("www.").filter(|h| h.contains('.')).unwrap_or(host)
 }
 
-fn targets(data: &VaultData, page: &Address, typed: &Typed) -> Vec<Target> {
+/// Where a login can go, and which of these to propose.
+fn targets(data: &VaultData, page: &Address, keep: &Keep) -> (Vec<Target>, Option<String>) {
     let short = |text: &str| textsafe::short(text, MAX_NAME);
     let covers = |i: &&Item| {
         i.category == Category::Login
             && i.is_active()
             && i.urls.iter().any(|u| Address::saved(u).is_some_and(|a| a.covers(page)))
     };
-    let of_this_name = |i: &Item| !typed.username.is_empty() && i.username.trim().eq_ignore_ascii_case(&typed.username);
+    let username = keep.username();
+    let of_this_name = |i: &Item| !username.is_empty() && i.username.trim().eq_ignore_ascii_case(username);
     let mut logins: Vec<&Item> = data.items.iter().filter(covers).collect();
     logins.sort_by_key(|i| !of_this_name(i));
     logins.truncate(MAX_LOGINS);
     // a page that asks for a password alone does not say whose it is: the only login there is, or nobody can tell
     let update = match logins.as_slice() {
-        [_] if typed.username.is_empty() => true,
-        [first, ..] => of_this_name(first),
-        [] => false,
+        [only] if username.is_empty() => Some(only.id.clone()),
+        [first, ..] if of_this_name(first) => Some(first.id.clone()),
+        _ => None,
     };
+    let any = !logins.is_empty();
     let mut list: Vec<_> = logins
         .into_iter()
         .map(|i| Target {
             id: i.id.clone(),
             title: short(&i.title),
             username: short(&i.username),
-            same: i.password == typed.password,
+            same: keep.typed_password() == Some(i.password.as_str()),
+            past: i.password_history.iter().take(PAST).map(|(t, _)| *t).collect(),
         })
         .collect();
     let new = Target {
@@ -147,14 +242,21 @@ fn targets(data: &VaultData, page: &Address, typed: &Typed) -> Vec<Target> {
         title: t!("New login", "Nuovo login").into(),
         username: String::new(),
         same: false,
+        past: vec![],
     };
-    list.insert(if update { list.len() } else { 0 }, new);
-    list
+    // to change a password there must be a login, and proposing a new one would leave the old password in the right one
+    let change = keep.is_change() && any;
+    list.insert(if update.is_some() || change { list.len() } else { 0 }, new);
+    let proposed = update.or((!change).then(String::new));
+    (list, proposed)
 }
 
 impl Waiting {
     fn line(&self, outcome: &str, detail: &str) -> ActivityEntry {
-        let what = t!("save a login", "salva un login");
+        let what = match self.keep {
+            Keep::Typed(_) => t!("save a login", "salva un login"),
+            Keep::Wanted(_) => t!("create a password", "crea una password"),
+        };
         let mut line = log(&self.incoming, what.into(), outcome, detail);
         // an address that has no login, and gets none, is not written down: the log must not become a list of the sites a
         // person visits
@@ -177,8 +279,9 @@ impl Saving {
             serial: w.incoming.serial,
             peer: &w.incoming.peer,
             page: &w.incoming.question.page,
-            typed: &w.typed,
+            keep: &w.keep,
             targets: &w.targets,
+            proposed: w.proposed.as_deref(),
         })
     }
 
@@ -197,17 +300,18 @@ impl Saving {
     fn take(&mut self, mut inc: Incoming<Browser>, data: &VaultData) {
         let place = Place::of(&inc);
         let refused = self.refused.iter().any(|(p, _)| *p == place);
-        let code = match inc.question.save.take() {
+        let code = match inc.question.keep.take() {
             None => Code::BadRequest,
             Some(_) if !inc.peer.is_scrigno => Code::Stranger,
             Some(_) if refused => Code::Denied,
             Some(_) if self.waiting.len() >= MAX_WAITING => Code::Busy,
-            Some(typed) => {
-                let targets = targets(data, &inc.question.page, &typed);
+            Some(keep) => {
+                let (targets, proposed) = targets(data, &inc.question.page, &keep);
                 self.waiting.push_back(Waiting {
                     incoming: inc,
-                    typed,
+                    keep,
                     targets,
+                    proposed,
                 });
                 return;
             }
@@ -220,7 +324,13 @@ impl Saving {
         let Some(w) = self.waiting.pop_front() else {
             return Outcome::default();
         };
-        let Choice::Save { id, username } = choice else {
+        let Choice::Save {
+            id,
+            username,
+            made,
+            past,
+        } = choice
+        else {
             self.refused.push((Place::of(&w.incoming), Activity::now()));
             let line = w.line(outcome::REFUSED, t!("denied by the person", "negata dalla persona"));
             w.incoming.fail(Code::Denied, "");
@@ -229,13 +339,31 @@ impl Saving {
                 trouble: None,
             };
         };
+        let password = w.keep.typed_password().unwrap_or(made.as_str());
+        if password.is_empty() {
+            w.incoming.fail(Code::BadRequest, "");
+            return Outcome::default();
+        }
+        let mut yes = Response::default();
+        yes.ok = true;
+        if let Keep::Wanted(wanted) = &w.keep {
+            yes.fresh = Some(made.to_string());
+            // only what the page has an empty field for
+            let item = session.data.items.iter().find(|i| i.id == id);
+            let old = item.and_then(|i| match past {
+                None => Some(i.password.clone()),
+                Some(n) => i.password_history.get(n).map(|(_, p)| p.clone()),
+            });
+            yes.password = old.filter(|p| wanted.current && !p.is_empty());
+            yes.username = Some(username.trim().to_string()).filter(|u| wanted.username.is_empty() && !u.is_empty());
+        }
         // what the person confirmed is saved even if the browser has stopped waiting: it may be the only copy
         let page = &w.incoming.question.page;
         let new = NewLogin {
             title: title(page),
             url: &page.to_string(),
             username: username.trim(),
-            password: &w.typed.password,
+            password,
         };
         match session.save_login((!id.is_empty()).then_some(id.as_str()), &new) {
             Ok(title) => {
@@ -248,8 +376,6 @@ impl Saving {
                 };
                 let mut line = w.line(outcome::ALLOWED, how);
                 line.key = format!("{title} › {}", line.key);
-                let mut yes = Response::default();
-                yes.ok = true;
                 w.incoming.answer(yes);
                 Outcome {
                     lines: vec![line],

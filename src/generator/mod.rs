@@ -136,9 +136,38 @@ pub fn generate(s: &GeneratorSettings) -> (String, f32) {
     }
 }
 
+/// The same for a site, whose field takes `max` characters at most: never a PIN, and random characters where the words
+/// would not fit. `s` is left as what was used.
+pub fn generate_within(s: &mut GeneratorSettings, max: usize) -> (String, f32) {
+    if s.kind == GenType::Memorable {
+        let made = generate(s);
+        if made.0.chars().count() <= max {
+            return made;
+        }
+    }
+    s.kind = GenType::Random;
+    s.characters = s.size().min(max);
+    generate(s)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_password_for_a_site_fits_its_field() {
+        for kind in [GenType::Random, GenType::Memorable, GenType::Pin] {
+            for max in [8, 12, 500] {
+                let mut s = GeneratorSettings {
+                    kind,
+                    words: 10,
+                    ..Default::default()
+                };
+                let (p, _) = generate_within(&mut s, max);
+                assert!((8..=max).contains(&p.chars().count()), "{kind:?} {max}: {p}");
+                assert!(s.kind != GenType::Pin && s.size() <= max);
+            }
+        }
+    }
     #[test]
     fn ranges() {
         let mut s = GeneratorSettings {

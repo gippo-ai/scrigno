@@ -188,6 +188,11 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
   browser is never told whether the vault had that password already, so nobody can try passwords out this way. A request
   that saves nothing on an address without a login is logged without the address. Why it is built this way:
   [ADR 0004](adr/0004-browser-save-on-request.md).
+- **A password made for a page is saved before the page gets it.** The person asks for it with the same button, and it is made and
+  shown in Scrigno's window: the page says only how many characters its field takes, and one that takes fewer than 8 gets
+  none. The window names the address and the login, every time. The new password, and the one it replaces if the page has an
+  empty field for it, reach the page by the same one-time number, tab and origin check as a login. Going to another site
+  withdraws the request. Why it is built this way: [ADR 0005](adr/0005-passwords-made-for-a-page.md).
 - **A passkey answers only its own site, and only with a decision each time.** The extension takes requests only in a tab
   where the person pressed its button, and only from the top frame. The app writes what is signed from the origin the
   browser reports, and refuses a page that names a site other than its own host or a parent domain that is not a public
@@ -300,7 +305,7 @@ Stated plainly, so you can weigh them:
   can change the page: a login saved with an `http` address is filled there.
 - **A login is saved as the page has it.** The password was typed in the browser, whose memory Scrigno cannot wipe, and a
   page may show one text and hold another: the window shows the username, and the password when asked. Scrigno cannot know
-  whether the site accepted it.
+  whether the site accepted it, one that it made included: the old one stays in the history.
 - **Another program of yours can use the browser too.** With the vault unlocked, it can alter the extension's folder (the
   browser does not check it), or drive a browser you already approved, and receive what gets filled in. It can also start the
   local program itself: the window then names that program. A request for an address with no login fails without a window, so

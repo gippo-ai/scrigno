@@ -221,8 +221,9 @@ export async function passkeyTests({ chrome, test, open, worker, badge, says, as
     await at(`${site}/passkeys?next`);
     await until('the stand-in', async () => !(await native()));
     assert.equal((await call(p, 'get')).id, SIGNED.id);
-    await p.run('location.reload()');
-    await nap(500);
+    await p.run('window.before = true; location.reload()');
+    await until('the page again', () => p.run(`!window.before && document.readyState === 'complete'`));
+    await until('the stand-in again', async () => !(await native()));
     assert.equal((await call(p, 'get')).id, SIGNED.id);
     await p.run(`location.href = '${other}/passkeys'`);
     await at(`${other}/passkeys`);

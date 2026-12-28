@@ -96,7 +96,7 @@
     "message": "Compila da Scrigno"
   },
   "fill_how": {
-    "message": "Al posto di quello che c'è scritto"
+    "message": "Con il login salvato per questo sito"
   },
   "differ": {
     "message": "La nuova password non è uguale nei due campi: correggila e riprova."
@@ -106,5 +106,27 @@
   },
   "not_saved": {
     "message": "Scrigno non ha potuto salvare il login: la sua finestra dice perché."
+  },
+  "new": {
+    "message": "Questa pagina chiede una password nuova."
+  },
+  "create": {
+    "message": "Crea una password"
+  },
+  "create_how": {
+    "message": "Scrigno la salva, poi la scrive qui"
+  },
+  "created": {
+    "message": "password creata, salvata e compilata"
+  },
+  "kept": {
+    "message": "La nuova password è salvata in Scrigno, ma la pagina è cambiata prima di poterla scrivere: copiala da lì."
+  },
+  "no_new": {
+    "message": "Qui non c'è un campo per cui Scrigno possa creare una password."
+  },
+  "keys": {
+    "message": "La scorciatoia $KEYS$ scrive anche un carattere nella pagina. Premi qui e imposta ⌘⇧Y al suo posto.",
+    "placeholders": { "keys": { "content": "$1" } }
   }
 }

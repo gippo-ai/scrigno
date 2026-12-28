@@ -4,7 +4,8 @@
 //
 // 'look' says which fields the page has, and whether a password is typed in them. 'fill' asks the worker for the values,
 // naming the one-time number it was given, and writes them. Values never travel as arguments: the worker first checks
-// who is asking. 'read' returns the login typed in the page, once the person has chosen to save it.
+// who is asking. 'read' returns the login typed in the page, once the person has chosen to save it; 'want' what the page
+// says of a new password, once they have chosen to have one made.
 
 export async function inPage(what, number, origin) {
   // the page may have moved since the person asked
@@ -59,42 +60,73 @@ export async function inPage(what, number, origin) {
 
   // The passwords typed in the page. The ones written here are not: this is kept in the extension's own world.
   const written = (globalThis.scrignoWritten ??= new WeakMap());
+  const keep = (el) => !!el.value && written.get(el) !== el.value;
   const isPassword = (el) => el.type === 'password' || marked(el, 'current-password', 'new-password');
-  const typed = usable.filter(
-    (el) => isPassword(el) && !marked(el, 'one-time-code') && el.value && written.get(el) !== el.value,
-  );
+  const typed = usable.filter((el) => isPassword(el) && !marked(el, 'one-time-code') && keep(el));
+
+  // Where a new password goes, and the one in use now, if the page asks for that too: in one form, the fields marked for
+  // it; or all but the current one; or the last two of three; or both of two, unless the first is named as the old one.
+  const oldWords = /old|current|attual|vecchi|corrente/i;
+  const renewalOf = (group) => {
+    const marks = group.filter((el) => marked(el, 'new-password'));
+    if (marks.length) return { fresh: marks, current: group.find((el) => !marks.includes(el)) };
+    const current = group.find((el) => marked(el, 'current-password')) ?? (group.length > 2 ? group[0] : undefined);
+    const rest = group.filter((el) => el !== current);
+    if (current) return rest.length ? { fresh: rest.slice(-2), current } : null;
+    if (rest.length < 2) return null;
+    return oldWords.test(named(rest[0])) ? { fresh: [rest[1]], current: rest[0] } : { fresh: rest };
+  };
+  const secret = usable.filter((el) => isPassword(el) && !marked(el, 'one-time-code'));
+  const renewals = [...new Set(secret.map((el) => el.form))].map((f) => renewalOf(secret.filter((el) => el.form === f)));
+  const renewal = renewals.find((r) => r);
 
   const fields = { username, password, otp: code };
   const want = Object.keys(fields).filter((name) => fields[name]);
-  if (what === 'look') return { want, typed: typed.length > 0 };
+  if (what === 'look') {
+    const asksNew = !!renewal && !renewal.fresh.some((el) => typed.includes(el));
+    return { want, typed: typed.length > 0, asksNew, make: !!renewal };
+  }
+
+  // The field of the username that goes with the password field `el`: one with something typed in it, or an empty one.
+  const nameFor = (el, full) => {
+    const names = texts.filter((t) => !isPassword(t) && !!t.value.trim() === full);
+    const near = names.filter(
+      (t) => t.form === el.form && t.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    const says = (t) => marked(t, 'email') || t.type === 'email' || userWords.test(named(t));
+    return (
+      names.find((t) => marked(t, 'username')) ??
+      near.findLast(says) ??
+      (full ? (near.at(-1) ?? names.find(says)) : undefined)
+    );
+  };
+  // the limits of the app (`src/browser/saving/mod.rs`)
+  const fits = (text, max) => [...text].length <= max;
+  const nameOf = (el) => {
+    // a page that asks for the password alone often keeps the username in a field nobody sees
+    const field = nameFor(el, true) ?? inputs.find((t) => marked(t, 'username') && t.value.trim());
+    const name = field?.value.trim() ?? '';
+    return fits(name, 200) ? name : '';
+  };
 
   if (what === 'read') {
-    // Of a change of password, the new one; unmarked, it is the one typed twice.
-    const marks = typed.filter((el) => marked(el, 'new-password'));
-    const unmarked = typed.filter((el) => !marked(el, 'current-password'));
-    let fresh = marks.length ? marks : unmarked.length ? unmarked : typed;
-    if (!marks.length && fresh.length > 2) fresh = fresh.slice(-2);
-    const chosen = fresh[0];
-    if (!chosen) return {};
-    if (fresh.some((el) => el.value !== chosen.value)) return { differ: true };
-    const names = texts.filter((el) => el.value.trim() && !isPassword(el));
-    const first = typed[0];
-    const near = names.filter(
-      (el) => el.form === first.form && el.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING,
-    );
-    const says = (el) => marked(el, 'email') || el.type === 'email' || userWords.test(named(el));
-    const name =
-      names.find((el) => marked(el, 'username')) ??
-      near.findLast(says) ??
-      near.at(-1) ??
-      names.find(says) ??
-      // a page that asks for the password alone often keeps the username in a field nobody sees
-      inputs.find((el) => marked(el, 'username') && el.value.trim());
-    // the limits of the app (`src/browser/saving/mod.rs`)
-    const fits = (text, max) => [...text].length <= max;
-    if (!fits(chosen.value, 1000)) return {};
-    const user = name?.value.trim() ?? '';
-    return { login: { username: fits(user, 200) ? user : '', password: chosen.value } };
+    const renewed = renewal?.fresh.filter((el) => typed.includes(el)) ?? [];
+    const chosen = renewed.length ? renewed : typed;
+    if (!chosen.length) return {};
+    const { value } = chosen[0];
+    if (chosen.some((el) => el.value !== value)) return { differ: true };
+    return fits(value, 1000) ? { login: { username: nameOf(chosen[0]), password: value, change: renewed.length > 0 && !!renewal.current } } : {};
+  }
+
+  // The fields for a new password, where the person asked for one: on a page that does not say, its only password field.
+  const fresh = renewal?.fresh ?? (password ? [password] : []);
+  if (what === 'want') {
+    const limits = fresh.map((el) => el.maxLength).filter((max) => max > 0);
+    const max = Math.min(...limits);
+    if (!fresh.length || max < 8) return {};
+    const current = renewal?.current;
+    const wanted = { username: nameOf(fresh[0]), change: !!current, current: !!current && !keep(current) };
+    return { wanted: limits.length ? { ...wanted, max } : wanted };
   }
 
   const values = await chrome.runtime.sendMessage({ give: number });
@@ -108,6 +140,16 @@ export async function inPage(what, number, origin) {
     el.dispatchEvent(new Event('change', { bubbles: true }));
     written.set(el, el.value);
   };
+  if (typeof values.fresh === 'string') {
+    // one login's: its username, the password it had and the new one
+    const name = fresh.length && nameFor(fresh[0], false);
+    if (name && typeof values.username === 'string') write(name, values.username);
+    const current = renewal?.current;
+    if (current && !keep(current) && typeof values.password === 'string') write(current, values.password);
+    for (const el of fresh) write(el, values.fresh);
+    return { want, filled: fresh.length ? ['fresh'] : [] };
+  }
+
   const filled = [];
   for (const name of want) {
     const value = values[name];

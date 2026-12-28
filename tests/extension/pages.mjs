@@ -24,6 +24,11 @@ export const PAGES = {
     <input id="b" type="password"></form>`,
   renew: `<input type="hidden" autocomplete="username" value="anna"><form><input id="now" type="password">
     <input id="next" type="password"><input id="again" type="password"></form>`,
+  short: '<form><input type="email" name="email"><input id="a" type="password" maxlength="12" autocomplete="new-password"></form>',
+  tiny: '<form><input id="a" type="password" maxlength="6" autocomplete="new-password"></form>',
+  both: `<form><input id="user" name="user"><input id="password" type="password"></form>
+    <form><input id="mail" type="email"><input id="a" type="password"><input id="b" type="password"></form>`,
+  old: '<form><input id="now" name="old-password" type="password"><input id="next" type="password"></form>',
   framed: '<h1>Welcome</h1><iframe src="OTHER/login"></iframe>',
   customer: '<form><input id="user" placeholder="Codice utente"><input id="password" type="password"></form>',
   discount: '<form><input id="promo" placeholder="Codice sconto"></form>',
