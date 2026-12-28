@@ -52,6 +52,8 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
   It is on by default, always on while the vault is locked, and a setting turns it off for an open vault. It protects
   against capturing by accident or by an ordinary program, not against malware that can reach the screen another way.
 - **Clipboard.** Copies are marked to stay out of clipboard history and cloud clipboards, and cleared after 90 s by default. If the protected write fails, copying is refused.
+  A copied picture of a QR code holds the secret of the one-time codes: once Scrigno has read it, it is taken off the
+  clipboard, unless clearing is switched off in the settings.
 - **Rollback and lost updates.** Saves are counted inside the sealed contents. A vault older than the newest one this
   device has opened is flagged before ordinary saves, CLI access or SSH signing. A format 1 migration keeps the
   old file and preserves the revision during a pending rollback. The device records the counter in a local file and
@@ -136,11 +138,12 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
   opened its memory before (where the system lets a program debug others of the same user), and a second request of
   `scrigno mcp` opens it again while the first may still hold its secrets.
 - **Hostile input is tested.** The parsers that read untrusted text or bytes (CSV and the exports of other
-  password managers, `otpauth://` addresses, pasted keys, `agent.toml`, SSH agent messages, damaged vault files) have property tests that run with the normal test
+  password managers, `otpauth://` addresses, pictures of QR codes, pasted keys, `agent.toml`, SSH agent messages,
+  damaged vault files) have property tests that run with the normal test
   suite: they must never panic, and what is exported must import back unchanged. On top of that they are fuzzed with
   coverage guidance (libFuzzer, `fuzz/`): one target for each of the vault file's header, SSH agent messages and
   requests, `agent.toml`, pasted private keys, CSV, other managers' exports, the breach list, command-line references and requests, what an agent sends to `scrigno mcp`,
-  `otpauth://` addresses, recovery shares, and what the updater reads (GitHub's release description, the archive, the
+  `otpauth://` addresses, pictures of QR codes and the squares in them, recovery shares, and what the updater reads (GitHub's release description, the archive, the
   signed checksum list, the release notes). CI runs every target nightly, from the corpus earlier runs grew. A hang or
   an out-of-memory counts as a failure, not only a panic; for instance an encrypted key that asks for more than 256
   rounds of key stretching is refused instead of freezing the window.
@@ -214,7 +217,7 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
 | 4 | Malware as the same user, vault **locked** | Reads the data directory, queries the keystore | Sees nothing in the vault. But it can usually read the Secret Key: the macOS Keychain may prompt, while on Linux (Secret Service) and Windows (Credential Manager) any process of the user can read it without a prompt. Then this is adversary 2: the master password is all that stands in the way. |
 | 5 | Malware as the same user, vault **unlocked** | Watches the clipboard, talks to the agent socket, screen-scrapes, logs keys | **Largely out of scope.** Core dumps are blocked on Linux and macOS, debugger attach on Linux and macOS release builds, and opening the process to read its memory on Windows; the agent asks the person before each new application or terminal session signs (and says what it is signing). A keylogger or screen reader defeats the whole design. |
 | 6 | Replaces or rewrites the vault file | Swaps in an older copy, edits bytes, truncates | Edits and truncation fail authentication. An older copy is flagged as a rollback (with a keystore; without one the counter sits beside the file and only catches accidents). |
-| 7 | Hostile input | A crafted CSV or export of another manager, `otpauth://` address, pasted key or `agent.toml`; arbitrary bytes on the agent socket; a damaged vault file | Refused or handled without a crash: see "Hostile input is tested". The agent socket is `0600` (on Windows its pipe lets in your account alone). Property tests and nightly fuzzing cover the parsers (see "Hostile input is tested"), not the behaviour built on them. |
+| 7 | Hostile input | A crafted CSV or export of another manager, `otpauth://` address, picture of a QR code, pasted key or `agent.toml`; arbitrary bytes on the agent socket; a damaged vault file | Refused or handled without a crash: see "Hostile input is tested". The agent socket is `0600` (on Windows its pipe lets in your account alone). Property tests and nightly fuzzing cover the parsers (see "Hostile input is tested"), not the behaviour built on them. |
 | 8 | Supply chain | A malicious dependency or CI change, a tampered release | `cargo deny` (advisories, licenses, sources), actions pinned by commit SHA, `--locked` builds, checksums on releases signed with the release key (what the in-app updater checks), a CycloneDX SBOM per release target. Linux and Windows builds are reproducible from any directory, with the same linker, and CI checks it; macOS builds only from the same checkout path on an Intel Mac (the release builds both Mac targets there). Releases are **not yet code-signed**. |
 | 13 | Gets the backup folder (cloud account, shared disk, stolen drive) | Reads every backup, offline guessing | The same as adversary 1: backups are copies of the sealed file. The names and sizes show when you worked and how often. Deleting backups is within reach of whoever can write the folder. |
 | 12 | Holds some recovery shares, or all of them | Combines them | Fewer than the threshold: nothing. Threshold or more: the Secret Key, which is what a leaked Emergency Kit gives, and still not the vault: the master password is needed. Rotating the Secret Key retires the shares. |
@@ -357,6 +360,8 @@ Stated plainly, so you can weigh them:
   delete it after the import, which removes the file but cannot wipe what an SSD, a backup or a synced folder kept of it.
   From Bitwarden that includes the private keys of passkeys. A site cannot tell an imported passkey from a copy of it: if
   the file may have been read by others, delete the passkey on its site and make a new one.
+- **The picture of a QR code is a copy of the secret.** A picture file you drop on a login stays where it is, and a clipboard history
+  may have kept a copied one before Scrigno read it: the program that copied it decides that. Delete both.
 - **An export is plain text by design**, written with `0600` permissions after the master password is typed again. The JSON file holds
   everything, with the private keys of SSH keys and passkeys: whoever reads it can sign in as you, and a site cannot tell the copy. Scrigno
   offers to delete it, with the same limits as above. Delete it after use. Opening a CSV file in a spreadsheet can

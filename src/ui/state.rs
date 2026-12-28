@@ -75,6 +75,8 @@ pub(super) struct Draft {
     pub(super) ssh_import_text: SecretText,
     pub(super) ssh_import_pass: SecretText,
     pub(super) ssh_error: Option<String>,
+    /// What reading a QR code gave, and whether it went well.
+    pub(super) otp_note: Option<(bool, String)>,
     /// Concealed custom fields the person chose to show while editing (by index); gone with the draft.
     pub(super) shown_fields: std::collections::HashSet<usize>,
 }

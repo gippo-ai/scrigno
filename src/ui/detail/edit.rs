@@ -1,5 +1,6 @@
 //! The draft editor.
 
+use super::otp_editor::{self, otp_editor};
 use super::ssh_editor::ssh_editor;
 use crate::browser::address::Address;
 use crate::generator;
@@ -8,7 +9,7 @@ use crate::ui::detail::field_row::sentence_case;
 use crate::ui::icons::Icon;
 use crate::ui::secret::SecretUi;
 use crate::ui::state::GenTarget;
-use crate::ui::theme::{danger, muted, semibold, strength_color};
+use crate::ui::theme::{muted, semibold, strength_color};
 use crate::ui::widgets::check_box;
 use crate::ui::widgets::{combo_box, icon_button, item_icon, primary_icon_button, strength_bar, tonal_button};
 use crate::vault::{Category, Field, FieldKind};
@@ -35,6 +36,7 @@ impl App {
         let mut cancel = false;
         let mut open_gen = false;
         let mut toggle_pw = false;
+        let mut picture = None;
         // the password is hidden while editing, like everywhere else, unless the person chose to see passwords
         let reveal_pw = self.data().is_some_and(|d| d.settings.reveal_passwords) || self.revealed.contains("edit-pw");
         let browser_on = self.data().is_some_and(|d| d.settings.browser_enabled);
@@ -120,26 +122,7 @@ impl App {
             }
             if cat == Category::Login {
                 label(ui, t!("one-time code", "codice monouso"));
-                ui.label(
-                    RichText::new(t!(
-                        "otpauth:// address or secret key",
-                        "Indirizzo otpauth:// o chiave segreta"
-                    ))
-                    .size(12.0)
-                    .color(muted()),
-                );
-                ui.secret_edit(
-                    egui::TextEdit::singleline(&mut d.item.otp)
-                        .desired_width(w)
-                        .hint_text("otpauth://totp/…"),
-                );
-                if !d.item.otp.trim().is_empty() && crate::totp::Totp::parse(&d.item.otp).is_none() {
-                    ui.label(
-                        RichText::new(t!("Not a valid code", "Codice non valido"))
-                            .size(12.0)
-                            .color(danger()),
-                    );
-                }
+                picture = otp_editor(ui, d, w);
                 label(ui, t!("websites", "siti web"));
                 let mut remove = None;
                 for (n, u) in d.item.urls.iter_mut().enumerate() {
@@ -255,6 +238,16 @@ impl App {
             ui.add_space(6.0);
             check_box(ui, &mut d.item.favorite, t!("Favorite", "Preferito"));
         });
+        if let Some(picture) = picture {
+            let clear = self.data().is_none_or(|d| d.settings.clear_clipboard);
+            if self.clipboard.is_none() {
+                self.clipboard = arboard::Clipboard::new().ok();
+            }
+            let outcome = otp_editor::read(&picture, self.clipboard.as_mut(), clear);
+            if let Some(d) = self.draft.as_mut() {
+                otp_editor::take(d, outcome);
+            }
+        }
         if open_gen {
             self.gen_open = true;
             self.gen_target = GenTarget::DraftPassword;

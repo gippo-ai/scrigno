@@ -121,6 +121,16 @@ pub fn otpauth(data: &[u8]) {
     }
 }
 
+/// A picture file copied or dropped on a login, in which a QR code is looked for.
+pub fn qr_picture(data: &[u8]) {
+    let _ = crate::qr::from_picture(data);
+}
+
+/// The squares of a QR code, as they are once it was found in a picture.
+pub fn qr_squares(data: &[u8]) {
+    crate::qr::fuzz_squares(data);
+}
+
 /// Text pasted into the recovery box: shares are looked for in it, and put back together both from what was found
 /// and from every line as it is.
 pub fn recovery_shares(data: &[u8]) {

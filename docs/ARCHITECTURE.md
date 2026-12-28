@@ -38,6 +38,7 @@ line and the browser run on their own threads (one listener, one per connection)
 | `src/update/` | in-app updates: ask GitHub for the latest release (through the system's `curl`), check the minisign signature of `SHA256SUMS` and the archive's SHA-256, take the program out of the archive, put it in place of the running one; makes no connection unless asked |
 | `src/breach.rs` | offline binary search of a leaked-password SHA-1 list (never loaded into memory) |
 | `src/totp.rs` | one-time codes |
+| `src/qr/` | the one-time code address in a picture of a QR code (PNG, JPEG or copied pixels): bounded sizes, `rqrr` as the reader, and a panic in it counts as nothing found |
 | `src/idle.rs` | idle time that counts time asleep, and suspend detection |
 | `src/screen_lock/` | notices that the screen was locked or the session left to another user: a thread that asks the system once a second, with one file per system |
 | `src/foreground/` | remembers which program was in front when a request brought Scrigno's window forward, and puts it in front again after the answer; one file per system |
@@ -66,7 +67,7 @@ flowchart LR
   ui --> update
   ui --> watchtower
   ui --> generator
-  ui --> helpers["totp, idle, time, breach"]
+  ui --> helpers["totp, qr, idle, time, breach"]
   ssh --> vault
   cli --> vault
   cli --> hub

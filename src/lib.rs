@@ -28,6 +28,7 @@ mod import;
 mod ipc;
 mod passkey;
 mod peer;
+mod qr;
 mod recovery;
 mod screen_lock;
 mod ssh;

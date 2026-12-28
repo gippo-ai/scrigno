@@ -27,7 +27,9 @@ eframe = { version = "0.38", default-features = false, features = [
 winit = "0.30"
 # eframe's `clipboard` feature turns on arboard's image support anyway; this only avoids asking for more
 arboard = { version = "3", default-features = false }
-image = { version = "0.25", default-features = false, features = ["png"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+# finds and reads the QR code in a picture (`qr/`); without `img`, which would only pass it an `image` type
+rqrr = { version = "0.11", default-features = false }
 # every kind of key the agent holds, which are also the kinds of host key whose signature it can check. The post-quantum
 # one is a pair: a signature is good only if both its ML-DSA and its Ed25519 half are (`ml-dsa` has not been audited)
 ssh-key = { version = "0.7", features = [
@@ -156,4 +158,6 @@ strip = "symbols"
 panic = "unwind"
 
 [dev-dependencies]
+# draws the QR codes the tests of `qr/` read back: written apart from the reader, and with no dependencies
+qrcodegen = "1.8"
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }

@@ -12,6 +12,7 @@ seconds="${2:-60}"
 case "$target" in
   update_archive) max_len=262144 ;;
   update_release_json | breach_list | csv_import) max_len=65536 ;;
+  qr_picture) max_len=16384 ;;
   *) max_len=4096 ;;
 esac
 mkdir -p "corpus/$target" "seeds/$target"

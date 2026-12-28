@@ -45,6 +45,7 @@ impl App {
             ssh_import_text: SecretText::for_key(),
             ssh_import_pass: SecretText::new(),
             ssh_error: None,
+            otp_note: None,
             shown_fields: Default::default(),
         }
     }

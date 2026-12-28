@@ -120,6 +120,9 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
   unknown kind becomes a field, and what has no place is counted in `LeftOut` and shown. `merge::content` decides when an item is already there.
   A passkey Scrigno could not sign in with (not P-256, a signature count other than 0) is refused at import and counted: a passkey that
   fails on the site is found out too late. The ones an item lacks are added to it, never a second copy (`merge::add`).
+- QR codes (`src/qr/`): only PNG and JPEG, size checked before decoding, and `rqrr` runs inside `catch_unwind` (its rules are assertions). Never show
+  what a code says beyond issuer and account: it is the secret. No camera and no screen capture, which need a system permission: the person copies
+  the picture. Tests draw their codes with `qrcodegen`, a different implementation.
 - Export (`src/export/`): Bitwarden's JSON, asked for with the master password. What has no place in the format goes into a named field, never lost in
   silence, and importing the file back must find every item there already (property test). Never write a `collections` key: programs
   then take the file for an organisation's. A new category or a new part of `Item` needs a place here.

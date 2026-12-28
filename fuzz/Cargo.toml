@@ -149,3 +149,17 @@ path = "fuzz_targets/browser_message.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "qr_picture"
+path = "fuzz_targets/qr_picture.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "qr_squares"
+path = "fuzz_targets/qr_squares.rs"
+test = false
+doc = false
+bench = false

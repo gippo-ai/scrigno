@@ -103,6 +103,7 @@ src/
 ├── zeroizing_alloc.rs   global allocator that wipes every freed block
 ├── time.rs        clock helpers
 ├── totp.rs        one-time codes
+├── qr/            the one-time code address in a picture of a QR code
 ├── breach.rs      offline search of a leaked-password hash list
 ├── update/        in-app updates: release check, signature and hash checks, replacing the program
 ├── watchtower.rs  security review

@@ -60,7 +60,8 @@ The name is Italian for *casket*. The interface is in English, and in Italian to
   custom fields, tags, favourites, archive, a 30-day trash and password history. Several vaults, full-text search.
 - **Password generator**: random, memorable (English or Italian words) and PIN, with entropy-based strength; typed
   passwords are rated with zxcvbn.
-- **One-time codes (TOTP)**: SHA-1/256/384/512, 6–8 digits, `otpauth://` URLs or bare secrets.
+- **One-time codes (TOTP)**: SHA-1/256/384/512, 6–8 digits, from an `otpauth://` URL, a bare secret or the QR code a site
+  shows: copy that part of the screen, or drop a PNG or JPEG on the login you are editing (on Wayland, copying only).
 - **Security review**: flags weak, reused, leaked (offline, against a hash list you download) and expiring
   credentials, insecure `http://` sites and weak RSA keys, with an overall score.
 - **SSH agent**: generate or import Ed25519, ECDSA, RSA and post-quantum (`ssh-mldsa44-ed25519`, for
