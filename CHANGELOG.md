@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.17.1](https://github.com/gippo-ai/scrigno/compare/v0.17.0...v0.17.1) (2026-12-28)
+
+### Bug Fixes
+
+* **deps:** update zbus, ssh-key, base64 and libc ([90ab5ba](https://github.com/gippo-ai/scrigno/commit/90ab5bae45e24d32046e28d779d4c16e1e9ad652))
+
 ## [0.17.0](https://github.com/gippo-ai/scrigno/compare/v0.16.0...v0.17.0) (2026-12-28)
 
 ### Features
