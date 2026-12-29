@@ -67,6 +67,35 @@ fn everything_but_the_trash_is_there_and_reads_back_the_same() {
 }
 
 #[test]
+fn attached_files_go_in_an_archive_that_reads_back_the_same() {
+    let mut data = crate::demo::sample();
+    let file = |name: &str, content: &[u8]| Attachment::new(name, content.to_vec());
+    data.items[1].attachments = vec![file("scan.pdf", b"one"), file("Scan.pdf", b"two"), file("codes", b"3")];
+    data.items[2].attachments = vec![file("scan.pdf", b"one")];
+    data.items[0].attachments = vec![file("in the trash", b"4")];
+    data.items[0].trashed_at = Some(now());
+    let out = everything(&data);
+    assert_eq!(out.files(), 4);
+    let read = || import::read_from(Cursor::new(out.archive().unwrap().to_vec())).unwrap();
+    let found = read();
+    assert_eq!((found.left_out, found.files()), (import::LeftOut::default(), 4));
+    let into = data.vaults[0].id.clone();
+    let mut again = data.clone();
+    let added = import::add(&mut again, found, &into, true);
+    assert_eq!((added.items, added.files), (0, 0), "all of it is there already");
+    let mut fresh = VaultData::new("other");
+    let into = fresh.vaults[0].id.clone();
+    let added = import::add(&mut fresh, read(), &into, true);
+    assert_eq!((added.items, added.files, added.no_room), (data.items.len() - 1, 4, 0));
+    let names = |i: &Item| i.attachments.iter().map(|a| a.name.clone()).collect::<BTreeSet<_>>();
+    let there = fresh.items.iter().find(|i| i.title == data.items[1].title).unwrap();
+    assert_eq!(
+        names(there),
+        ["Scan (2).pdf", "codes", "scan.pdf"].map(String::from).into()
+    );
+}
+
+#[test]
 fn a_card_and_a_person_fill_the_places_of_the_format() {
     let card = with(Category::CreditCard, |i| {
         set(i, known::NUMBER, "4242424242424242");

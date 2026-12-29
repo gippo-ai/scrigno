@@ -2,18 +2,20 @@
 //!
 //! The file is Bitwarden's unencrypted JSON (`import::bitwarden` reads the same), because it is the one format that most other
 //! password managers read and that has a place for the private keys of passkeys. What it has no place for goes into named
-//! fields, so that nothing is lost on the way; the trash stays behind. It holds every secret in plain text: the caller asks for
-//! the master password first.
+//! fields, so that nothing is lost on the way; the trash stays behind. Attached files have no place in it: when there are any,
+//! it is the `data.json` of an archive that has them beside it. It holds every secret in plain text: the caller asks for the
+//! master password first.
 
 #[cfg(test)]
 mod tests;
 
 use crate::passkey;
 use crate::time::{now, to_iso};
-use crate::vault::{Category, FieldKind, Item, Known, Passkey, VaultData, known};
+use crate::vault::{Attachment, Category, FieldKind, Item, Known, Passkey, VaultData, free_name, known};
 use p256::pkcs8::EncodePrivateKey;
 use serde_json::{Value, json};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
+use std::io::{Cursor, Write};
 use zeroize::Zeroizing;
 
 /// The field for the tags an item has beside its folder: the format gives it one folder and no tags.
@@ -27,6 +29,33 @@ pub struct Export {
     pub passkeys: usize,
     /// Passkeys whose key cannot be read, and is not in the file.
     pub left_out: usize,
+    /// The files attached, each with the folder it goes in: the identifier of its item in `text`.
+    files: Vec<(String, Attachment)>,
+}
+
+impl Export {
+    pub fn files(&self) -> usize {
+        self.files.len()
+    }
+
+    /// The archive with the text and the files attached.
+    pub fn archive(&self) -> Result<Zeroizing<Vec<u8>>, String> {
+        self.zipped().map_err(|e| e.to_string())
+    }
+
+    fn zipped(&self) -> zip::result::ZipResult<Zeroizing<Vec<u8>>> {
+        let options = zip::write::SimpleFileOptions::default();
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        zip.start_file("data.json", options)?;
+        zip.write_all(self.text.as_bytes())?;
+        let mut used = HashSet::new();
+        for (folder, file) in &self.files {
+            let name = free_name(&file.name, |n| used.insert(format!("{folder}/{}", n.to_lowercase())));
+            zip.start_file(format!("{}{folder}/{name}", crate::import::BITWARDEN_FILES), options)?;
+            zip.write_all(file.content.bytes())?;
+        }
+        Ok(Zeroizing::new(zip.finish()?.into_inner()))
+    }
 }
 
 /// Every item that is not in the trash.
@@ -50,6 +79,10 @@ pub fn everything(data: &VaultData) -> Export {
         items: items.len(),
         passkeys,
         left_out: kept.iter().map(|i| i.passkeys.len()).sum::<usize>() - passkeys,
+        files: kept
+            .iter()
+            .flat_map(|i| i.attachments.iter().map(|a| (i.id.clone(), a.clone())))
+            .collect(),
     }
 }
 

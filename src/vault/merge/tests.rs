@@ -1,7 +1,7 @@
 //! The rules of a merge one by one, and what must hold whatever the two copies are.
 
 use super::*;
-use crate::vault::{Category, Passkey, RecoveryInfo};
+use crate::vault::{Attachment, Category, Passkey, RecoveryInfo};
 use proptest::prelude::*;
 
 fn vault() -> VaultData {
@@ -30,6 +30,12 @@ fn passkey(id: &str, created: i64) -> Passkey {
         created,
         replaced: false,
     }
+}
+
+fn file(id: &str, added: i64) -> Attachment {
+    let mut a = Attachment::new(&format!("{id}.txt"), id.into());
+    (a.id, a.added) = (id.into(), added);
+    a
 }
 
 fn gone(id: &str, at: i64) -> Removed {
@@ -119,6 +125,20 @@ fn passkeys_of_both_stay_and_a_deleted_one_goes() {
 }
 
 #[test]
+fn files_of_both_stay_and_a_deleted_one_goes() {
+    let (mut a, mut b) = (vault(), vault());
+    a.items = vec![login("i", "", 9)];
+    a.items[0].attachments = vec![file("first", 1), file("here", 3)];
+    a.removed = vec![gone("deleted", 6)];
+    b.items = vec![login("i", "", 5)];
+    b.items[0].attachments = vec![file("first", 1), file("deleted", 2), file("there", 4)];
+    for m in [merge(&a, &b).0, merge(&b, &a).0] {
+        let all: Vec<_> = m.items[0].attachments.iter().map(|a| a.name.as_str()).collect();
+        assert_eq!(all, ["first.txt", "here.txt", "there.txt"]);
+    }
+}
+
+#[test]
 fn vaults_take_the_last_name_and_go_only_when_empty() {
     let (mut a, mut b) = (vault(), vault());
     a.vaults[0].name = "Home".into();
@@ -185,6 +205,7 @@ prop_compose! {
         trashed in proptest::option::of(0..8i64),
         old in proptest::collection::btree_set((0..8i64, "[ab]{1,2}"), 0..4),
         passkeys in proptest::collection::btree_map(0..3u8, any::<bool>(), 0..3),
+        files in proptest::collection::btree_set(0..3u8, 0..3),
         favorite in any::<bool>(),
     ) -> Item {
         let mut i = login(&format!("i{id}"), &password, updated);
@@ -200,6 +221,7 @@ prop_compose! {
                 p
             })
             .collect();
+        i.attachments = files.into_iter().map(|n| file(&format!("i{id}a{n}"), i64::from(n))).collect();
         i
     }
 }
@@ -207,7 +229,7 @@ prop_compose! {
 prop_compose! {
     fn some_vault()(
         all in proptest::collection::vec(some_item(), 0..5),
-        removed in proptest::collection::btree_map("i[0-3](p[0-2])?", 0..8i64, 0..5),
+        removed in proptest::collection::btree_map("i[0-3]([ap][0-2])?", 0..8i64, 0..5),
     ) -> VaultData {
         let mut data = vault();
         for i in all {
@@ -255,6 +277,9 @@ proptest! {
             );
             for p in &i.passkeys {
                 prop_assert!(deleted(&p.id) || now.passkeys.iter().any(|n| n.id == p.id));
+            }
+            for f in &i.attachments {
+                prop_assert!(deleted(&f.id) || now.attachments.iter().any(|n| n == f));
             }
         }
     }

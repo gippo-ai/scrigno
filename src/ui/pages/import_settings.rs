@@ -24,6 +24,7 @@ pub(super) fn import_cards(
     state: &mut ImportUi,
     vaults: &[VaultInfo],
     has_passkeys: bool,
+    has_files: bool,
 ) -> Option<Step> {
     let mut step = None;
     settings_card(
@@ -34,9 +35,9 @@ pub(super) fn import_cards(
         ),
         |ui| {
             ui.label(small(t!(
-                "Reads the file exported by 1Password (1PUX) or Bitwarden (JSON, not encrypted), or a CSV file such as those \
+                "Reads the file exported by 1Password (1PUX) or Bitwarden (JSON or ZIP, not encrypted), or a CSV file such as those \
                  of Apple Passwords, browsers and other managers. You see what is in it before anything is added.",
-                "Legge il file esportato da 1Password (1PUX) o Bitwarden (JSON non cifrato), oppure un file CSV come quelli di \
+                "Legge il file esportato da 1Password (1PUX) o Bitwarden (JSON o ZIP non cifrati), oppure un file CSV come quelli di \
                  Password di Apple, dei browser e di altri gestori. Vedi cosa contiene prima che venga aggiunto qualcosa."
             )));
             let dropped = ui.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf()));
@@ -72,6 +73,14 @@ pub(super) fn import_cards(
                          cannot open it: first update every computer that shares it.",
                         "Sono le prime passkey del tuo archivio. Una volta aggiunte, le versioni di Scrigno senza passkey non \
                          potranno aprirlo: prima aggiorna tutti i computer che lo condividono."
+                    )).color(warn()));
+                }
+                if found.files() > 0 && !has_files {
+                    ui.label(RichText::new(t!(
+                        "These are the first attached files of your vault. Once they are in, versions of Scrigno without them \
+                         cannot open it: first update every computer that shares it.",
+                        "Sono i primi file allegati del tuo archivio. Una volta aggiunti, le versioni di Scrigno che non li \
+                         gestiscono non potranno aprirlo: prima aggiorna tutti i computer che lo condividono."
                     )).color(warn()));
                 }
                 if found.groups.iter().any(|g| !g.name.is_empty()) {
@@ -122,11 +131,11 @@ pub(super) fn import_cards(
     settings_card(ui, t!("Export", "Esporta"), |ui| {
         ui.label(small(t!(
             "Everything goes into a JSON file in Bitwarden's format, which many password managers can import: logins, notes, \
-             cards, identities, SSH keys and passkeys. A CSV file has the logins alone. Neither is encrypted, and the trash is \
-             left out. For a copy to keep, use a backup.",
+             cards, identities, SSH keys and passkeys. With attached files it is a ZIP archive that has them too. A CSV file \
+             has the logins alone. None is encrypted, and the trash is left out. For a copy to keep, use a backup.",
             "Tutto va in un file JSON nel formato di Bitwarden, che molti gestori di password sanno importare: login, note, \
-             carte, identità, chiavi SSH e passkey. Un file CSV contiene solo i login. Nessuno dei due è cifrato e il cestino \
-             resta escluso. Per una copia da conservare usa un backup."
+             carte, identità, chiavi SSH e passkey. Se ci sono file allegati è un archivio ZIP che contiene anche quelli. Un \
+             file CSV contiene solo i login. Nessuno è cifrato e il cestino resta escluso. Per una copia da conservare usa un backup."
         )));
         ui.label(t!(
             "Confirm with the master password",
@@ -183,10 +192,14 @@ fn summary(ui: &mut egui::Ui, found: &Found) {
     let n = left.files;
     lost(
         n,
-        t!("1 attached file is not imported", "1 file allegato non viene importato"),
+        t!(
+            "1 attached file cannot be imported: it is too large, not in the export, or of no item",
+            "1 file allegato non si può importare: è troppo grande, manca dall'esportazione o non è di nessun elemento"
+        ),
         tf!(
-            "{n} attached files are not imported",
-            "{n} file allegati non vengono importati"
+            "{n} attached files cannot be imported: they are too large, not in the export, or of no item",
+            "{n} file allegati non si possono importare: sono troppo grandi, mancano dall'esportazione o non sono di nessun \
+             elemento"
         ),
     );
     let n = left.passkeys;

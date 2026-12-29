@@ -9,7 +9,7 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
 - `cargo run --release` - launch the app
 - `cargo test` - unit + end-to-end tests (fast once built)
 - `cargo run -- --screenshot docs/screenshot.png --view home` - render the UI from `demo::sample()` and exit; never touches a real vault.
-  `--view home|item|login|issue|security|ssh|key|settings|edit|generator|new|menu|approval|cli|browser|browsers|passkey|passkey-new|passkeys|save|save-update|make|make-update|import|merge|lock|newer|create|updates|update`, `--dark`, `--size 960x600`,
+  `--view home|item|login|issue|security|ssh|key|settings|edit|generator|new|menu|approval|cli|browser|browsers|passkey|passkey-new|passkeys|save|save-update|make|make-update|files|file-first|import|merge|lock|newer|create|updates|update`, `--dark`, `--size 960x600`,
   `--lang it` pick what to draw, `--ppp 1` draws at 1x (a 1080p monitor) whatever screen the window opens on (by default
   the picture has the scale of that screen, so check crispness with `--ppp 1`). `lock` and `create` read the data dir (account hint, "a vault exists"): run them with `SCRIGNO_HOME=<empty dir>`
 - `SCRIGNO_HOME=<dir> cargo run` - use a throwaway data dir instead of the real vault
@@ -73,7 +73,7 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
   a rule by its public source (an RFC, a paper, a documented format) or by the reason for it.
 - `ssh::agent::tests` sets the process-global `SCRIGNO_HOME` to `target/agent-test` with no lock. Vault tests must not:
   `Session::create_in` / `unlock_in` take a directory, so each test uses its own under `target/session-tests/`.
-- Vault file format: in `vault/storage.rs` (4 = an SSH key limited to some servers, 3 = a passkey inside, both laid out like 2 and chosen at each save by `Session::format`; 2 = Argon2id +
+- Vault file format: in `vault/storage.rs` (5 = an attached file, 4 = an SSH key limited to some servers, 3 = a passkey inside, all laid out like 2 and chosen at each save by `Session::format`; 2 = Argon2id +
   header as AEAD associated data; 1 = legacy PBKDF2, read and upgraded on unlock). The key set is always bound to the number 2.
   Anything new that an older version would drop at its next save needs a new number. Anything in the header that must not change goes into `header_aad`.
 - The Secret Key lives in the system keystore (`vault/device_key.rs`, via `keyring-core`) when requested. The old 0600 file is
@@ -123,7 +123,10 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
 - QR codes (`src/qr/`): only PNG and JPEG, size checked before decoding, and `rqrr` runs inside `catch_unwind` (its rules are assertions). Never show
   what a code says beyond issuer and account: it is the secret. No camera and no screen capture, which need a system permission: the person copies
   the picture. Tests draw their codes with `qrcodegen`, a different implementation.
-- Export (`src/export/`): Bitwarden's JSON, asked for with the master password. What has no place in the format goes into a named field, never lost in
+- Attached files (`vault/attachment.rs`, `session/attachments.rs`, `ui/attach.rs`): part of the vault's contents, so every save writes them all: that is what
+  `MAX_FILE` and `MAX_TOTAL` are for (ADR 0007). `Content` is shared by clones: never copy its bytes in a frame. Every name from outside goes through `safe_name`
+  (`Attachment::new` does it), and a copy saved outside never takes the place of a file (`free_name`). Never open or preview one, nor let the command line see it.
+- Export (`src/export/`): Bitwarden's JSON (in a ZIP with the attached files when there are any), asked for with the master password. What has no place in the format goes into a named field, never lost in
   silence, and importing the file back must find every item there already (property test). Never write a `collections` key: programs
   then take the file for an organisation's. A new category or a new part of `Item` needs a place here.
 - Breach check (`src/breach.rs`): offline only, never add a network call here. The list is untrusted input (bounded line reads,

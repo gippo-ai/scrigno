@@ -125,10 +125,11 @@ impl App {
     }
 }
 
-/// Store an edited item over the one it was made from. The edit pane does not touch passkeys, and one may have been added
-/// or deleted since the edit began: those of the stored item are the right ones.
+/// Store an edited item over the one it was made from. The edit pane does not touch passkeys or attached files, and one may have
+/// been added or deleted since the edit began: those of the stored item are the right ones.
 fn put_back(stored: &mut Item, mut edited: Item) {
     std::mem::swap(&mut edited.passkeys, &mut stored.passkeys);
+    std::mem::swap(&mut edited.attachments, &mut stored.attachments);
     *stored = edited;
 }
 

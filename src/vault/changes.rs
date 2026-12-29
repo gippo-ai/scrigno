@@ -15,7 +15,7 @@ use std::collections::{HashMap, HashSet};
 /// The most deletions remembered. The oldest go first.
 const KEEP: usize = 10_000;
 
-/// Something deleted for good: an item, a passkey or a vault.
+/// Something deleted for good: an item, a passkey, an attached file or a vault.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Removed {
     pub id: String,
@@ -56,11 +56,7 @@ impl Saved {
     pub(super) fn of(data: &VaultData) -> Self {
         let items = data.items.iter().flat_map(|i| {
             let at = i.trashed_at.map(|_| i.changed());
-            i.passkeys
-                .iter()
-                .map(|p| &p.id)
-                .chain([&i.id])
-                .map(move |id| (id.clone(), at))
+            parts(i).chain([&i.id]).map(move |id| (id.clone(), at))
         });
         Saved {
             ids: items.chain(data.vaults.iter().map(|v| (v.id.clone(), None))).collect(),
@@ -118,12 +114,15 @@ impl Marks {
     }
 }
 
+/// The identifiers of what an item holds that can be deleted alone.
+fn parts(i: &Item) -> impl Iterator<Item = &String> {
+    let passkeys = i.passkeys.iter().map(|p| &p.id);
+    passkeys.chain(i.attachments.iter().map(|a| &a.id))
+}
+
 /// The identifiers of all there is.
 pub(super) fn ids(data: &VaultData) -> HashSet<String> {
-    let items = data
-        .items
-        .iter()
-        .flat_map(|i| i.passkeys.iter().map(|p| &p.id).chain([&i.id]));
+    let items = data.items.iter().flat_map(|i| parts(i).chain([&i.id]));
     items.chain(data.vaults.iter().map(|v| &v.id)).cloned().collect()
 }
 

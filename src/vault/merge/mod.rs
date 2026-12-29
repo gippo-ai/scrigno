@@ -2,7 +2,8 @@
 //! carried by hand. Nothing here touches the disk or the network.
 //!
 //! There is no record of the last common state, so the rule is on time, per item: the version changed last is kept whole.
-//! What would be lost for good is saved from the other version: its password goes to the history, its passkeys stay.
+//! What would be lost for good is saved from the other version: its password goes to the history, its passkeys and attached
+//! files stay.
 //! Something deleted in one copy goes from the other too, unless it was changed there afterwards. Whichever copy is merged
 //! into the other, the items come out the same, so two computers that merge each other's file agree.
 //!
@@ -12,7 +13,7 @@
 mod tests;
 
 use super::changes::{Removed, ids, limit, state};
-use super::{ACTIVITY_KEEP, ActivityEntry, HISTORY, Item, VaultData, VaultInfo};
+use super::{ACTIVITY_KEEP, ActivityEntry, Attachment, HISTORY, Item, VaultData, VaultInfo};
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 
@@ -46,6 +47,7 @@ fn core(i: &Item) -> [u8; 32] {
     plain.touched = 0;
     plain.password_history.clear();
     plain.passkeys.clear();
+    plain.attachments.clear();
     state(&plain)
 }
 
@@ -205,7 +207,24 @@ fn one_of(mine: &Item, their: &Item, deleted: &Deleted) -> (Item, bool) {
         item.passkeys
             .sort_by(|x, y| (x.created, &x.id).cmp(&(y.created, &y.id)));
     }
+    item.attachments = attachments(last, other, same_version, deleted);
     (item, is_mine)
+}
+
+/// The files of both versions, each unless every version that has it is from before it was deleted, as for a passkey. A file is
+/// never changed, so the same one is the same in both.
+fn attachments(last: &Item, other: &Item, same_version: bool, deleted: &Deleted) -> Vec<Attachment> {
+    let has = |i: &Item, id: &str| i.attachments.iter().any(|a| a.id == id);
+    let stays = |i: &Item, id: &str| has(i, id) && !deleted.after(id, i.changed());
+    let more = other.attachments.iter().filter(|a| !has(last, &a.id));
+    let mut all: Vec<Attachment> = (last.attachments.iter().chain(more))
+        .filter(|a| stays(last, &a.id) || stays(other, &a.id))
+        .cloned()
+        .collect();
+    if same_version || all.iter().any(|a| !has(last, &a.id)) {
+        all.sort_by(|x, y| (x.added, &x.id).cmp(&(y.added, &y.id)));
+    }
+    all
 }
 
 /// The vaults of both, each with the name it was given last, in the order they have here.

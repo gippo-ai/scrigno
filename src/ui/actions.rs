@@ -88,6 +88,7 @@ impl App {
         self.show_new_item = false;
         self.show_new_vault = false;
         self.confirm_delete = None;
+        self.attaching = None;
         self.show_secret_key = false;
         self.lock_reveal = false;
         self.focus_unlock = true;

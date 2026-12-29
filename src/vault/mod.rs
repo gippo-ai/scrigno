@@ -2,6 +2,7 @@
 //!
 //! Nothing here depends on the user interface.
 
+mod attachment;
 pub mod backup;
 mod changes;
 pub mod csv;
@@ -17,16 +18,18 @@ mod session;
 mod settings;
 pub(crate) mod storage;
 
+pub use attachment::{Attachment, MAX_FILE, MAX_TOTAL, free_name};
 pub use changes::Removed;
 pub use data::{ACTIVITY_KEEP, ActivityEntry, RecoveryInfo, VaultData, VaultInfo, outcome};
 pub use device_key::{Location, device_key_hint};
 pub use item::{Category, Field, FieldKind, HISTORY, Item, Known, SshData, SshServer, known, short_fp};
 pub use merge::Merged;
 pub use passkey::Passkey;
-pub use session::{Copy, Keep, NewLogin, Session};
+pub use session::{Copy, Keep, NewLogin, Session, no_room, too_large};
 pub use settings::{ApprovalDuration, AuthModel, CAPTURE_PROTECTION, CLIPBOARD_CLEAR_SECS, KeyGenType, Settings};
 pub use storage::{
-    data_dir, stored_account_id_here, stored_account_name, vault_exists, write_private, written_by_newer_version,
+    data_dir, read_file, stored_account_id_here, stored_account_name, vault_exists, write_private, write_private_bytes,
+    written_by_newer_version,
 };
 
 pub fn new_id() -> String {

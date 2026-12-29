@@ -1,6 +1,7 @@
 //! 1Password's unencrypted export, 1PUX: an archive whose `export.data` is JSON, accounts holding vaults holding items.
 //! The format is described at <https://support.1password.com/1pux-format/>.
 
+use super::files::{Files, attach};
 use super::item::{
     all_text, blank, dates, fill, joined, known_field, list, month_year, name, old_passwords, one_time, push, ssh_key,
     text,
@@ -10,7 +11,7 @@ use crate::vault::{Category, FieldKind, Item};
 use serde_json::Value;
 use std::collections::HashMap;
 
-pub(super) fn read(json: &str) -> Result<Found, String> {
+pub(super) fn read(json: &str, mut files: Files) -> Result<Found, String> {
     let data: Value = serde_json::from_str(json).map_err(|_| unreadable())?;
     if !data["accounts"].is_array() {
         return Err(unreadable());
@@ -27,7 +28,7 @@ pub(super) fn read(json: &str) -> Result<Found, String> {
             name: text(&v["attrs"], "name").trim().into(),
             items: list(v, "items")
                 .iter()
-                .map(|i| item(i, &names, &mut left_out))
+                .map(|i| item(i, &names, &mut files, &mut left_out))
                 .collect(),
         })
         .collect();
@@ -51,7 +52,7 @@ fn category(code: &str) -> Category {
     }
 }
 
-fn item(v: &Value, names: &HashMap<&str, &str>, left_out: &mut LeftOut) -> Item {
+fn item(v: &Value, names: &HashMap<&str, &str>, files: &mut Files, left_out: &mut LeftOut) -> Item {
     let (overview, details) = (&v["overview"], &v["details"]);
     let mut item = blank(category(text(v, "categoryUuid")));
     let urls = list(overview, "urls").iter().map(|u| text(u, "url"));
@@ -77,11 +78,32 @@ fn item(v: &Value, names: &HashMap<&str, &str>, left_out: &mut LeftOut) -> Item 
         login_field(&mut item, f);
     }
     for f in list(details, "sections").iter().flat_map(|s| list(s, "fields")) {
-        field(&mut item, f, names, left_out);
+        if f["value"]["file"].is_null() {
+            field(&mut item, f, names, left_out);
+        } else {
+            left_out.files += document(&mut item, &f["value"]["file"], files);
+        }
     }
-    left_out.files += usize::from(details["documentAttributes"].is_object());
+    if details["documentAttributes"].is_object() {
+        left_out.files += document(&mut item, &details["documentAttributes"], files);
+    }
     left_out.passkeys += usize::from(details["passkey"].is_object());
     item
+}
+
+/// Attach a file the item names: in the archive it is called by its identifier, then its name. Returns how many are left out.
+fn document(item: &mut Item, v: &Value, files: &mut Files) -> usize {
+    let id = text(v, "documentId");
+    let found = if id.is_empty() {
+        vec![]
+    } else {
+        files.take(&format!("files/{id}__"))
+    };
+    if found.is_empty() {
+        return 1;
+    }
+    let name = Some(text(v, "fileName")).filter(|n| !n.is_empty());
+    attach(&mut item.attachments, found, name)
 }
 
 /// What the browser saved from a page's form.
@@ -106,10 +128,6 @@ fn field(item: &mut Item, f: &Value, names: &HashMap<&str, &str>, left_out: &mut
     let (value, shown) = match kind.as_str() {
         "totp" => return one_time(item, title, v.as_str().unwrap_or("")),
         "sshKey" => return ssh_key(item, text(v, "privateKey"), left_out),
-        "file" => {
-            left_out.files += 1;
-            return;
-        }
         "concealed" | "creditCardNumber" => (all_text(v), FieldKind::Concealed),
         "email" if v.is_object() => (text(v, "email_address").into(), FieldKind::Email),
         "email" => (all_text(v), FieldKind::Email),

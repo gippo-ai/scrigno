@@ -1,5 +1,6 @@
 //! Right column: the selected item, shown (`view`) or being edited (`edit`).
 
+mod attachments;
 mod cli_access;
 mod edit;
 mod field_row;

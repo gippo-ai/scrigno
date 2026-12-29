@@ -1,6 +1,6 @@
 //! The decrypted contents of the vault file: vaults, items and settings.
 
-use super::{Item, Passkey, Removed, Settings, new_id};
+use super::{Attachment, Item, Passkey, Removed, Settings, new_id};
 use crate::time::now;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -213,6 +213,20 @@ impl VaultData {
         self.items
             .iter()
             .any(|i| i.ssh.as_ref().is_some_and(|k| !k.servers.is_empty()))
+    }
+
+    /// Whether any item, wherever it is, has a file attached.
+    pub fn has_attachments(&self) -> bool {
+        self.items.iter().any(|i| !i.attachments.is_empty())
+    }
+
+    /// The bytes of all the files attached.
+    pub fn attached(&self) -> usize {
+        self.items
+            .iter()
+            .flat_map(|i| &i.attachments)
+            .map(Attachment::size)
+            .sum()
     }
 
     /// Whether any item, wherever it is, holds a passkey.

@@ -476,6 +476,7 @@ fn a_backup_is_made_only_from_a_file_that_still_authenticates() {
     assert!(!s.can_open("not json"));
 }
 
+mod attachments;
 mod format;
 mod merging;
 mod reference;

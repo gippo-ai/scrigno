@@ -1,9 +1,11 @@
 //! An unlocked vault: create, unlock, save, change password, and upgrade from the legacy file format.
 
+mod attachments;
 mod create;
 mod logins;
 mod merge;
 mod passkeys;
+pub use attachments::{no_room, too_large};
 pub use logins::NewLogin;
 pub use merge::Copy;
 pub use passkeys::Keep;
@@ -15,8 +17,8 @@ use super::changes::Saved;
 use super::device_key;
 use super::revision;
 use super::storage::{
-    BASIC, Envelope, MAX_BYTES, WITH_KEY_LIMITS, WITH_PASSKEYS, data_dir, header_aad, legacy_backup_path_in,
-    read_small, vault_path_in, write_private,
+    BASIC, Envelope, MAX_BYTES, WITH_ATTACHMENTS, WITH_KEY_LIMITS, WITH_PASSKEYS, data_dir, header_aad,
+    legacy_backup_path_in, read_small, vault_path_in, write_private,
 };
 use crate::crypto::{self, KdfParams, Sealed};
 use std::path::{Path, PathBuf};
@@ -443,7 +445,9 @@ impl Session {
     /// The format the contents need: a later one only while there is something that needs it, so that other vaults stay
     /// readable by earlier versions.
     fn format(&self) -> u32 {
-        if self.data.has_key_limits() {
+        if self.data.has_attachments() {
+            WITH_ATTACHMENTS
+        } else if self.data.has_key_limits() {
             WITH_KEY_LIMITS
         } else if self.data.has_passkeys() {
             WITH_PASSKEYS

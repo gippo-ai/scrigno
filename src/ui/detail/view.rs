@@ -16,7 +16,7 @@ use crate::ui::widgets::{
     paint_well_icon, pill, strength_bar, tonal_button,
 };
 use crate::ui::widgets::{check_box, shortcut};
-use crate::vault::{Category, FieldKind};
+use crate::vault::{Attachment, Category, FieldKind, MAX_TOTAL, no_room};
 use eframe::egui::{self, Align, Layout, Margin, RichText, Sense, Vec2};
 
 enum Act {
@@ -202,6 +202,11 @@ impl App {
                 }
             }
             Some(Act::Duplicate) => {
+                let files: usize = item.attachments.iter().map(Attachment::size).sum();
+                if files > 0 && self.data().is_some_and(|d| d.attached() + files > MAX_TOTAL) {
+                    self.toast(no_room());
+                    return;
+                }
                 let copy = item.duplicate();
                 let nid = copy.id.clone();
                 if let Some(s) = self.session.as_mut() {
@@ -293,6 +298,7 @@ impl App {
             });
 
             self.passkey_rows(ui, &item);
+            self.attachment_rows(ui, &item);
             self.cli_access_row(ui, &item);
 
             let mut set_confirm: Option<bool> = None;

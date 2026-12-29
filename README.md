@@ -60,6 +60,7 @@ The name is Italian for *casket*. The interface is in English, and in Italian to
   custom fields, tags, favourites, archive, a 30-day trash and password history. Several vaults, full-text search.
 - **Password generator**: random, memorable (English or Italian words) and PIN, with entropy-based strength; typed
   passwords are rated with zxcvbn.
+- **Attached files**: scans, recovery codes or certificates kept inside the encrypted vault, up to 10 MB each and 25 MB in all.
 - **One-time codes (TOTP)**: SHA-1/256/384/512, 6–8 digits, from an `otpauth://` URL, a bare secret or the QR code a site
   shows: copy that part of the screen, or drop a PNG or JPEG on the login you are editing (on Wayland, copying only).
 - **Security review**: flags weak, reused, leaked (offline, against a hash list you download) and expiring
@@ -82,8 +83,8 @@ The name is Italian for *casket*. The interface is in English, and in Italian to
 - **Recovery**: an Emergency Kit, Secret Key shares you can give to people you trust (Shamir's secret sharing, any
   *k* of *n*), and Secret Key rotation that retires old kits and shares.
 - **Backups, import and export**: verified copies of the sealed vault in a folder you choose, restorable on a new
-  machine; import from 1Password (1PUX), Bitwarden (JSON, with its passkeys) and CSV files;
-  export of everything as JSON that other managers read, or of the logins as CSV; OpenSSH and PKCS#8 key export.
+  machine; import from 1Password (1PUX), Bitwarden (JSON with its passkeys, or ZIP with the attached files) and CSV files;
+  export of everything as JSON that other managers read (a ZIP when there are attached files), or of the logins as CSV; OpenSSH and PKCS#8 key export.
 - **Two computers**: when two copies of the vault were both changed, Scrigno merges them, item by item, after showing what
   would happen. It reads a file; it does not send or fetch one.
 - **Updates**: **Settings → General → Check now** asks GitHub for a newer release (a daily check is there too, off by
@@ -231,17 +232,32 @@ Scrigno's passkeys, turn them off in the other extension's settings and reload t
 **Update Scrigno on every computer that opens the vault before you create the first one.** A vault with a passkey is
 written in a format that versions without passkeys refuse to open.
 
+## Attach a file
+
+1. Copy the file in its folder, open the item in Scrigno and choose **Attach the copied file**; or drop the file on the window
+   (on Wayland, copying only).
+2. The original stays where it was, not encrypted: delete it if the vault should have the only copy.
+
+The button beside each file saves a copy in your Downloads folder, not encrypted. Scrigno does not open or show the files.
+A file can have 10 MB at most, and all those of a vault 25 MB together.
+
+**Update Scrigno on every computer that opens the vault before you attach the first one**: versions without attached files
+refuse to open it.
+
 ## Move from another password manager
 
 1. Export from the other program. In 1Password: **File → Export**, format 1PUX. In Bitwarden: **Export vault**, format
-   `.json` (not the encrypted one). Apple Passwords, browsers and most other managers export a CSV file.
+   `.json`, or `.zip` for the attached files too (not the encrypted one). Apple Passwords, browsers and most other managers export a CSV file.
 2. In **Settings → Data** drop the file on the window, or type its path, and read it. Scrigno shows what is in it.
 3. Add it. Vaults keep their names, Bitwarden's folders become tags, and an item that is already there is not added again.
 4. Check that everything arrived, then delete the exported file: **it holds every secret in plain text**.
 
 1PUX and JSON bring everything Scrigno has a place for: logins, one-time codes, cards, identities, notes, SSH keys, custom
 fields, tags and old passwords. Other kinds of item become secure notes that keep every field. CSV brings logins only.
-Attached files are not imported, and the window says how many there are.
+Attached files come from 1PUX and from Bitwarden's `.zip`, into the item they belong to. Bitwarden's archive names an item by its
+title: when two have the same one, the files go into a secure note with that title. What is too large, or not in the export, is
+left out, and the window says how many there are. If you imported before with a version that left files out, import again: each goes
+into the item that is already there. The first one changes the vault's format, as [above](#attach-a-file).
 
 **Passkeys come from Bitwarden's JSON only.** Those in 1Password's file are not imported: make new ones on their sites. Left out
 too, and counted, are those with a key other than ES256 and those that count their signatures: Scrigno keeps no count,
@@ -253,7 +269,9 @@ it in Scrigno before you delete it there. The first one changes the vault's form
 
 1. In **Settings → Data → Export** type the master password and choose **Export everything (JSON)**. The file goes to your
    Downloads folder.
-2. Import it in the other program as a Bitwarden JSON file: that is its format, which many managers read.
+2. Import it in the other program as a Bitwarden JSON file: that is its format, which many managers read. If the vault has
+   attached files, it is a ZIP archive with `data.json` and the files: when the other program does not take the archive, extract
+   it, import `data.json` and add the files by hand.
 3. Check that everything arrived, then delete the file from the same card: **it holds every secret in plain text**, private
    keys of SSH keys and passkeys included.
 

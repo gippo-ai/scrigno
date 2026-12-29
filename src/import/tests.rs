@@ -5,14 +5,15 @@ use crate::vault::{Category, FieldKind, VaultData, known};
 use serde_json::{Value, json};
 use std::io::{Cursor, Write};
 
+mod files;
 mod passkeys;
 
 /// An archive with these entries.
-fn zip_of(files: &[(&str, &str)]) -> Vec<u8> {
+fn zip_of(files: &[(&str, impl AsRef<[u8]>)]) -> Vec<u8> {
     let mut w = zip::ZipWriter::new(Cursor::new(Vec::new()));
     for (path, text) in files {
         w.start_file(*path, zip::write::SimpleFileOptions::default()).unwrap();
-        w.write_all(text.as_bytes()).unwrap();
+        w.write_all(text.as_ref()).unwrap();
     }
     w.finish().unwrap().into_inner()
 }
@@ -316,7 +317,8 @@ fn importing_again_adds_nothing_and_vaults_are_kept_or_not() {
             items: 2,
             already: 0,
             vaults: 1,
-            passkeys: 0
+            passkeys: 0,
+            ..Default::default()
         }
     );
     assert_eq!(data.vaults[1].name, "Family");
@@ -330,7 +332,8 @@ fn importing_again_adds_nothing_and_vaults_are_kept_or_not() {
             items: 0,
             already: 2,
             vaults: 0,
-            passkeys: 0
+            passkeys: 0,
+            ..Default::default()
         }
     );
     data.items[0].password = "2".into();
@@ -340,7 +343,8 @@ fn importing_again_adds_nothing_and_vaults_are_kept_or_not() {
             items: 1,
             already: 1,
             vaults: 0,
-            passkeys: 0
+            passkeys: 0,
+            ..Default::default()
         }
     );
     assert_eq!(data.items[2].vault, first);
@@ -353,7 +357,8 @@ fn importing_again_adds_nothing_and_vaults_are_kept_or_not() {
             items: 2,
             already: 0,
             vaults: 0,
-            passkeys: 0
+            passkeys: 0,
+            ..Default::default()
         }
     );
 }

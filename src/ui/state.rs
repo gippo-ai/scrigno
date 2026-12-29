@@ -61,6 +61,7 @@ pub(super) enum GenTarget {
 pub(super) enum Doomed {
     Item(String),
     Passkey { item: String, id: String },
+    Attachment { item: String, id: String },
 }
 
 pub(super) struct Draft {

@@ -4,7 +4,7 @@ use crate::export;
 use crate::import::{self, Added, Found};
 use crate::ui::App;
 use crate::ui::secret::SecretText;
-use crate::vault::{Category, VaultData, csv, write_private};
+use crate::vault::{Category, VaultData, csv, write_private_bytes};
 use std::path::{Path, PathBuf};
 use zeroize::Zeroizing;
 
@@ -101,7 +101,15 @@ pub(super) fn contents(found: &Found) -> String {
         1 => Some("1 passkey".to_string()),
         n => Some(tf!("{n} passkeys", "{n} passkey")),
     };
-    parts.chain(passkeys).collect::<Vec<_>>().join(", ")
+    let files = Some(found.files()).filter(|n| *n > 0).map(files_attached);
+    parts.chain(passkeys).chain(files).collect::<Vec<_>>().join(", ")
+}
+
+fn files_attached(n: usize) -> String {
+    match n {
+        1 => t!("1 attached file", "1 file allegato").into(),
+        n => tf!("{n} attached files", "{n} file allegati"),
+    }
 }
 
 fn outcome(added: Added) -> String {
@@ -117,10 +125,20 @@ fn outcome(added: Added) -> String {
         1 => text += t!(", 1 passkey added", ", 1 passkey aggiunta"),
         n => text += &tf!(", {n} passkeys added", ", {n} passkey aggiunte"),
     }
+    if added.files > 0 {
+        text += &format!(", {}", files_attached(added.files));
+    }
     match added.vaults {
         0 => {}
         1 => text += t!(", 1 vault made", ", 1 archivio creato"),
         n => text += &tf!(", {n} vaults made", ", {n} archivi creati"),
+    }
+    if added.no_room > 0 {
+        text += &tf!(
+            ". No room for the attached files left out: {}",
+            ". File allegati esclusi perché non c'è posto: {}",
+            added.no_room
+        );
     }
     text
 }
@@ -133,7 +151,7 @@ fn delete(path: &Path) -> (bool, String) {
 }
 
 /// The name of the file, what goes in it, and what to say of that.
-fn exported(data: &VaultData, format: Format) -> (&'static str, Zeroizing<String>, String) {
+fn exported(data: &VaultData, format: Format) -> Result<(&'static str, Zeroizing<Vec<u8>>, String), String> {
     let items = |n: usize| match n {
         1 => t!("1 item exported", "1 elemento esportato").to_string(),
         n => tf!("{n} items exported", "{n} elementi esportati"),
@@ -154,8 +172,13 @@ fn exported(data: &VaultData, format: Format) -> (&'static str, Zeroizing<String
                     out.left_out
                 );
             }
+            if out.files() > 0 {
+                what += &format!(", {}", files_attached(out.files()));
+                let name = t!("Scrigno - export.zip", "Scrigno - esportazione.zip");
+                return Ok((name, out.archive()?, what));
+            }
             let name = t!("Scrigno - export.json", "Scrigno - esportazione.json");
-            (name, out.text, what)
+            Ok((name, Zeroizing::new(out.text.as_bytes().to_vec()), what))
         }
         Format::Csv => {
             let kept = || data.items.iter().filter(|i| i.trashed_at.is_none());
@@ -167,8 +190,15 @@ fn exported(data: &VaultData, format: Format) -> (&'static str, Zeroizing<String
                     ". Le passkey non hanno posto in un file CSV: {left} escluse"
                 );
             }
+            let files: usize = kept().map(|i| i.attachments.len()).sum();
+            if files > 0 {
+                what += &tf!(
+                    ". Neither have attached files: {files} left out",
+                    ". Nemmeno i file allegati: {files} esclusi"
+                );
+            }
             let name = t!("Scrigno - export.csv", "Scrigno - esportazione.csv");
-            (name, Zeroizing::new(csv::export_logins(&data.items)), what)
+            Ok((name, Zeroizing::new(csv::export_logins(&data.items).into_bytes()), what))
         }
     }
 }
@@ -230,17 +260,15 @@ impl App {
             ui.export_message = Some((false, wrong.into()));
             return;
         }
-        let (name, text, what) = exported(&s.data, format);
-        ui.export_message = Some(match crate::ui::screens::export_dir() {
-            Ok(dir) => {
-                let path = dir.join(name);
-                match write_private(&path, &text) {
-                    Ok(()) => {
-                        ui.exported = Some(path);
-                        (true, what)
-                    }
-                    Err(e) => (false, e.to_string()),
-                }
+        let done = exported(&s.data, format).and_then(|(name, bytes, what)| {
+            let path = crate::ui::screens::export_dir()?.join(name);
+            write_private_bytes(&path, &bytes).map_err(|e| e.to_string())?;
+            Ok((path, what))
+        });
+        ui.export_message = Some(match done {
+            Ok((path, what)) => {
+                ui.exported = Some(path);
+                (true, what)
             }
             Err(e) => (false, e),
         });
@@ -286,7 +314,7 @@ mod tests {
                 items,
                 already,
                 vaults,
-                passkeys: 0,
+                ..Default::default()
             })
         };
         assert_eq!(added(1, 0, 0), "1 item added");
@@ -305,25 +333,35 @@ mod tests {
     fn what_was_exported_is_said_and_what_was_not() {
         let mut data = crate::demo::sample();
         let count = data.items.len();
-        let (name, text, what) = exported(&data, Format::Json);
+        let (name, text, what) = exported(&data, Format::Json).unwrap();
         assert_eq!(
             (name, what),
             ("Scrigno - export.json", format!("{count} items exported"))
         );
-        assert!(text.starts_with('{'));
+        assert!(text.starts_with(b"{"));
         let login = data.items.iter_mut().find(|i| i.category == Category::Login).unwrap();
         login.passkeys = crate::demo::passkeys("example.com", "me");
-        let (_, _, what) = exported(&data, Format::Json);
+        let (_, _, what) = exported(&data, Format::Json).unwrap();
         assert!(
             what.ends_with("Passkeys that cannot be read, not in the file: 2"),
             "{what}"
         );
-        let (_, text, what) = exported(&data, Format::Csv);
+        let (_, text, what) = exported(&data, Format::Csv).unwrap();
         assert_eq!(
             what.split(". ").nth(1),
             Some("Passkeys have no place in a CSV file: 2 left out")
         );
-        assert!(text.starts_with("title,"));
+        assert!(text.starts_with(b"title,"));
+        data.items[0].attachments = vec![crate::vault::Attachment::new("a.pdf", vec![1])];
+        let (name, archive, what) = exported(&data, Format::Json).unwrap();
+        assert!(name.ends_with(".zip") && archive.starts_with(b"PK"));
+        assert!(what.ends_with(", 1 attached file"), "{what}");
+        assert!(
+            exported(&data, Format::Csv)
+                .unwrap()
+                .2
+                .ends_with("attached files: 1 left out")
+        );
     }
 
     #[test]

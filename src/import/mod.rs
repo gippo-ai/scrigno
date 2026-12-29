@@ -4,6 +4,7 @@
 //! file is untrusted input, bounded in size, and what cannot be kept is counted and said, never dropped in silence.
 
 mod bitwarden;
+mod files;
 mod item;
 mod merge;
 mod onepux;
@@ -11,9 +12,11 @@ mod passkey;
 #[cfg(test)]
 mod tests;
 
+pub use bitwarden::FILES as BITWARDEN_FILES;
 pub use merge::Added;
 
 use crate::vault::{Item, csv};
+use files::Files;
 use std::fs::File;
 use std::io::{Read, Seek};
 use std::path::Path;
@@ -50,7 +53,7 @@ pub struct Group {
 /// What Scrigno has no place for, counted.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LeftOut {
-    /// Documents and attached files.
+    /// Documents and attached files that are missing or do not fit.
     pub files: usize,
     /// Passkeys of a kind Scrigno cannot use, or that the file does not give whole.
     pub passkeys: usize,
@@ -72,6 +75,10 @@ impl Found {
 
     pub fn passkeys(&self) -> usize {
         self.items().map(|i| i.passkeys.len()).sum()
+    }
+
+    pub fn files(&self) -> usize {
+        self.items().map(|i| i.attachments.len()).sum()
     }
 }
 
@@ -118,7 +125,7 @@ pub(crate) fn read_from(mut file: impl Read + Seek) -> Result<Found, String> {
     // some programs start a UTF-8 file with this mark
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     if text.trim_start().starts_with('{') {
-        return bitwarden::read(text);
+        return bitwarden::read(text, Files::none());
     }
     let items = csv::items_from_csv(text, "");
     if items.is_empty() {
@@ -132,21 +139,22 @@ pub(crate) fn read_from(mut file: impl Read + Seek) -> Result<Found, String> {
     })
 }
 
-/// A 1PUX file is an archive with `export.data` in it; Bitwarden's export with attachments has `data.json`. Only that one
-/// entry is unpacked: attached files are never read.
+/// A 1PUX file is an archive with `export.data` in it; Bitwarden's export with attachments has `data.json`. Beside
+/// that one only the files its items name are unpacked, in memory.
 fn read_zip(file: impl Read + Seek) -> Result<Found, String> {
     let mut zip = zip::ZipArchive::new(file).map_err(|_| unreadable())?;
     let mut entry = |name: &str| zip.by_name(name).ok().map(read_bounded);
+    let (onepux, bitwarden) = (entry("export.data"), entry("data.json"));
     let text = |bytes: &[u8]| {
         String::from_utf8(bytes.to_vec())
             .map(Zeroizing::new)
             .map_err(|_| unreadable())
     };
-    if let Some(data) = entry("export.data") {
-        return onepux::read(&text(&data?)?);
+    if let Some(data) = onepux {
+        return onepux::read(&text(&data?)?, Files::of(&mut zip, "files/"));
     }
-    if let Some(data) = entry("data.json") {
-        return bitwarden::read(&text(&data?)?);
+    if let Some(data) = bitwarden {
+        return bitwarden::read(&text(&data?)?, Files::of(&mut zip, bitwarden::FILES));
     }
     Err(unreadable())
 }
@@ -156,12 +164,20 @@ fn read_zip(file: impl Read + Seek) -> Result<Found, String> {
 pub fn fuzz(data: &[u8]) {
     let _ = read_from(std::io::Cursor::new(data));
     let text = String::from_utf8_lossy(data);
-    for found in [onepux::read(&text), bitwarden::read(&text)].into_iter().flatten() {
+    for found in [
+        onepux::read(&text, Files::none()),
+        bitwarden::read(&text, Files::none()),
+    ]
+    .into_iter()
+    .flatten()
+    {
         let mut vault = crate::vault::VaultData::new("fuzz");
         let into = vault.vaults[0].id.clone();
         let count = found.items().count();
         let passkeys: Vec<String> = found.items().flat_map(|i| &i.passkeys).map(|p| p.id.clone()).collect();
+        let files = found.files();
         let added = merge::add(&mut vault, found, &into, true);
+        assert!(added.files <= files, "a file came from nowhere");
         assert_eq!(added.items + added.already, count, "an item was lost without a word");
         let there: std::collections::HashSet<_> = vault.items.iter().flat_map(|i| &i.passkeys).map(|p| &p.id).collect();
         assert!(

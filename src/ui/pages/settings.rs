@@ -74,6 +74,7 @@ impl App {
         );
         let vaults = s.data.vaults.clone();
         let has_passkeys = s.data.has_passkeys();
+        let has_files = s.data.has_attachments();
         let counts: Vec<usize> = vaults
             .iter()
             .map(|v| s.data.items.iter().filter(|i| i.vault == v.id).count())
@@ -222,7 +223,7 @@ impl App {
                         ui.label(RichText::new(t!("A vault can be deleted only when it is empty. Its name matters to the SSH agent's configuration file.", "Un archivio si può eliminare solo quando è vuoto. Il nome conta per il file di configurazione dell'agente SSH.")).size(12.0).color(muted()));
                     });
                     read_copy = super::merge_settings::merge_card(ui, merge);
-                    import_step = super::import_settings::import_cards(ui, import, &vaults, has_passkeys);
+                    import_step = super::import_settings::import_cards(ui, import, &vaults, has_passkeys, has_files);
                 }
                 Browser => browser_choice = super::browser_settings::browser_card(ui, st, &browser_view),
                 Developer => {

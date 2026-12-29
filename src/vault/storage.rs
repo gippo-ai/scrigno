@@ -13,8 +13,11 @@ pub(super) const WITH_PASSKEYS: u32 = 3;
 /// The format of a vault with an SSH key limited to some servers, with or without passkeys. An earlier version would lift
 /// the limit in silence.
 pub(super) const WITH_KEY_LIMITS: u32 = 4;
+/// The format of a vault with a file attached to an item, with or without the others. An earlier version would lose the file at
+/// its next save.
+pub(super) const WITH_ATTACHMENTS: u32 = 5;
 /// The newest file format this build reads.
-const NEWEST: u32 = WITH_KEY_LIMITS;
+const NEWEST: u32 = WITH_ATTACHMENTS;
 pub(super) const MAX_BYTES: u64 = 256 * 1024 * 1024;
 pub(super) const MAX_ALIAS_BYTES: usize = 4096;
 
@@ -174,6 +177,12 @@ pub(super) fn stored_account_id(dir: &Path) -> Option<String> {
 pub(super) fn read_small(path: &Path, max: u64) -> std::io::Result<String> {
     String::from_utf8(read_bytes_limited(path, max)?)
         .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidData, "invalid UTF-8"))
+}
+
+/// A file the person chose, wherever a link leads. Only a plain file: a named pipe or a device could keep the window waiting for
+/// ever.
+pub fn read_file(path: &Path, max: u64) -> std::io::Result<Vec<u8>> {
+    read_bytes_limited(&path.canonicalize()?, max)
 }
 
 pub(super) fn read_bytes_limited(path: &Path, max: u64) -> std::io::Result<Vec<u8>> {

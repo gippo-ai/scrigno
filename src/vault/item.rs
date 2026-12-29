@@ -1,6 +1,6 @@
 //! Items and their fields, by category.
 
-use super::{Passkey, new_id};
+use super::{Attachment, Passkey, new_id};
 use crate::time::now;
 use serde::{Deserialize, Serialize};
 use zeroize::{Zeroize, ZeroizeOnDrop};
@@ -209,6 +209,9 @@ pub struct Item {
     /// (`storage::WITH_PASSKEYS`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub passkeys: Vec<Passkey>,
+    /// The same goes for these (`storage::WITH_ATTACHMENTS`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attachments: Vec<Attachment>,
     #[serde(default)]
     pub password_history: Vec<(i64, String)>,
     pub created: i64,
@@ -251,6 +254,7 @@ impl Item {
             cli_access: false,
             ssh: None,
             passkeys: vec![],
+            attachments: vec![],
             password_history: vec![],
             created: t,
             updated: t,
@@ -264,6 +268,8 @@ impl Item {
         copy.id = new_id();
         copy.title = tf!("{} (copy)", "{} (copia)", self.title);
         copy.passkeys.clear();
+        // a merge knows each by its identifier
+        copy.attachments.iter_mut().for_each(|a| a.id = new_id());
         copy.created = now();
         copy.updated = now();
         copy
@@ -320,6 +326,10 @@ impl Item {
                 s.push(' ');
                 s.push_str(&f.value);
             }
+        }
+        for a in &self.attachments {
+            s.push(' ');
+            s.push_str(&a.name);
         }
         if let Some(k) = &self.ssh {
             s.push(' ');

@@ -257,6 +257,24 @@ impl App {
                     self.selected = Some(i.id.clone());
                 }
             }
+            "files" | "file-first" => {
+                if let Some(i) = data.items.iter_mut().find(|i| i.category == Category::Login) {
+                    let file = |name: &str, size| crate::vault::Attachment::new(name, vec![0; size]);
+                    let files = vec![
+                        file(t!("recovery codes.txt", "codici di recupero.txt"), 340),
+                        file(t!("contract, signed.pdf", "contratto firmato.pdf"), 2_700_000),
+                    ];
+                    if args.view == "files" {
+                        i.attachments = files;
+                    } else {
+                        self.attaching = Some(super::attach::Waiting {
+                            item: i.id.clone(),
+                            files,
+                        });
+                    }
+                    self.selected = Some(i.id.clone());
+                }
+            }
             "key" => {
                 if let Some(i) = data.items.iter_mut().find(|i| i.category == Category::SshKey) {
                     if let Some(ssh) = i.ssh.as_mut() {

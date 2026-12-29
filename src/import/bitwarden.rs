@@ -1,6 +1,7 @@
 //! Bitwarden's unencrypted JSON export: a list of items, and the folders or collections they are in. The format is
 //! described at <https://bitwarden.com/help/condition-bitwarden-import/>.
 
+use super::files::{Files, attach};
 use super::item::{
     all_text, blank, dates, fill, joined, known_field, list, month_year, name, old_passwords, one_time, push, ssh_key,
     text,
@@ -12,7 +13,10 @@ use crate::vault::{Category, Field, FieldKind, Item, known};
 use serde_json::Value;
 use std::collections::HashMap;
 
-pub(super) fn read(json: &str) -> Result<Found, String> {
+/// Where an export with attachments has them, in one folder for each item.
+pub const FILES: &str = "attachments/";
+
+pub(super) fn read(json: &str, files: Files) -> Result<Found, String> {
     let data: Value = serde_json::from_str(json).map_err(|_| unreadable())?;
     if data["encrypted"] == true {
         return Err(t!(
@@ -31,10 +35,12 @@ pub(super) fn read(json: &str) -> Result<Found, String> {
         .map(|f| (text(f, "id"), text(f, "name")))
         .collect();
     let mut left_out = LeftOut::default();
-    let items = list(&data, "items")
+    let mut items: Vec<Item> = list(&data, "items")
         .iter()
         .map(|i| item(i, &folders, &mut left_out))
         .collect();
+    let ids: Vec<&str> = list(&data, "items").iter().map(|i| text(i, "id")).collect();
+    left_out.files = attachments(&mut items, &ids, files);
     Ok(Found {
         source: Source::Bitwarden,
         groups: vec![Group {
@@ -43,6 +49,45 @@ pub(super) fn read(json: &str) -> Result<Found, String> {
         }],
         left_out,
     })
+}
+
+/// Attach the files beside the list. The folder has the identifier of the item in Scrigno's own export, and in Bitwarden's its
+/// name. Where two items have that name nobody can tell whose the files are: they go into a note of their own. Returns how many
+/// are left out.
+fn attachments(items: &mut Vec<Item>, ids: &[&str], mut files: Files) -> usize {
+    let mut by_name: HashMap<String, Vec<usize>> = HashMap::new();
+    for (at, item) in items.iter().enumerate() {
+        by_name.entry(folder_of(&item.title)).or_default().push(at);
+    }
+    let by_id: HashMap<&str, usize> = ids.iter().enumerate().map(|(at, id)| (*id, at)).collect();
+    let mut lost = 0;
+    while let Some(folder) = files.next_folder(FILES) {
+        let found = files.take(&format!("{FILES}{folder}/"));
+        let named = by_name.get(folder.trim()).map_or(&[][..], Vec::as_slice);
+        let at = match (by_id.get(folder.as_str()), named) {
+            (Some(at), _) | (None, [at]) => *at,
+            _ => {
+                let mut note = blank(Category::SecureNote);
+                name(&mut note, &folder);
+                items.push(note);
+                items.len() - 1
+            }
+        };
+        lost += attach(&mut items[at].attachments, found, None);
+    }
+    // beside the folders: of no item
+    lost + files.take(FILES).len()
+}
+
+/// The folder for the files of an item with this name.
+fn folder_of(title: &str) -> String {
+    let mut out = String::new();
+    for c in title.chars().map(|c| if r#"/\><:"|?*"#.contains(c) { '_' } else { c }) {
+        if c != '_' || !out.ends_with('_') {
+            out.push(c);
+        }
+    }
+    out
 }
 
 fn item(v: &Value, folders: &HashMap<&str, &str>, left_out: &mut LeftOut) -> Item {

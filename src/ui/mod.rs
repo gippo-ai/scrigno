@@ -9,6 +9,7 @@
 
 mod actions;
 mod appearance;
+mod attach;
 mod backup;
 mod brand;
 mod breach;
@@ -91,6 +92,7 @@ pub struct App {
     show_new_vault: bool,
     new_vault_name: String,
     confirm_delete: Option<state::Doomed>,
+    attaching: Option<attach::Waiting>,
     export: Option<ExportState>,
     git_snippet_for: Option<String>,
     // generator window
@@ -216,6 +218,7 @@ impl App {
             show_new_vault: false,
             new_vault_name: String::new(),
             confirm_delete: None,
+            attaching: None,
             export: None,
             git_snippet_for: None,
             gen_open: false,
@@ -330,6 +333,7 @@ impl eframe::App for App {
         self.recovery_window(&ctx);
         self.restore_window(&ctx);
         self.merge_window(&ctx);
+        self.first_attachment_window(&ctx);
         self.rollback_window(&ctx);
         self.update_window(&ctx);
         if let Some((msg, _)) = &self.toast {

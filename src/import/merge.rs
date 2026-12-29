@@ -1,7 +1,7 @@
 //! Adding what was read to the vault: into vaults of the same name, and never the same item or passkey twice.
 
 use super::Found;
-use crate::vault::{Category, Item, Passkey, VaultData};
+use crate::vault::{Attachment, Category, Item, MAX_TOTAL, Passkey, VaultData};
 use std::collections::{HashMap, HashSet};
 
 /// What came of it.
@@ -14,10 +14,14 @@ pub struct Added {
     pub vaults: usize,
     /// Passkeys, in new logins and in those that were there.
     pub passkeys: usize,
+    /// Attached files, in new items and in those that were there.
+    pub files: usize,
+    /// Attached files there is no room for.
+    pub no_room: usize,
 }
 
 /// What makes two items the same one. Where it is kept, when it was made, its tags and its star do not; nor do its
-/// passkeys, which are added to the one that is there.
+/// passkeys and files, which are added to the one that is there.
 fn content(i: &Item) -> [u8; 32] {
     use sha2::{Digest, Sha256};
     let mut hash = Sha256::new();
@@ -49,7 +53,7 @@ fn name(p: &Passkey) -> (String, String) {
 
 /// Add every item of `found` that is not there yet. With `keep_vaults` each goes into the vault named like its own, made
 /// when there is none; otherwise, or when the file has no vaults, into the vault `into`. An item that is there gets the
-/// passkeys it lacks: versions before this one left them out.
+/// passkeys and the files it lacks: earlier versions left them out.
 pub fn add(data: &mut VaultData, found: Found, into: &str, keep_vaults: bool) -> Added {
     let live = || data.items.iter().enumerate().filter(|(_, i)| i.trashed_at.is_none());
     let mut there: HashMap<[u8; 32], usize> = HashMap::new();
@@ -59,6 +63,7 @@ pub fn add(data: &mut VaultData, found: Found, into: &str, keep_vaults: bool) ->
     let mut kept: HashSet<_> = live().flat_map(|(_, i)| &i.passkeys).map(name).collect();
     let mut accounts = HashSet::new();
     let mut added = Added::default();
+    let mut room = MAX_TOTAL.saturating_sub(data.attached());
     for group in found.groups {
         let mut new: Vec<Item> = Vec::new();
         for mut item in group.items {
@@ -69,14 +74,25 @@ pub fn add(data: &mut VaultData, found: Found, into: &str, keep_vaults: bool) ->
                 item.passkeys.retain(|p| kept.insert(name(p)));
             }
             added.passkeys += item.passkeys.len();
+            let has: &[Attachment] = at.map_or(&[], |at| &data.items[at].attachments);
+            // whatever it is called: in an archive two files cannot have one name
+            item.attachments.retain(|a| !has.iter().any(|b| a.content == b.content));
+            item.attachments.retain(|a| {
+                let fits = a.size() <= room;
+                room -= if fits { a.size() } else { 0 };
+                added.files += usize::from(fits);
+                added.no_room += usize::from(!fits);
+                fits
+            });
             accounts.extend(item.passkeys.iter().map(Passkey::of_account));
             let Some(at) = at else {
                 new.push(item);
                 continue;
             };
             added.already += 1;
-            if !item.passkeys.is_empty() {
+            if !item.passkeys.is_empty() || !item.attachments.is_empty() {
                 data.items[at].passkeys.append(&mut item.passkeys);
+                data.items[at].attachments.append(&mut item.attachments);
                 data.items[at].updated = crate::time::now();
             }
         }

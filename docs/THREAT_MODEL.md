@@ -10,7 +10,7 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
 
 | Asset | Where it lives |
 | --- | --- |
-| Vault contents (logins, notes, cards, identities, SSH keys, TOTP seeds) | `vault.scrigno`, sealed with AES-256-GCM; in memory only while unlocked |
+| Vault contents (logins, notes, cards, identities, SSH keys, TOTP seeds, attached files) | `vault.scrigno`, sealed with AES-256-GCM; in memory only while unlocked |
 | Master password | in your head; typed into a wipe-on-drop buffer; never written to disk |
 | Secret Key | your Emergency Kit; optionally in the system keystore or a legacy plaintext cache |
 | SSH private keys served by the agent | inside the vault; in memory while unlocked |
@@ -24,11 +24,11 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
 
 - **Two secrets are needed.** The unlock key mixes the master password (Argon2id, 64 MiB, 3 passes, 4 lanes) with
   the Secret Key (128 bits of entropy, through HKDF). Neither alone opens the file.
-- **Formats 2 to 4 are authenticated.** Every ciphertext carries the header (format, account, KDF parameters) as
+- **Formats 2 to 5 are authenticated.** Every ciphertext carries the header (format, account, KDF parameters) as
   associated data, so editing the header, swapping the two sealed parts or declaring the legacy format over an
   Argon2id file is refused. KDF costs outside a fixed range are refused too. Format 3 is format 2 with a passkey inside, so
-  that a version which would drop it does not open the file, and format 4 is the same for an SSH key limited to some
-  servers, a limit such a version would lift; the number is bound to the contents, while the sealed vault
+  that a version which would drop it does not open the file, format 4 is the same for an SSH key limited to some
+  servers, a limit such a version would lift, and format 5 the same for an attached file; the number is bound to the contents, while the sealed vault
   key stays bound to the number 2, since sealing it again would need the master password.
 - **Secrets are wiped.** Keys, items and typed secrets are zeroized on drop, and a global allocator wipes **every** freed
   block of memory, so copies no wrapper type can reach (a string that grew and moved, serialisation buffers, the intermediate
@@ -96,7 +96,7 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
 - **Two copies of the vault are merged only when you say so, and nothing is overwritten.** A save stops if the file on disk is
   not the one this session wrote. If it is another copy of the same vault, the window shows what a merge would do. Only a file that
   authenticates under the key held in memory is read, so a merge brings in nothing but what this vault once held. Per item, the version
-  changed last is kept, with the other's password in its history and the passkeys of both; a deletion counts unless the
+  changed last is kept, with the other's password in its history and the passkeys and attached files of both; a deletion counts unless the
   item was changed after it. The versions from before are kept, sealed, as `vault.scrigno.before-merge-…`.
 - **A lost Secret Key can be recovered, and a leaked one retired.** The Secret Key can be split with Shamir's scheme
   into up to 9 shares, any chosen number of which bring it back. A share holds no part of the key on its own (fewer
@@ -356,14 +356,18 @@ Stated plainly, so you can weigh them:
 - **Files are owner-only on Unix, not on Windows.** `0600` is a Unix mode; on Windows the files (vault, backups, exports,
   shares, Emergency Kit) get the permissions of the folder they are in, normally your profile. The Emergency Kit is saved
   in plain text into Downloads when you ask, like the shares: move it somewhere safe and delete it there.
+- **Attaching a file does not protect the original.** It stays where it was, not encrypted, and "Save a copy in Downloads" makes
+  another one (`0600`). Delete both when you no longer need them, with the limits below for what a disk keeps. While the vault is
+  unlocked, every attached file is in memory. The size of the vault file tells roughly how much is attached. Scrigno does not check
+  a file for malware: one you imported or were given is as dangerous when you open it as it was before.
 - **A file exported by another password manager is plain text,** and it was on the disk before Scrigno saw it. Scrigno offers to
   delete it after the import, which removes the file but cannot wipe what an SSD, a backup or a synced folder kept of it.
   From Bitwarden that includes the private keys of passkeys. A site cannot tell an imported passkey from a copy of it: if
   the file may have been read by others, delete the passkey on its site and make a new one.
 - **The picture of a QR code is a copy of the secret.** A picture file you drop on a login stays where it is, and a clipboard history
   may have kept a copied one before Scrigno read it: the program that copied it decides that. Delete both.
-- **An export is plain text by design**, written with `0600` permissions after the master password is typed again. The JSON file holds
-  everything, with the private keys of SSH keys and passkeys: whoever reads it can sign in as you, and a site cannot tell the copy. Scrigno
+- **An export is plain text by design**, written with `0600` permissions after the master password is typed again. The JSON file, or the
+  archive with the attached files, holds everything, with the private keys of SSH keys and passkeys: whoever reads it can sign in as you, and a site cannot tell the copy. Scrigno
   offers to delete it, with the same limits as above. Delete it after use. Opening a CSV file in a spreadsheet can
   evaluate cells that start with `=`, `+`, `-` or `@`.
 - **`vault.scrigno.v1.bak`**, kept after upgrading from the old format, is protected by the old, weaker

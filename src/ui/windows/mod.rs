@@ -4,6 +4,7 @@ mod browser_approval;
 mod cli_approval;
 mod decision;
 mod delete_item;
+mod first_attachment;
 mod generator;
 mod git_signing;
 mod merge;
@@ -35,6 +36,7 @@ impl App {
             || self.export.is_some()
             || self.git_snippet_for.is_some()
             || self.confirm_delete.is_some()
+            || self.attaching.is_some()
             || self.restore_ui.is_some()
             || self.recovery_ui.is_some()
             || self.merge.offer.is_some()

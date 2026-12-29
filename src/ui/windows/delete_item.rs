@@ -1,5 +1,6 @@
-//! Confirm deleting an item or a passkey for good, or moving an item that has passkeys to the trash.
+//! Confirm deleting an item, a passkey or an attached file for good, or moving an item that has passkeys to the trash.
 
+use crate::textsafe::short;
 use crate::time::now;
 use crate::ui::App;
 use crate::ui::state::Doomed;
@@ -21,13 +22,14 @@ impl App {
         let Some(doomed) = self.confirm_delete.clone() else {
             return;
         };
-        let (Doomed::Item(id) | Doomed::Passkey { item: id, .. }) = &doomed;
+        let (Doomed::Item(id) | Doomed::Passkey { item: id, .. } | Doomed::Attachment { item: id, .. }) = &doomed;
         let Some(item) = self.item(id) else {
             self.confirm_delete = None;
             return;
         };
         let title = item.title.clone();
-        let has_passkeys = !item.passkeys.is_empty();
+        let has_passkeys = !item.passkeys.is_empty() && !matches!(doomed, Doomed::Attachment { .. });
+        let files = item.attachments.len();
         let to_trash = matches!(doomed, Doomed::Item(_)) && item.trashed_at.is_none();
         let (heading, text, action) = match &doomed {
             Doomed::Passkey { id, .. } => {
@@ -42,6 +44,22 @@ impl App {
                     t!("Delete", "Elimina"),
                 )
             }
+            Doomed::Attachment { id, .. } => {
+                let name = item
+                    .attachments
+                    .iter()
+                    .find(|a| a.id == *id)
+                    .map(|a| short(&a.name, 60));
+                (
+                    t!("Delete the file?", "Eliminare il file?"),
+                    tf!(
+                        "“{}” will be deleted from the vault and cannot be recovered.",
+                        "«{}» verrà eliminato dall'archivio e non potrà essere recuperato.",
+                        name.unwrap_or_default()
+                    ),
+                    t!("Delete", "Elimina"),
+                )
+            }
             Doomed::Item(_) if to_trash => (
                 t!("Move to the trash?", "Spostare nel cestino?"),
                 tf!(
@@ -50,6 +68,14 @@ impl App {
                      sempre."
                 ),
                 t!("Move to Trash", "Sposta nel cestino"),
+            ),
+            Doomed::Item(_) if files > 0 => (
+                t!("Delete for good?", "Eliminare definitivamente?"),
+                tf!(
+                    "“{title}” will be deleted with its attached files ({files}), and cannot be recovered.",
+                    "«{title}» verrà eliminato con i suoi file allegati ({files}) e non potrà essere recuperato."
+                ),
+                t!("Delete", "Elimina"),
             ),
             Doomed::Item(_) => (
                 t!("Delete for good?", "Eliminare definitivamente?"),
@@ -88,6 +114,12 @@ impl App {
                 Doomed::Passkey { item, id } => {
                     if let Some(s) = self.session.as_mut() {
                         s.data.remove_passkey(&item, &id);
+                    }
+                }
+                Doomed::Attachment { item, id } => {
+                    if let Some(i) = self.item_mut(&item) {
+                        i.attachments.retain(|a| a.id != id);
+                        i.updated = now();
                     }
                 }
                 Doomed::Item(id) if to_trash => {

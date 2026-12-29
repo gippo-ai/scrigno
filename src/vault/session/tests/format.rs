@@ -12,7 +12,8 @@ fn a_vault_from_a_later_version_is_told_from_a_damaged_one() {
     assert!(!written_by_newer_version_in(&dir), "no vault");
     // the layout of a later format is not known: only its number is read
     for (text, newer) in [
-        (r#"{"format": 5}"#, true),
+        (r#"{"format": 6}"#, true),
+        (r#"{"format": 5}"#, false),
         (r#"{"format": 4294967296, "keyset": 7, "something": []}"#, true),
         (r#"{"format": 4}"#, false),
         (r#"{"format": 3}"#, false),
