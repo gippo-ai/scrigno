@@ -99,11 +99,11 @@ fn read_bounded(r: impl Read) -> Result<Zeroizing<Vec<u8>>, String> {
 
 /// Read an exported file. Its kind is told from what is in it, not from its name.
 pub fn read(path: &Path) -> Result<Found, String> {
-    let file = File::open(path).map_err(|e| e.to_string())?;
-    if !file.metadata().map_err(|e| e.to_string())?.is_file() {
+    // asked before opening it: a named pipe would keep the window waiting for ever
+    if !std::fs::metadata(path).map_err(|e| e.to_string())?.is_file() {
         return Err(unreadable());
     }
-    read_from(file)
+    read_from(File::open(path).map_err(|e| e.to_string())?)
 }
 
 pub(crate) fn read_from(mut file: impl Read + Seek) -> Result<Found, String> {

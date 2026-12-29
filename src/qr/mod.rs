@@ -43,11 +43,11 @@ pub enum Problem {
 
 /// The one-time code address in a picture file.
 pub fn from_file(path: &Path) -> Result<Zeroizing<String>, Problem> {
-    let file = File::open(path).map_err(|_| Problem::Unreadable)?;
-    // a named pipe or a device could keep the window waiting for ever
-    if !file.metadata().is_ok_and(|m| m.is_file()) {
+    // asked before opening it: a named pipe would keep the window waiting for ever
+    if !std::fs::metadata(path).is_ok_and(|m| m.is_file()) {
         return Err(Problem::Unreadable);
     }
+    let file = File::open(path).map_err(|_| Problem::Unreadable)?;
     let mut bytes = Vec::new();
     file.take(MAX_FILE + 1)
         .read_to_end(&mut bytes)
