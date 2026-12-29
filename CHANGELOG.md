@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.20.0](https://github.com/gippo-ai/scrigno/compare/v0.19.0...v0.20.0) (2026-12-29)
+
+### Features
+
+* **vault:** attach files to an item ([0d2d920](https://github.com/gippo-ai/scrigno/commit/0d2d920fe9a9666577b2cb04facb2bc9d772c0e2))
+
+### Bug Fixes
+
+* **import:** do not wait for ever on a named pipe ([27aea66](https://github.com/gippo-ai/scrigno/commit/27aea66aee2e83fbe951f7ed8add694458473c07))
+* **vault:** give an attached file the same name each time ([81252fe](https://github.com/gippo-ai/scrigno/commit/81252feda564d12a989560c7940327f7fbfa0b64))
+
 ## [0.19.0](https://github.com/gippo-ai/scrigno/compare/v0.18.0...v0.19.0) (2026-12-28)
 
 ### Features
