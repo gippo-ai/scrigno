@@ -41,13 +41,14 @@ line and the browser run on their own threads (one listener, one per connection)
 | `src/qr/` | the one-time code address in a picture of a QR code (PNG, JPEG or copied pixels): bounded sizes, `rqrr` as the reader, and a panic in it counts as nothing found |
 | `src/idle.rs` | idle time that counts time asleep, and suspend detection |
 | `src/screen_lock/` | notices that the screen was locked or the session left to another user: a thread that asks the system once a second, with one file per system |
-| `src/foreground/` | remembers which program was in front when a request brought Scrigno's window forward, and puts it in front again after the answer; one file per system |
+| `src/foreground/` | remembers which program was in front when a request brought Scrigno's window forward, and puts it in front again after the answer; shows the quick search over a program in full screen; one file per system |
+| `src/hotkey/` | a shortcut that works in every program: the system is asked for one combination and says when it is pressed; one file per system |
 | `src/zeroizing_alloc.rs` | the global allocator: every freed block of memory is wiped before it is returned |
 | `src/i18n/` | the interface language (English by default, or Italian) and the `t!` / `tf!` macros that write every text as an English-Italian pair; a leaf every layer may use |
 | `src/textsafe.rs` | control and invisible characters in text from outside (program names, commands, user names) become a visible mark; long text is cut visibly |
 | `src/time.rs` | Unix timestamps and their display form |
 | `src/demo.rs` | sample vault for `--screenshot`; never written to disk |
-| `src/ui/` | the window: screens, detail pane, pages, pop-up windows, clipboard and secret-buffer handling; `theme/` (palettes, fonts, egui style), `icons` (the embedded Phosphor set), `brand` (images from `brand/`), `paint` (gradients, glow, the score and countdown rings), `widgets/` (buttons, cards, fields), `appearance` (the remembered theme and language choices) |
+| `src/ui/` | the window: screens, detail pane, pages, pop-up windows, clipboard and secret-buffer handling; `theme/` (palettes, fonts, egui style), `icons` (the embedded Phosphor set), `brand` (images from `brand/`), `paint` (gradients, glow, the score and countdown rings), `widgets/` (buttons, cards, fields), `appearance` (the remembered theme and language choices), `quick/` (the quick search: a second small window over any program) |
 
 ## Dependency rule
 
@@ -193,6 +194,7 @@ built this way: [ADR 0001](adr/0001-in-app-updates.md).
 | Suspend detection (`idle.rs`) | yes | yes | yes, with the one clock that stops during sleep (`QueryUnbiasedInterruptTime`) |
 | Screen lock (`screen_lock/`) | the window server's session dictionary | `systemd-logind` over D-Bus | the session state from Remote Desktop Services |
 | Front of the screen after a request (`foreground/`) | the application that was in front is activated | left to the desktop | the window that was in front is raised |
+| Quick search shortcut (`hotkey/`) | `RegisterEventHotKey` | none: the card is not shown | `RegisterHotKey`, on a thread of its own |
 | Window kept out of captures (`ui/lifecycle.rs`) | no | no | yes |
 | Secret Key store (`device_key.rs`) | Keychain | Secret Service | Credential Manager |
 | Updates (`update/`) | `.tar.gz`; inside `Scrigno.app` the bundle is signed again | `.tar.gz` | `.zip`; the running `.exe` is renamed aside, and removed by the next update |
@@ -208,7 +210,7 @@ targets as described in CLAUDE.md (Commands).
 | Secret-bearing types are wiped on drop (`ZeroizeOnDrop`, `Zeroizing`) | `src/vault/item.rs`, `src/crypto/` |
 | Secrets typed into the window live in `SecretText`, never a plain `String` | `src/ui/secret.rs` |
 | Text stays readable in both themes: every text and tint colour in the palettes keeps its WCAG contrast (4.5:1 for text, 3:1 for icons and tiles) | tests in `src/ui/theme/mod.rs` |
-| `unsafe` is denied crate-wide; a few modules opt in with a stated reason | `src/lib.rs`, `src/hardening.rs`, `src/idle.rs`, `src/screen_lock/{macos,windows}.rs`, `src/foreground/windows.rs`, `src/ui/secret.rs`, `src/peer/{unix,windows}.rs`, `src/ipc/windows.rs`, `src/winuser.rs`, `src/time.rs`, `src/cli/mcp/tree.rs`, `src/zeroizing_alloc.rs` |
+| `unsafe` is denied crate-wide; a few modules opt in with a stated reason | `src/lib.rs`, `src/hardening.rs`, `src/idle.rs`, `src/screen_lock/{macos,windows}.rs`, `src/foreground/{macos,windows}.rs`, `src/hotkey/{macos,windows}.rs`, `src/ui/secret.rs`, `src/peer/{unix,windows}.rs`, `src/ipc/windows.rs`, `src/winuser.rs`, `src/time.rs`, `src/cli/mcp/tree.rs`, `src/zeroizing_alloc.rs` |
 | Upkeep (idle lock, lock on wake and with the screen, clipboard timer, prompts) runs from `eframe::App::logic`, which eframe calls even while the window is hidden; `ui` is not called then | `src/ui/mod.rs`, test in `src/ui/lifecycle.rs` |
 | Every secret text field is added with `secret_edit`, which clears egui's undo history for it | `src/ui/secret.rs`, test of every call site |
 | `Session::save` checks for a missing or changed file. Only one window can own the data directory | `src/vault/session/mod.rs`, `src/vault/lock.rs` |

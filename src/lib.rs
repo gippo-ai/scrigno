@@ -22,6 +22,7 @@ mod foreground;
 pub mod fuzz_api;
 mod generator;
 mod hardening;
+mod hotkey;
 mod hub;
 mod idle;
 mod import;

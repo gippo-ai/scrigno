@@ -217,6 +217,12 @@ impl App {
                     .map(|i| i.id.clone());
             }
             "menu" => open_menu = true,
+            "quick" => self.show_quick_picture("git"),
+            "shortcut" => {
+                self.nav = Nav::Settings;
+                self.settings_tab = crate::ui::state::SettingsTab::General;
+                self.quick.choice.on = true;
+            }
             "approval" => {
                 use crate::ssh::agent::{Pending, PendingKind, SignKind, SignRequest};
                 self.agent.with(|s| {

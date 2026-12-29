@@ -77,6 +77,7 @@ impl App {
         self.create_confirm_replace = false;
         self.gen_value.clear();
         self.git_snippet_for = None;
+        self.quick.lock();
         self.toast = None;
         self.revealed_for = None;
         self.draft = None;
@@ -188,7 +189,8 @@ impl App {
         self.toast = Some((msg.into(), Instant::now()));
     }
 
-    pub(super) fn copy(&mut self, _ctx: &egui::Context, text: &str, what: &str) {
+    /// Copy a secret, and say so; whether it was copied.
+    pub(super) fn copy(&mut self, _ctx: &egui::Context, text: &str, what: &str) -> bool {
         // Retry transient initialization failures, but never downgrade to an unmarked copy.
         if self.clipboard.is_none() {
             self.clipboard = arboard::Clipboard::new().ok();
@@ -202,7 +204,7 @@ impl App {
                 "Copy failed. Protected clipboard unavailable.",
                 "Copia non riuscita. Appunti protetti non disponibili."
             ));
-            return;
+            return false;
         }
         let clear = self
             .session
@@ -218,6 +220,7 @@ impl App {
         } else {
             self.toast(tf!("Copied: {what}", "Copiato: {what}"));
         }
+        true
     }
 
     /// Write the agent's new activity lines into the vault (they are sealed and counted with the rest).

@@ -54,6 +54,11 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
 - **Clipboard.** Copies are marked to stay out of clipboard history and cloud clipboards, and cleared after 90 s by default. If the protected write fails, copying is refused.
   A copied picture of a QR code holds the secret of the one-time codes: once Scrigno has read it, it is taken off the
   clipboard, unless clearing is switched off in the settings.
+- **Quick search.** Off until it is turned on. The system tells Scrigno when one combination is pressed, so it needs no permission and
+  sees no other key. The window shows titles and usernames, never a secret, and only copies: it types nothing into other programs
+  ([ADR 0008](adr/0008-quick-search-copies-and-never-types.md)). With the vault locked it leads to the unlock screen, and a request that
+  waits for an answer goes first. As anywhere else, whoever is at the computer while the vault is open can use it: the locks
+  above are what stops them.
 - **Rollback and lost updates.** Saves are counted inside the sealed contents. A vault older than the newest one this
   device has opened is flagged before ordinary saves, CLI access or SSH signing. A format 1 migration keeps the
   old file and preserves the revision during a pending rollback. The device records the counter in a local file and

@@ -9,7 +9,7 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
 - `cargo run --release` - launch the app
 - `cargo test` - unit + end-to-end tests (fast once built)
 - `cargo run -- --screenshot docs/screenshot.png --view home` - render the UI from `demo::sample()` and exit; never touches a real vault.
-  `--view home|item|login|issue|security|ssh|key|settings|edit|generator|new|menu|approval|cli|browser|browsers|passkey|passkey-new|passkeys|save|save-update|make|make-update|files|file-first|import|merge|lock|newer|create|updates|update`, `--dark`, `--size 960x600`,
+  `--view home|item|login|issue|security|ssh|key|settings|edit|generator|new|menu|approval|cli|browser|browsers|passkey|passkey-new|passkeys|save|save-update|make|make-update|files|file-first|quick|shortcut|import|merge|lock|newer|create|updates|update`, `--dark`, `--size 960x600`,
   `--lang it` pick what to draw, `--ppp 1` draws at 1x (a 1080p monitor) whatever screen the window opens on (by default
   the picture has the scale of that screen, so check crispness with `--ppp 1`). `lock` and `create` read the data dir (account hint, "a vault exists"): run them with `SCRIGNO_HOME=<empty dir>`
 - `SCRIGNO_HOME=<dir> cargo run` - use a throwaway data dir instead of the real vault
@@ -129,6 +129,11 @@ The git repo root is this `app/` dir only. Nothing outside it belongs to the pro
 - Export (`src/export/`): Bitwarden's JSON (in a ZIP with the attached files when there are any), asked for with the master password. What has no place in the format goes into a named field, never lost in
   silence, and importing the file back must find every item there already (property test). Never write a `collections` key: programs
   then take the file for an organisation's. A new category or a new part of `Item` needs a place here.
+- Quick search (`src/hotkey/`, `src/ui/quick/`): it copies and never types (ADR 0008): no Accessibility permission, no watching of keys. It shows no
+  secret. It is a second viewport, drawn from the main window's `ui`, which a hidden window runs only when `RequestPaintWhileHidden` is sent
+  from `logic`. Give the front back (`foreground`) **before** the small window closes, or macOS brings the large one forward. On macOS it is a
+  panel that does not activate Scrigno (`foreground/macos.rs`): no ordinary window shows over a program in full screen, and the window must be hidden until then. The choice is in a
+  file, not in `Settings`: it is needed while the vault is locked. No test presses the real shortcut: try it by hand after touching this.
 - Breach check (`src/breach.rs`): offline only, never add a network call here. The list is untrusted input (bounded line reads,
   step cap, errors not panics); only SHA-1 hex of a password is ever held, in `Zeroizing`. Results are cleared at lock.
 - `Session::save` takes `&mut self` and bumps `VaultData::revision`; `vault/revision.rs` keeps the newest revision seen

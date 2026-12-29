@@ -37,7 +37,11 @@ fn shortcut_for(mac: &str, on_mac: bool, lang: crate::i18n::Lang) -> String {
         mac.to_string()
     } else {
         let shift = crate::i18n::pick(lang, "Shift+", "Maiusc+");
-        mac.replace('⌘', "Ctrl+").replace('⇧', shift)
+        let enter = crate::i18n::pick(lang, "Enter", "Invio");
+        mac.replace('⌘', "Ctrl+")
+            .replace('⇧', shift)
+            .replace('⌥', "Alt+")
+            .replace('↵', enter)
     }
 }
 
@@ -119,6 +123,7 @@ mod tests {
         assert_eq!(shortcut_for("⌘⇧L", true, Lang::It), "⌘⇧L");
         assert_eq!(shortcut_for("⌘⇧L", false, Lang::En), "Ctrl+Shift+L");
         assert_eq!(shortcut_for("⌘⇧L", false, Lang::It), "Ctrl+Maiusc+L");
+        assert_eq!(shortcut_for("⌥↵", false, Lang::It), "Alt+Invio");
     }
 
     /// One pass of `ctx` with `input`, asking whether the prompt `key` is armed.

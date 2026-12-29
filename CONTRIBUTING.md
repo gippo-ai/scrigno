@@ -78,7 +78,7 @@ To look at the window without a vault, render it from sample data:
 
 ```sh
 cargo run -- --screenshot docs/screenshot.png --view home
-# options: --view home|item|login|issue|security|ssh|key|settings|edit|generator|new|menu|approval|browser|browsers|passkey|passkey-new|passkeys|save|save-update|make|make-update|files|file-first|import|merge|lock|newer|create, --dark,
+# options: --view home|item|login|issue|security|ssh|key|settings|edit|generator|new|menu|approval|browser|browsers|passkey|passkey-new|passkeys|save|save-update|make|make-update|files|file-first|quick|shortcut|import|merge|lock|newer|create, --dark,
 #          --size 960x600, --lang it (this run only; the saved choice is untouched)
 #          --ppp 1 (draw at 1x, as on a 1080p monitor, whatever screen the window opens on)
 # use SCRIGNO_HOME=<empty dir> for lock and create, which read the data directory
@@ -98,6 +98,7 @@ src/
 ├── idle.rs        idle time and sleep detection that count the time the machine was suspended
 ├── screen_lock/   notices that the screen was locked, one file per system
 ├── foreground/    gives the front of the screen back after a request, one file per system
+├── hotkey/        a shortcut that works in every program, one file per system
 ├── textsafe.rs    makes text from outside safe to show next to a decision
 ├── winuser.rs     Windows only: which account a process runs as, and the access lists of the pipes and the process
 ├── zeroizing_alloc.rs   global allocator that wipes every freed block

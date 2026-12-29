@@ -279,6 +279,9 @@ impl App {
                             language_combo(ui, &mut language);
                         });
                     });
+                    if crate::hotkey::SUPPORTED && super::quick_settings::quick_card(ui, &mut self.quick) {
+                        self.quick.save();
+                    }
                     update_choice = super::update_settings::update_card(ui, &mut self.updates);
                     // the notice GPL section 5(d) asks an interactive program to show
                     settings_card(ui, t!("About", "Informazioni"), |ui| {

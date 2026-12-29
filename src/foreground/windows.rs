@@ -35,3 +35,8 @@ impl super::Desk for Screen {
         unsafe { SetForegroundWindow(window) };
     }
 }
+
+/// Nothing to do: a window that is always on top is over the others here.
+pub(super) fn show_over_everything(_: &str) -> bool {
+    false
+}

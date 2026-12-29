@@ -17,3 +17,8 @@ impl super::Desk for Screen {
         match program {}
     }
 }
+
+/// Nothing asks for it here: there is no quick search.
+pub(super) fn show_over_everything(_: &str) -> bool {
+    false
+}

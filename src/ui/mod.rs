@@ -25,6 +25,7 @@ mod lifecycle;
 mod merge;
 mod pages;
 mod paint;
+mod quick;
 mod review;
 mod screens;
 mod secret;
@@ -167,6 +168,8 @@ pub struct App {
     shot: Option<Screenshot>,
     /// New versions: the daily check if turned on, and the window that offers one.
     updates: updates::Updates,
+    /// The small search over other programs.
+    quick: quick::Quick,
 }
 
 impl App {
@@ -276,6 +279,7 @@ impl App {
             frame: 0,
             shot: None,
             updates: updates::Updates::load(),
+            quick: quick::Quick::load(),
         };
         if let Some(args) = screenshot {
             app.prepare_screenshot(&cc.egui_ctx, args);
@@ -299,6 +303,7 @@ impl App {
             }
             app.refresh_device_key();
             if app.screen != Screen::Busy {
+                app.quick.apply(&cc.egui_ctx);
                 let ctx = cc.egui_ctx.clone();
                 app.screen_lock = Some(ScreenLockWatch::start(move || ctx.request_repaint()));
             }
@@ -361,7 +366,11 @@ impl eframe::App for App {
                         });
                 });
         }
+        if self.shot.is_some() {
+            self.quick_picture(ui);
+        }
         theme::fit_text_to_screen(&ctx);
+        self.quick_window(&ctx);
         self.screenshot(&ctx);
     }
 

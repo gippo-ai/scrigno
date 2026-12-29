@@ -14,7 +14,7 @@ trait Desk {
     type Program;
     /// The program in front, unless it is this one or the system does not say.
     fn other_in_front(&self) -> Option<Self::Program>;
-    /// Whether this program is in front.
+    /// Whether this program is in front, or a window of its has the keyboard over the one that is.
     fn ours(&self) -> bool;
     fn bring(&self, program: Self::Program);
 }
@@ -57,6 +57,11 @@ impl Foreground {
         self.0.take();
     }
 
+    /// Whether a program waits to have the front back.
+    pub fn taken(&self) -> bool {
+        self.0.before.is_some()
+    }
+
     /// Nothing waits for an answer any more. Harmless when nothing was taken.
     pub fn give_back(&mut self) {
         self.0.give_back();
@@ -66,6 +71,12 @@ impl Foreground {
     pub fn stay(&mut self) {
         self.0.before = None;
     }
+}
+
+/// Show this program's window called `title` over any other program, one in full screen too, with the keyboard. `false` where the
+/// system has nothing special for it: the window is then shown and brought forward like any other.
+pub fn show_over_everything(title: &str) -> bool {
+    system::show_over_everything(title)
 }
 
 /// Tells a request the person has not been called for yet from one that is already on screen.

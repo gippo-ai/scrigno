@@ -90,6 +90,9 @@ The name is Italian for *casket*. The interface is in English, and in Italian to
 - **Updates**: **Settings → General → Check now** asks GitHub for a newer release (a daily check is there too, off by
   default) and shows its notes. **Install** downloads it, checks the release signature and the archive's SHA-256,
   replaces the program and offers to restart; nothing changes if a check fails.
+- **Quick search** (macOS and Windows): a shortcut you turn on in **Settings → General** (`⌥⇧Space`, `Ctrl+Alt+Space` on
+  Windows, or your own) opens a small search over any program. Enter copies the password, `⌘Enter` the username,
+  `⌥Enter` the one-time code (Ctrl and Alt on Windows), and you are back where you were, ready to paste. Scrigno has to be running.
 - **Interface**: light and dark themes, English or Italian, keyboard shortcuts (`⌘⇧L` lock, `⌘F` search, `⌘N` new
   item, `⌘,` settings; Ctrl on Linux and Windows), and an item with a problem says so and offers the fix. One native
   binary built on [egui](https://github.com/emilk/egui).
@@ -293,6 +296,7 @@ The data directory holds `vault.scrigno` (the encrypted vault), `agent.toml`, `a
 `vault.scrigno.v1.bak` after an upgrade from an older version (a later upgrade never overwrites it: its copy gets the
 time appended). `appearance` holds the theme choice (`system`, `light` or `dark`) and `language` the interface
 language (`en`, the default, or `it`), both as plain text: they are not secret and are read before unlocking.
+`quick-search` says whether the quick search has its shortcut (`shortcut=on`) and which (`keys=alt+shift+space`).
 `updates` (created by the first update check) says whether to check once a day (`auto=on`) and when the last check was.
 
 ## Security model

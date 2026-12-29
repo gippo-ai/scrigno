@@ -10,6 +10,7 @@ mod home_list;
 mod home_overview;
 mod import_settings;
 mod merge_settings;
+mod quick_settings;
 mod recovery_settings;
 mod settings;
 mod ssh_agent;

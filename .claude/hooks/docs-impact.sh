@@ -10,7 +10,7 @@ file=$(jq -r '.tool_input.file_path // empty' <<<"$input")
 session=$(jq -r '.session_id // empty' <<<"$input")
 
 case "$file" in
-  */src/crypto/* | */src/recovery/* | */src/hardening.rs | */src/idle.rs | */src/screen_lock/* | */src/vault/storage.rs | \
+  */src/crypto/* | */src/recovery/* | */src/hardening.rs | */src/idle.rs | */src/screen_lock/* | */src/hotkey/* | */src/ui/quick/* | */src/vault/storage.rs | \
     */src/vault/device_key.rs | */src/vault/revision.rs | */src/vault/session/* | */src/vault/merge/* | */src/vault/changes.rs | */src/vault/attachment.rs | */src/ssh/agent/* | */src/ipc/* | */src/hub/* | */src/browser/* | */src/passkey/* | */src/import/* | */src/export/* | */src/qr/* | */extension/* | */src/peer/* | */src/winuser.rs | \
     */src/ssh/keys.rs | */src/fuzz_api.rs | */src/update/* | */fuzz/fuzz_targets/* | */deny.toml | */.github/workflows/* | */scripts/repro-build.sh) ;;
   *) exit 0 ;;

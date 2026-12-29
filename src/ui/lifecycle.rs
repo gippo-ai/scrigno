@@ -110,12 +110,14 @@ impl App {
                 }
             }
         }
+        self.serve_quick(ctx);
         // bring the window forward when SSH asks for something
         let pending = self.agent.with(|s| s.pending.first().map(|p| p.id));
         if self.ssh_bell.rings(pending) && self.shot.is_none() {
             self.come_forward(ctx);
         }
-        if pending.is_none() && !self.broker.is_waiting() && !self.browser.is_waiting() {
+        if pending.is_none() && !self.broker.is_waiting() && !self.browser.is_waiting() && !self.quick.holds_the_front()
+        {
             self.foreground.give_back();
         }
         ctx.request_repaint_after(Duration::from_millis(500));
@@ -207,7 +209,7 @@ impl Away {
 
 /// Whether the window is kept out of screen captures. With no vault open there is no setting to read, and the window may
 /// be asking for the password: hidden.
-fn hidden_from_capture(settings: Option<&Settings>) -> bool {
+pub(super) fn hidden_from_capture(settings: Option<&Settings>) -> bool {
     settings.is_none_or(|s| s.hide_from_capture)
 }
 

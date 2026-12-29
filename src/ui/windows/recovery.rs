@@ -285,7 +285,7 @@ impl App {
         match (act, state) {
             (Act::None, _) => {}
             (Act::Close, _) => return false,
-            (Act::Copy(text, what), _) => self.copy(ctx, &text, what),
+            (Act::Copy(text, what), _) => _ = self.copy(ctx, &text, what),
             (
                 Act::Make,
                 RecoveryUi::Create {
