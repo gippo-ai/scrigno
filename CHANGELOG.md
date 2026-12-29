@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.21.0](https://github.com/gippo-ai/scrigno/compare/v0.20.0...v0.21.0) (2026-12-29)
+
+### Features
+
+* **ui:** search the vault from any program ([912f27c](https://github.com/gippo-ai/scrigno/commit/912f27cc6eaf463f511823d1938ac9f32928f5a0))
+
 ## [0.20.0](https://github.com/gippo-ai/scrigno/compare/v0.19.0...v0.20.0) (2026-12-29)
 
 ### Features
