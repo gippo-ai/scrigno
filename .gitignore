@@ -10,7 +10,9 @@ agent.sock
 cli.sock
 scrigno-backup-*.scrigno
 .env
-.claude/settings.local.json
+# each developer's own assistant files
+/.claude/
+/CLAUDE.md
 # release tooling and packaging output
 node_modules/
 dist/

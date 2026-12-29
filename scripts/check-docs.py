@@ -6,11 +6,11 @@ It looks at tracked and untracked-but-not-ignored files, so it also works on a b
 
 Checks:
   1. Relative Markdown links, HTML src/href attributes and #anchors resolve.
-  2. Inline-code repo paths (`src/...`, `docs/...`, `scripts/...`, `.github/...`, `.claude/...`) and `NAME.md`
+  2. Inline-code repo paths (`src/...`, `docs/...`, `scripts/...`, `.github/...`) and `NAME.md`
      files exist (not in docs/superpowers/: specs and plans name the files they are about to create).
   3. README.md and docs/ never point at gitignored files: they do not exist in a fresh clone.
   4. The "Project layout" tree in CONTRIBUTING.md lists every module under src/ and names nothing that is gone.
-  5. Every .rs file opens with a `//!` doc comment (CLAUDE.md convention; tests.rs files are exempt).
+  5. Every .rs file opens with a `//!` doc comment (tests.rs files are exempt).
 
 usage: check-docs.py        (exit status 1 when anything is wrong)
 """
@@ -23,7 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 # written by the release job, so absent until the first release
 GENERATED = {"CHANGELOG.md"}
-REPO_PATH = re.compile(r"^(?:src|docs|scripts|\.github|\.claude)/[\w./-]+$|^[\w-]+\.md$")
+REPO_PATH = re.compile(r"^(?:src|docs|scripts|\.github)/[\w./-]+$|^[\w-]+\.md$")
 LINK = re.compile(r'!?\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)')
 ATTR = re.compile(r'(?:src|href)="([^"]+)"')
 INLINE_CODE = re.compile(r"`([^`\n]+)`")
@@ -31,11 +31,6 @@ HEADING = re.compile(r"^#{1,6}\s+(.*?)\s*#*\s*$")
 LAYOUT_ENTRY = re.compile(r"^[├└]── (\S+)")
 
 errors: list[str] = []
-
-
-def may_name_ignored(doc: Path) -> bool:
-    """CLAUDE.md and .claude/ explain the gitignored research notes, so they may name them."""
-    return doc == ROOT / "CLAUDE.md" or ROOT / ".claude" in doc.parents
 
 
 def fail(path: Path, line: int, message: str) -> None:
@@ -87,7 +82,7 @@ def check_link(doc: Path, number: int, target: str) -> None:
     resolved = doc if not name else (doc.parent / name).resolve()
     if not resolved.exists():
         fail(doc, number, f"broken link: {target}")
-    elif not may_name_ignored(doc) and resolved.is_relative_to(ROOT) and is_ignored(resolved.relative_to(ROOT).as_posix()):
+    elif resolved.is_relative_to(ROOT) and is_ignored(resolved.relative_to(ROOT).as_posix()):
         fail(doc, number, f"link to gitignored file, absent from a clone: {target}")
     elif fragment and resolved.suffix == ".md" and fragment.lower() not in anchors(resolved):
         fail(doc, number, f"no heading for anchor: {target}")
@@ -97,8 +92,7 @@ def check_inline_path(doc: Path, number: int, token: str) -> None:
     if not REPO_PATH.match(token) or token in GENERATED or ROOT / "docs" / "superpowers" in doc.parents:
         return
     if is_ignored(token):
-        if not may_name_ignored(doc):
-            fail(doc, number, f"{token} is gitignored, so it is absent from a clone")
+        fail(doc, number, f"{token} is gitignored, so it is absent from a clone")
     elif not ((ROOT / token).exists() or (doc.parent / token).exists()):
         fail(doc, number, f"`{token}` does not exist")
 

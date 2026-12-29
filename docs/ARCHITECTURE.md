@@ -89,7 +89,7 @@ flowchart LR
 
 The diagram leaves out the leaf helper `time` (used by `vault`, `ssh` and `watchtower`) and `demo` (used by `ui`
 for `--screenshot`). `crypto`, `vault` and `ssh` do not import `ui`; `vault` and `ssh/agent` say so in their `//!`
-headers, and CLAUDE.md makes it a convention. Only `ui/` and `lib.rs` use egui.
+headers. Only `ui/` and `lib.rs` use egui.
 
 ## Key flows
 
@@ -200,7 +200,12 @@ built this way: [ADR 0001](adr/0001-in-app-updates.md).
 | Updates (`update/`) | `.tar.gz`; inside `Scrigno.app` the bundle is signed again | `.tar.gz` | `.zip`; the running `.exe` is renamed aside, and removed by the next update |
 
 Any file or crate that only one platform needs sits behind `#[cfg]`. After touching `#[cfg]` code, check the other
-targets as described in CLAUDE.md (Commands).
+targets too. This works from any system, because it only analyses the code:
+
+```sh
+rustup target add x86_64-pc-windows-msvc
+cargo clippy --target x86_64-pc-windows-msvc --all-targets -- -D warnings
+```
 
 ## Rules the code relies on
 
@@ -216,5 +221,5 @@ targets as described in CLAUDE.md (Commands).
 | `Session::save` checks for a missing or changed file. Only one window can own the data directory | `src/vault/session/mod.rs`, `src/vault/lock.rs` |
 | Idle and clipboard timers use `idle::Activity`, never a bare `Instant` (which stops during sleep) | `src/idle.rs` |
 | Fuzzing code never reaches a release: it sits behind `cfg(fuzzing)`, which only `cargo fuzz` sets, and `fuzz/` is a separate crate and workspace with its own nightly toolchain | `src/fuzz_api.rs`, `fuzz/Cargo.toml`, `fuzz/rust-toolchain.toml` |
-| Hand-written source files stay under 500 lines | `scripts/check-loc.sh`, `.claude/hooks/check-loc.sh` |
+| Hand-written source files stay under 500 lines | `scripts/check-loc.sh` (pre-commit `loc-limit`, CI) |
 | Every module opens with a `//!` comment; docs links and the CONTRIBUTING layout match the repo | `scripts/check-docs.py` (pre-commit `docs-check`, CI `docs` job) |

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fails if a hand-written Rust source file exceeds the line limit (see CLAUDE.md). Limit: LOC_LIMIT, default 500.
+# Fails if a hand-written Rust source file exceeds the line limit. Limit: LOC_LIMIT, default 500.
 set -euo pipefail
 
 limit="${LOC_LIMIT:-500}"

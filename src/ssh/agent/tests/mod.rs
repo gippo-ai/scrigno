@@ -87,7 +87,7 @@ fn openssh_tools_talk_to_agent() {
     let home = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/agent-test");
     let _ = std::fs::create_dir_all(&home);
     // SAFETY: test-only. Other tests in this binary use their own directories and do not read the environment
-    // while this one sets it (see the SCRIGNO_HOME gotcha in CLAUDE.md).
+    // while this one sets it.
     unsafe { std::env::set_var("SCRIGNO_HOME", &home) };
     for kind in crate::vault::KeyGenType::ALL {
         if kind == crate::vault::KeyGenType::PostQuantum && !openssh_knows_post_quantum_keys() {

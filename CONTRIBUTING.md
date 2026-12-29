@@ -145,12 +145,13 @@ in [DESIGN.md](DESIGN.md). Fonts are in `assets/fonts/` (Inter, SIL Open Font Li
   the pull request: a maintainer will add the translation.
 - **Colours and icons** come from `ui/theme` and `ui::icons::Icon`, never literals in a screen.
 - **Files stay under 500 lines**: split into a submodule before adding more.
-- **Docs change with the behaviour** they describe, in the same pull request: the table in
-  `.claude/skills/maintaining-docs/SKILL.md` says which doc owns which fact.
+- **Docs change with the behaviour** they describe, in the same pull request: protections and gaps in
+  `docs/THREAT_MODEL.md`, modules and flows in `docs/ARCHITECTURE.md`, features and settings in `README.md`.
 - **No network code** outside `src/update/` (and none in the vault or the breach check), and no new dependency
   without a reason in the pull request.
 
-[CLAUDE.md](CLAUDE.md) lists the conventions and pitfalls in full (it also briefs AI coding assistants).
+The rules the code relies on, and where each is enforced, are in
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#rules-the-code-relies-on).
 
 ## Commits and pull requests
 
