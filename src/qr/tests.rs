@@ -144,6 +144,15 @@ fn an_address_in_capitals_is_stored_in_its_usual_form() {
     assert!(Totp::parse(&read).is_some());
 }
 
+/// Found by the fuzzer: three corners that make the reader stop at one of its own assertions.
+#[test]
+fn a_picture_the_reader_stops_at_has_no_code() {
+    let picture = squares(include_bytes!("../../fuzz/seeds/qr_squares/stops-the-reader")).unwrap();
+    assert_eq!(picture.codes(false), []);
+    let rgba: Vec<u8> = picture.pixels.iter().flat_map(|p| [*p, *p, *p, 255]).collect();
+    assert_eq!(from_rgba(picture.width, picture.height, &rgba), Err(Problem::NoCode));
+}
+
 mod hostile_input {
     use super::*;
     use proptest::prelude::*;

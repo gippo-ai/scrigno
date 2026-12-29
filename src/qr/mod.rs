@@ -144,7 +144,7 @@ impl Grey {
     /// The text of every QR code in the picture; `inverted` looks for light codes on a dark page.
     fn codes(&self, inverted: bool) -> Vec<Zeroizing<String>> {
         let flip = if inverted { 0xff } else { 0 };
-        let read = std::panic::catch_unwind(|| {
+        let read = caught(|| {
             let at = |x, y| self.pixels[y * self.width + x] ^ flip;
             let mut prepared = rqrr::PreparedImage::prepare_from_greyscale(self.width, self.height, at);
             let grids = prepared.detect_grids();
@@ -153,6 +153,21 @@ impl Grey {
         });
         read.unwrap_or_default()
     }
+}
+
+/// What the reader answers, or nothing where it stops at one of its assertions.
+fn caught<T>(read: impl FnOnce() -> T + std::panic::UnwindSafe) -> Option<T> {
+    // the fuzzer ends the program at any panic, caught or not: these are expected, all the others are still found
+    #[cfg(fuzzing)]
+    let hook = {
+        let hook = std::panic::take_hook();
+        std::panic::set_hook(Box::new(|_| {}));
+        hook
+    };
+    let answer = std::panic::catch_unwind(read).ok();
+    #[cfg(fuzzing)]
+    std::panic::set_hook(hook);
+    answer
 }
 
 /// The one-time code address among what the QR codes of a picture say, if there is exactly one.
@@ -187,9 +202,9 @@ fn pick(texts: &[Zeroizing<String>]) -> Result<Zeroizing<String>, Problem> {
 
 /// The search in a code given as its own squares, dark or light: the shortest way for the fuzzer to the reader's
 /// inner parts, which a picture seldom reaches.
-#[cfg(fuzzing)]
-pub fn fuzz_squares(data: &[u8]) {
-    let Some((side, bits)) = data.split_first() else { return };
+#[cfg(any(fuzzing, test))]
+fn squares(data: &[u8]) -> Option<Grey> {
+    let (side, bits) = data.split_first()?;
     let side = usize::from(*side % 64) + 11;
     let (margin, scale) = (4, 3);
     let width = (side + 2 * margin) * scale;
@@ -203,12 +218,18 @@ pub fn fuzz_squares(data: &[u8]) {
     let pixels: Vec<u8> = (0..width * width)
         .map(|n| if dark(n % width, n / width) { 0 } else { 255 })
         .collect();
-    let picture = Grey {
+    Some(Grey {
         width,
         height: width,
         pixels,
-    };
-    let _ = pick(&picture.codes(false));
+    })
+}
+
+#[cfg(fuzzing)]
+pub fn fuzz_squares(data: &[u8]) {
+    if let Some(picture) = squares(data) {
+        let _ = pick(&picture.codes(false));
+    }
 }
 
 #[cfg(test)]
