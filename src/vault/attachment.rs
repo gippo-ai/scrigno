@@ -97,7 +97,8 @@ impl Attachment {
 }
 
 /// `name` as a file can be called on every system: a name alone, never a path, a hidden file or a device of Windows. The end
-/// says what kind of file it is, so a long one is cut before it.
+/// says what kind of file it is, so a long one is cut before it. A name made here is not changed by doing it again: files
+/// are compared by it.
 pub fn safe_name(name: &str) -> String {
     let name: String = name
         .chars()
@@ -110,17 +111,21 @@ pub fn safe_name(name: &str) -> String {
         Some((stem, end)) if end.len() <= 20 && !end.contains(char::is_whitespace) => (stem, format!(".{end}")),
         _ => (name, String::new()),
     };
-    let stem = cut(stem, MAX_NAME - end.len() - 1).trim_end_matches(edge);
-    let first = stem.split('.').next().unwrap_or(stem).trim_end().to_uppercase();
+    let fits = |stem: &str| cut(stem, MAX_NAME - end.len()).to_string();
+    let mut stem = fits(stem);
+    let first = stem.split('.').next().unwrap_or_default().trim_end().to_uppercase();
     let numbered = |of: &str| {
         let n = first.strip_prefix(of).unwrap_or("").chars().collect::<Vec<_>>();
         matches!(n.as_slice(), ['0'..='9' | '¹' | '²' | '³'])
     };
-    let device = ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"].contains(&first.as_str());
-    match stem {
-        "" => format!("file{end}"),
-        _ if device || numbered("COM") || numbered("LPT") => format!("_{stem}{end}"),
-        _ => format!("{stem}{end}"),
+    if ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"].contains(&first.as_str()) || numbered("COM") || numbered("LPT")
+    {
+        stem = fits(&format!("_{stem}"));
+    }
+    // the cut may have left one of these at the end
+    match format!("{stem}{end}").trim_end_matches(edge) {
+        "" => "file".into(),
+        name => name.into(),
     }
 }
 
@@ -184,9 +189,26 @@ mod tests {
         assert!(long.len() <= MAX_NAME && long.ends_with("è.pdf"), "{long}");
     }
 
+    #[test]
+    fn a_name_that_was_cut_stays_as_it_is() {
+        let a = |n| "a".repeat(n);
+        for long in [
+            // what is left after the last dot is now short enough to say the kind of file
+            format!("{}..{}", a(185), a(30)),
+            format!("{} .{}", a(185), a(30)),
+            format!("CON.{}", a(300)),
+            format!("CON{}x", " ".repeat(300)),
+            format!("{}. . .{}", a(195), a(30)),
+        ] {
+            let safe = safe_name(&long);
+            assert!(safe.len() <= MAX_NAME, "{safe}");
+            assert_eq!(safe_name(&safe), safe);
+        }
+    }
+
     proptest! {
         #[test]
-        fn any_name_can_be_given_to_a_file(name in "\\PC{0,40}|[./\\\\ :a-c]{0,12}|.{0,300}") {
+        fn any_name_can_be_given_to_a_file(name in "\\PC{0,40}|[./\\\\ :a-c]{0,12}|.{0,300}|(CON|LPT1)?[. ]{0,2}[a. ]{170,210}") {
             let safe = safe_name(&name);
             prop_assert!(!safe.is_empty() && safe.len() <= MAX_NAME);
             prop_assert!(!safe.starts_with('.') && !safe.contains(['/', '\\', ':', '\0']));
