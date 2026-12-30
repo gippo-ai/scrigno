@@ -120,7 +120,17 @@ fn other_kinds_from_1password_find_their_place() {
     assert_eq!(value(&person, known::FIRST_NAME), "Wendy");
     assert_eq!(value(&person, known::BIRTH_DATE), "2024-02-29");
     assert_eq!(value(&person, known::EMAIL), "w@example.com");
-    assert_eq!(value(&person, known::ADDRESS), "Via Roma 1, 20100 Milano, MI, it");
+    let parts = [
+        known::ADDRESS,
+        known::POSTAL_CODE,
+        known::CITY,
+        known::PROVINCE,
+        known::COUNTRY,
+    ];
+    assert_eq!(
+        parts.map(|k| value(&person, k)),
+        ["Via Roma 1", "20100", "Milano", "MI", "it"]
+    );
 
     let (server, _) = one(
         "110",
@@ -246,7 +256,11 @@ fn other_kinds_from_bitwarden_find_their_place() {
         !card.fields.iter().any(|f| f.label.starts_with("Exp ")),
         "the expiry is there once"
     );
-    assert_eq!(person.field(known::ADDRESS).unwrap(), "Via Roma 1, Milano, IT");
+    let parts = [known::ADDRESS, known::POSTAL_CODE, known::CITY, known::COUNTRY];
+    assert_eq!(
+        parts.map(|k| person.field(k).unwrap_or_default()),
+        ["Via Roma 1", "", "Milano", "IT"]
+    );
     assert_eq!(field(person, "Ssn"), ("123", FieldKind::Concealed));
     assert_eq!(key.category, Category::SshKey);
     assert_eq!(
@@ -405,5 +419,31 @@ mod hostile_input {
             prop_assert_eq!(added.items, count);
             prop_assert_eq!(data.items.len(), count);
         }
+    }
+}
+
+#[test]
+fn an_identity_imported_with_its_address_in_one_line_is_still_the_same() {
+    let person = json!({"type": 4, "name": "Me", "identity": {"firstName": "Wendy", "address1": "Via Roma 1", "address2": "int. 2",
+        "postalCode": "20100", "city": "Milano", "state": "MI", "country": "IT"}});
+    let onepux_person = json!([{"categoryUuid": "004", "overview": {"title": "Me"}, "details": {"sections": [{"title": "", "fields": [
+        {"title": "nome", "id": "firstname", "value": {"string": "Wendy"}},
+        {"title": "casa", "id": "address", "value": {"address":
+            {"street": "Via Roma 1, int. 2", "city": "Milano", "zip": "20100", "state": "MI", "country": "IT"}}}]}]}}]);
+    for (found, line) in [
+        (bitwarden(json!([person])), "Via Roma 1, int. 2, 20100, Milano, MI, IT"),
+        (onepux(onepux_person), "Via Roma 1, int. 2, 20100 Milano, MI, IT"),
+    ] {
+        let mut data = crate::vault::VaultData::new("me");
+        let into = data.vaults[0].id.clone();
+        // as an earlier version made it
+        let mut old = Item::new(Category::Identity, &into);
+        old.title = "Me".into();
+        for (k, v) in [(known::FIRST_NAME, "Wendy"), (known::ADDRESS, line)] {
+            old.fields.iter_mut().find(|f| k.matches(&f.label)).unwrap().value = v.into();
+        }
+        data.items.push(old);
+        let added = add(&mut data, found, &into, true);
+        assert_eq!((added.items, added.already), (0, 1), "{line}");
     }
 }

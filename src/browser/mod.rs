@@ -5,13 +5,16 @@
 //! unlocked app over a local endpoint. The app alone decides which logins an address may have (`address`), asks the
 //! person (`broker`), and answers with the values. Passkeys take the same way (`ceremony`, `passkeys`), and there it
 //! answers with a signature: the key stays in the app. The other way round, a login typed in a page is saved when the
-//! person asks for it there and confirms in the window (`saving`). See docs/THREAT_MODEL.md for what that protects and what it does not.
+//! person asks for it there and confirms in the window (`saving`). A card or a person's details, which belong to no address, are
+//! given only once the person has said so for that very page (`details`). See docs/THREAT_MODEL.md for what that protects and
+//! what it does not.
 
 pub mod address;
 pub mod broker;
 pub mod bundle;
 pub mod ceremony;
 pub mod connect;
+pub mod details;
 pub mod host;
 pub mod passkeys;
 pub mod protocol;

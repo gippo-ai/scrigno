@@ -4,6 +4,7 @@ mod browser_approval;
 mod cli_approval;
 mod decision;
 mod delete_item;
+mod details_approval;
 mod first_attachment;
 mod generator;
 mod git_signing;
@@ -19,6 +20,7 @@ mod ssh_approval;
 mod ssh_export;
 pub(crate) mod update;
 
+pub(in crate::ui) use details_approval::DetailsWindow;
 pub(in crate::ui) use passkey_approval::PasskeyWindow;
 pub(in crate::ui) use save_approval::SaveWindow;
 

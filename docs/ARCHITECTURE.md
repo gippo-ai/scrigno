@@ -27,9 +27,9 @@ line and the browser run on their own threads (one listener, one per connection)
 | `src/recovery/` | splitting the Secret Key into shares and putting it back: GF(256) arithmetic, Shamir's scheme, the share text format with its integrity check |
 | `src/cli/` | `scrigno read` / `run` / `status` / `mcp`: references, what the command line may see, the rules for asking (`broker`), the commands (`client`), the MCP server for AI agents (`mcp`) |
 | `src/passkey/` | passkeys (WebAuthn): which site a page may name (`rp`), and the authenticator's bytes and signatures (`authenticator`); pure code |
-| `src/browser/` | logins and passkeys for the browser extension: which address may have which login (`address`), the rules for asking (`broker` for logins to fill in, `saving` for logins to save, `passkeys` for passkeys, whose requests are read by `ceremony`), the local program a browser starts (`host`), connecting a browser to it (`connect`), writing out the extension (`bundle`) |
+| `src/browser/` | logins, cards, identities and passkeys for the browser extension: which address may have which login (`address`), the rules for asking (`broker` for logins to fill in, `saving` for logins to save, `details` for cards and identities, `passkeys` for passkeys, whose requests are read by `ceremony`), the local program a browser starts (`host`), connecting a browser to it (`connect`), writing out the extension (`bundle`) |
 | `src/hub/` | what the command line and the browser share: the listening thread and its queue, the message framing, the client's side of an exchange |
-| `extension/` (outside `src/`) | the browser extension, plain JavaScript compiled into the program: `worker.js` asks, `page.js` looks at the page, fills it and reads the login to save, `passkeys.js` stands in for the browser's passkey functions, `popup.*` is its small window |
+| `extension/` (outside `src/`) | the browser extension, plain JavaScript compiled into the program: `worker.js` asks, `page.js` looks at the page, fills it and reads the login to save, `details.js` does the same for cards and the details of a person, `passkeys.js` stands in for the browser's passkey functions, `popup.*` is its small window |
 | `src/ipc/` | the local transport of the agent, the command line and the browser: an owner-only Unix socket, or a named pipe that only your account can open (overlapped I/O with deadlines, so read and write timeouts work the same) |
 | `src/peer/` | who is on the other end of a local connection: pid, program path and SHA-256, terminal (logon) session, parent chain; read from the kernel on Unix and from the process APIs on Windows |
 | `src/winuser.rs` | Windows only: which account a process runs as, and the access lists: one gives a pipe to your account alone, one closes the process to your other programs |
@@ -164,6 +164,12 @@ queues the request; `Saving::decide` writes the vault (`Session::save_login`) be
 [ADR 0004](adr/0004-browser-save-on-request.md). A password wanted for a page (`Keep::Wanted`) takes the same way: the window
 makes it (`generator::generate_within`), `decide` saves it and then answers with it, and the worker hands it to the page like a
 login. Why: [ADR 0005](adr/0005-passwords-made-for-a-page.md).
+
+**Card or identity** (`src/browser/details/`): `details.js` looks at the page before `page.js`, and leaves it a note of the card's fields,
+or a security code would pass for a password. The worker sends the kinds of the empty ones. `Filling::intake` lists the items that have
+something for them and queues the request; the window lets the person pick, and `Filling::decide` answers with the values that
+`values` puts in one agreed form (`MM/YYYY`, digits alone). How each field wants them written is for the script in the page to find
+out. Why: [ADR 0009](adr/0009-cards-and-identities-asked-every-time.md).
 
 **Passkey request** (`src/browser/passkeys/`): the same gesture puts two scripts in the page's top frame. `standIn`, among the
 page's own scripts, takes the place of `navigator.credentials.create` and `get`; `bridge`, in the extension's world, passes

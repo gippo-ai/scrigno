@@ -132,7 +132,25 @@ fn a_card_and_a_person_fill_the_places_of_the_format() {
     );
     assert_eq!(i["identity"]["address1"], "Via Roma 1\n00100 Roma");
     assert_eq!(i["fields"][0]["value"], "1 May");
-    for data in [card, odd, person] {
+    let in_parts = with(Category::Identity, |i| {
+        set(i, known::ADDRESS, "Via Roma 1");
+        set(i, known::POSTAL_CODE, "00100");
+        set(i, known::CITY, "Roma");
+        set(i, known::PROVINCE, "RM");
+        set(i, known::COUNTRY, "IT");
+    });
+    let i = &read(&in_parts)["items"][0]["identity"];
+    assert_eq!(
+        [&i["city"], &i["state"], &i["postalCode"], &i["country"]],
+        ["Roma", "RM", "00100", "IT"]
+    );
+    let by_name = with(Category::Identity, |i| set(i, known::COUNTRY, "Italia"));
+    let i = &read(&by_name)["items"][0];
+    assert_eq!(
+        (&i["identity"]["country"], &i["fields"][0]["value"]),
+        (&Value::Null, &json!("Italia"))
+    );
+    for data in [card, odd, person, in_parts, by_name] {
         let (new, already, _) = back(&data);
         assert_eq!((new, already), (0, 1));
     }

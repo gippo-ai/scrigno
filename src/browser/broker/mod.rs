@@ -81,16 +81,15 @@ fn value(item: &Item, want: Want) -> Option<String> {
     (!v.is_empty()).then_some(v)
 }
 
+/// Whether `i` is a login saved for `page`: the one rule for what an address may have.
+pub(super) fn belongs(i: &Item, page: &Address) -> bool {
+    let covers = |u: &String| Address::saved(u).is_some_and(|a| a.covers(page));
+    i.category == Category::Login && i.is_active() && i.urls.iter().any(covers)
+}
+
 /// The logins saved for `page` that have something the page asks for.
 fn matching<'a>(data: &'a VaultData, q: &'a Question) -> impl Iterator<Item = &'a Item> {
-    data.items.iter().filter(|i| {
-        i.category == Category::Login
-            && i.is_active()
-            && i.urls
-                .iter()
-                .any(|u| Address::saved(u).is_some_and(|a| a.covers(&q.page)))
-            && q.want.iter().any(|w| value(i, *w).is_some())
-    })
+    (data.items.iter()).filter(|i| belongs(i, &q.page) && q.want.iter().any(|w| value(i, *w).is_some()))
 }
 
 fn logins(data: &VaultData, q: &Question) -> Vec<Login> {

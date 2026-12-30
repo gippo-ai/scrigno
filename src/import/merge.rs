@@ -1,6 +1,7 @@
 //! Adding what was read to the vault: into vaults of the same name, and never the same item or passkey twice.
 
 use super::Found;
+use super::item::in_one_line;
 use crate::vault::{Attachment, Category, Item, MAX_TOTAL, Passkey, VaultData};
 use std::collections::{HashMap, HashSet};
 
@@ -39,9 +40,16 @@ fn content(i: &Item) -> [u8; 32] {
         part(url);
     }
     part("");
-    for f in i.fields.iter().filter(|f| !f.value.is_empty()) {
-        // not the label: the template's are in the language of the day the item was made
-        part(&f.value);
+    // not the label: the template's are in the language of the day the item was made. Nor the order: a file has its own
+    let mut values: Vec<&str> = i
+        .fields
+        .iter()
+        .map(|f| f.value.as_str())
+        .filter(|v| !v.is_empty())
+        .collect();
+    values.sort_unstable();
+    for value in values {
+        part(value);
     }
     hash.finalize().into()
 }
@@ -67,7 +75,13 @@ pub fn add(data: &mut VaultData, found: Found, into: &str, keep_vaults: bool) ->
     for group in found.groups {
         let mut new: Vec<Item> = Vec::new();
         for mut item in group.items {
+            // an identity that an earlier version took from the same file has its address in one line
             let at = there.get(&content(&item)).copied();
+            let at = at.or_else(|| {
+                in_one_line(&item)
+                    .iter()
+                    .find_map(|old| there.get(&content(old)).copied())
+            });
             // a passkey works in a login only
             let at = at.filter(|at| item.passkeys.is_empty() || data.items[*at].category == Category::Login);
             if item.trashed_at.is_none() || at.is_some() {

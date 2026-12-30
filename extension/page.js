@@ -22,6 +22,8 @@ export async function inPage(what, number, origin) {
 
   const usable = inputs.filter(
     (el) =>
+      // a card's security code is not a password (`details.js` looks first)
+      !globalThis.scrignoCards?.has(el) &&
       !el.disabled &&
       !el.readOnly &&
       ['text', 'email', 'tel', 'number', 'password'].includes(el.type) &&

@@ -335,6 +335,7 @@ impl eframe::App for App {
         self.browser_approval_window(&ctx);
         self.passkey_approval_window(&ctx);
         self.save_approval_window(&ctx);
+        self.details_approval_window(&ctx);
         self.recovery_window(&ctx);
         self.restore_window(&ctx);
         self.merge_window(&ctx);

@@ -12,6 +12,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { Chrome, findChrome, nap, until } from './chrome.mjs';
+import { DETAIL_PAGES, detailsTests } from './details.mjs';
 import { PAGES } from './pages.mjs';
 import { PASSKEY_PAGE, passkeyTests } from './passkeys.mjs';
 import { creatingTests, savingTests } from './saving.mjs';
@@ -67,7 +68,7 @@ await new Promise((ready) => app.listen(path.join(root, 'browser.sock'), ready))
 const web = http.createServer((request, response) => {
   const name = new URL(request.url, 'http://x').pathname.slice(1);
   response.setHeader('content-type', 'text/html');
-  response.end((name === 'passkeys' ? PASSKEY_PAGE : (PAGES[name] ?? '')).replaceAll('OTHER', other));
+  response.end((name === 'passkeys' ? PASSKEY_PAGE : (PAGES[name] ?? DETAIL_PAGES[name] ?? '')).replaceAll('OTHER', other));
 });
 await new Promise((ready) => web.listen(0, ready));
 const site = `http://localhost:${web.address().port}`;
@@ -206,6 +207,7 @@ try {
   const tools = { chrome, test, open, worker, badge, says, asked, site, other, popup };
   await savingTests({ ...tools, answers: (f) => (answer = f) });
   await creatingTests({ ...tools, answers: (f) => (answer = f), hungUps: () => hungUp });
+  await detailsTests({ ...tools, texts, answers: (f) => (answer = f), hungUps: () => hungUp });
 
   await test('a page that goes to another site meanwhile gets nothing', async () => {
     const p = await open('login');
@@ -268,7 +270,7 @@ try {
     // even code in the extension's own world of that page, as if the page had broken into it
     const world = chrome.contexts.findLast((c) => c.session === p.page && c.origin === `chrome-extension://${ID}`);
     const tabId = await chrome.run(await worker(), 'chrome.tabs.query({ active: true }).then(([t]) => t.id)');
-    const acts = ['fill', 'save', 'create'].map((act) => ({ tab: tabId, act, sure: true }));
+    const acts = ['fill', 'save', 'create', 'details'].map((act) => ({ tab: tabId, act, sure: true }));
     for (const message of [...acts, { give: 'x' }, { give: null }, {}]) {
       const said = await chrome.run(p.page, `chrome.runtime.sendMessage(${JSON.stringify(message)})`, world.id);
       assert.equal(said, null, JSON.stringify(message));

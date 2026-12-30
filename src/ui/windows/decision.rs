@@ -170,7 +170,12 @@ pub(super) enum Answered {
 /// The two answers, at the end of the window: `allow` is the action, at the far end; `deny` beside it. Neither works
 /// until the prompt is `armed`. Returns the answer given, if any.
 pub(super) fn answers(ui: &mut egui::Ui, armed: bool, allow: &str, deny: &str) -> Option<bool> {
-    three_answers(ui, armed, allow, deny, None).map(|a| a == Answered::Allow)
+    answers_when(ui, armed, true, allow, deny)
+}
+
+/// The same, where `allow` has nothing to do until the window is `ready`; the other answer can be given at once.
+pub(super) fn answers_when(ui: &mut egui::Ui, armed: bool, ready: bool, allow: &str, deny: &str) -> Option<bool> {
+    ask(ui, armed, ready, allow, deny, None).map(|a| a == Answered::Allow)
 }
 
 /// The same, with room for a third way out at the near end.
@@ -181,6 +186,10 @@ pub(super) fn three_answers(
     deny: &str,
     other: Option<&str>,
 ) -> Option<Answered> {
+    ask(ui, armed, true, allow, deny, other)
+}
+
+fn ask(ui: &mut egui::Ui, armed: bool, ready: bool, allow: &str, deny: &str, other: Option<&str>) -> Option<Answered> {
     let mut answer = None;
     ui.add_space(14.0);
     ui.add_enabled_ui(armed, |ui| {
@@ -188,7 +197,7 @@ pub(super) fn three_answers(
         // more room than the buttons need
         let row = Vec2::new(ui.available_width(), ui.spacing().interact_size.y);
         ui.allocate_ui_with_layout(row, Layout::right_to_left(Align::Center), |ui| {
-            if primary_button(ui, allow).clicked() {
+            if ui.add_enabled_ui(ready, |ui| primary_button(ui, allow)).inner.clicked() {
                 answer = Some(Answered::Allow);
             }
             if tonal_button(ui, None, deny).clicked() {

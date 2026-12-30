@@ -128,5 +128,92 @@
   "keys": {
     "message": "La scorciatoia $KEYS$ scrive anche un carattere nella pagina. Premi qui e imposta ⌘⇧Y al suo posto.",
     "placeholders": { "keys": { "content": "$1" } }
+  },
+  "both": {
+    "message": "Questa pagina ha un accesso e campi per i tuoi dati."
+  },
+  "details": {
+    "message": "Carta e identità"
+  },
+  "details_how": {
+    "message": "Scrigno ti chiede quali, ogni volta"
+  },
+  "full": {
+    "message": "I campi per i tuoi dati sono già compilati."
+  },
+  "no_details": {
+    "message": "Scrigno non ha una carta o un'identità con i dati che questa pagina chiede."
+  },
+  "insecure": {
+    "message": "La connessione di questa pagina non è cifrata: Scrigno non le dà una carta."
+  },
+  "framed": {
+    "message": "I campi della carta qui sono di un altro sito ($WHAT$), dove Scrigno non ha accesso: copia la carta da Scrigno.",
+    "placeholders": {
+      "what": {
+        "content": "$1"
+      }
+    }
+  },
+  "partly": {
+    "message": "compilato, ma non: $WHAT$",
+    "placeholders": {
+      "what": {
+        "content": "$1"
+      }
+    }
+  },
+  "kind_framed": {
+    "message": "la carta, i cui campi sono di $WHAT$ (copiala da Scrigno)",
+    "placeholders": {
+      "what": {
+        "content": "$1"
+      }
+    }
+  },
+  "kind_number": {
+    "message": "numero della carta"
+  },
+  "kind_expiry": {
+    "message": "scadenza"
+  },
+  "kind_code": {
+    "message": "codice di sicurezza"
+  },
+  "kind_holder": {
+    "message": "titolare"
+  },
+  "kind_first": {
+    "message": "nome"
+  },
+  "kind_last": {
+    "message": "cognome"
+  },
+  "kind_full": {
+    "message": "nome e cognome"
+  },
+  "kind_email": {
+    "message": "email"
+  },
+  "kind_phone": {
+    "message": "telefono"
+  },
+  "kind_street": {
+    "message": "via e numero"
+  },
+  "kind_address": {
+    "message": "indirizzo completo"
+  },
+  "kind_postal": {
+    "message": "CAP"
+  },
+  "kind_city": {
+    "message": "città"
+  },
+  "kind_province": {
+    "message": "provincia"
+  },
+  "kind_country": {
+    "message": "paese"
   }
 }

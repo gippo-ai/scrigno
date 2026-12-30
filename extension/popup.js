@@ -23,12 +23,13 @@ function choice(title, detail, message) {
 }
 
 /** What the person can do next. */
-function choices({ code, logins = [], fields, make }) {
+function choices({ code, logins = [], fields, make, more }) {
   const offer = (act) => choice(chrome.i18n.getMessage(act), chrome.i18n.getMessage(`${act}_how`), { act, sure: true });
   const list = logins.map((l) => choice(l.title, l.username, { act: 'fill', login: l.id }));
   if (code === 'typed') list.push(offer('save'));
   if (code === 'new' || make) list.push(offer('create'));
   if (fields) list.push(offer('fill'));
+  if (more) list.push(offer('details'));
   return list;
 }
 
@@ -36,9 +37,9 @@ async function run(message) {
   list.hidden = true;
   text.textContent = chrome.i18n.getMessage('asking');
   const answer = await chrome.runtime.sendMessage({ tab: tab.id, ...message });
-  const { code, origin } = answer;
+  const { code, origin, about } = answer;
   if (['filled', 'saved', 'created'].includes(code)) return window.close();
-  text.textContent = chrome.i18n.getMessage(code, [origin ?? '']) || chrome.i18n.getMessage('unreachable');
+  text.textContent = chrome.i18n.getMessage(code, [about ?? origin ?? '']) || chrome.i18n.getMessage('unreachable');
   list.replaceChildren(...choices(answer));
   list.hidden = list.children.length === 0;
   list.querySelector('button')?.focus();

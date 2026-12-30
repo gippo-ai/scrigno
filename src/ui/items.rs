@@ -78,7 +78,8 @@ impl App {
     }
 
     pub(super) fn edit_item(&mut self, id: &str) {
-        if let Some(i) = self.item(id).cloned() {
+        if let Some(mut i) = self.item(id).cloned() {
+            i.complete();
             let s = self.data().map(|d| d.settings.clone()).unwrap_or_default();
             self.draft = Some(Self::new_draft(i, false, &s));
         }
@@ -128,6 +129,7 @@ impl App {
 /// Store an edited item over the one it was made from. The edit pane does not touch passkeys or attached files, and one may have
 /// been added or deleted since the edit began: those of the stored item are the right ones.
 fn put_back(stored: &mut Item, mut edited: Item) {
+    edited.trim(stored);
     std::mem::swap(&mut edited.passkeys, &mut stored.passkeys);
     std::mem::swap(&mut edited.attachments, &mut stored.attachments);
     *stored = edited;

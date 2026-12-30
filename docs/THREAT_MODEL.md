@@ -16,6 +16,7 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
 | SSH private keys served by the agent | inside the vault; in memory while unlocked |
 | Secrets handed to scripts and AI agents (`scrigno read` / `run` / `mcp`) | read from the unlocked vault, only for items switched on, each time with the person's approval |
 | Logins filled in the browser | read from the unlocked vault, only for the address the browser reports, with the person's approval |
+| Cards and identities filled in the browser | read from the unlocked vault, only what the page has an empty field for, after a confirmation in Scrigno's window each time |
 | Logins typed in the browser and saved from there | read from the page when the person asks, written to the vault only after a confirmation in Scrigno's window |
 | Passkeys | the private keys are inside the vault, and leave it only in a full export that you ask for; a site receives a signature, only for its own address and each time with the person's approval |
 | Integrity of the vault file | AEAD tag, authenticated header, revision counter |
@@ -201,6 +202,14 @@ See the [internal cryptographic review](CRYPTO_AUDIT.md) for dated results and r
   none. The window names the address and the login, every time. The new password, and the one it replaces if the page has an
   empty field for it, reach the page by the same one-time number, tab and origin check as a login. Going to another site
   withdraws the request. Why it is built this way: [ADR 0005](adr/0005-passwords-made-for-a-page.md).
+- **A card or an identity is given to a page only when picked for it, every time.** Nothing in the vault says which page may have a
+  card, so the window shows the address the browser reports, whether a login is saved for it, and exactly which values the page
+  gets. Nothing is approved in advance, and a refusal lasts 30 seconds. The extension says which empty fields the person can see in
+  the page's top frame, and learns nothing of the vault before the answer except that it has nothing to offer. A card is not given
+  over a connection that is not encrypted, this computer excepted. A card's PIN has no name in the message, so it cannot be asked
+  for. The values reach the page by the same one-time number, tab and origin check as a login, only to fields that are still
+  empty. What is given is logged in the sealed vault with the address; a refusal is logged without it. Why it is built
+  this way: [ADR 0009](adr/0009-cards-and-identities-asked-every-time.md).
 - **A passkey answers only its own site, and only with a decision each time.** The extension takes requests only in a tab
   where the person pressed its button, and only from the top frame. The app writes what is signed from the origin the
   browser reports, and refuses a page that names a site other than its own host or a parent domain that is not a public
@@ -311,6 +320,9 @@ Stated plainly, so you can weigh them:
 - **Once filled in, a password belongs to the page.** The site's own scripts, and other extensions that can read the page,
   can read it, and the values pass through the memory of the browser, which Scrigno cannot wipe. Over `http` anyone on the network
   can change the page: a login saved with an `http` address is filled there.
+- **A false shop gets what you confirm for it.** Scrigno shows the address and cannot judge it. Once written, a card and an address
+  belong to the page as a password does. A field covered by something else, or in the colour of the page, counts as one
+  you can see: the line **Fills in** of the window is what gives it away.
 - **A login is saved as the page has it.** The password was typed in the browser, whose memory Scrigno cannot wipe, and a
   page may show one text and hold another: the window shows the username, and the password when asked. Scrigno cannot know
   whether the site accepted it, one that it made included: the old one stays in the history.
@@ -318,7 +330,8 @@ Stated plainly, so you can weigh them:
   browser does not check it), or drive a browser you already approved, and receive what gets filled in. It can also start the
   local program itself: the window then names that program. A request for an address with no login fails without a window, so
   such a program can learn which addresses have one. It can also ask to save a login, or a new password for one: the window
-  names the program, and the password it replaces stays in the history.
+  names the program, and the password it replaces stays in the history. It can open the window for a card or an identity in the
+  name of any address, and gets one only if you confirm.
 - **A passkey in a vault can be copied by whoever can open the vault.** A hardware security key cannot: for the accounts
   that matter most it stays the better choice.
 - **A program running as you can ask for a passkey in the name of any site**, by altering the extension or starting the local

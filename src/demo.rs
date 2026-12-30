@@ -144,6 +144,12 @@ pub fn sample() -> VaultData {
         (known::FIRST_NAME, "Anna"),
         (known::LAST_NAME, "Rossi"),
         (known::EMAIL, "anna@example.com"),
+        (known::PHONE, "+39 02 5550 1234"),
+        (known::ADDRESS, "Via Roma 1"),
+        (known::POSTAL_CODE, "20121"),
+        (known::CITY, "Milano"),
+        (known::PROVINCE, "MI"),
+        (known::COUNTRY, "IT"),
     ] {
         if let Some(f) = id.fields.iter_mut().find(|f| l.matches(&f.label)) {
             f.value = v.into();

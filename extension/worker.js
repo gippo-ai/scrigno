@@ -6,6 +6,7 @@
 // called the extension there, requests for passkeys, each of which Scrigno puts to the person. A login typed in the page is
 // read only when the person has chosen to save it, and Scrigno asks before it does.
 
+import { inDetails } from './details.js';
 import { inPage } from './page.js';
 import { bridge, inPlace, standIn } from './passkeys.js';
 
@@ -94,16 +95,49 @@ async function inTab(tabId, ...args) {
   return result?.result ?? { want: [], filled: [] };
 }
 
-async function handOver(tabId, origin, values) {
+/** The same for a card and a person's details. */
+async function inTabDetails(tabId, ...args) {
+  const [result] = await chrome.scripting.executeScript({ target: { tabId }, func: inDetails, args });
+  return result?.result ?? { kinds: [], filled: [], left: [] };
+}
+
+async function handOver(tabId, origin, values, run = inTab) {
   const number = crypto.randomUUID();
   waiting.set(number, { tabId, origin, values });
   const late = setTimeout(() => waiting.delete(number), HAND_OVER_MS);
   try {
-    return (await inTab(tabId, 'fill', number, origin)).filled ?? [];
+    return await run(tabId, 'fill', number, origin);
   } finally {
     clearTimeout(late);
     waiting.delete(number);
   }
+}
+
+/** Fill in a card and a person's details, `found` in the page: Scrigno asks which, every time. */
+async function fillDetails(tabId, origin, { kinds, part, framed }) {
+  const details = { kinds, framed: !!framed, ...(part ? { part } : {}) };
+  const answer = await ask(tabId, { v: 1, origin, details });
+  if (!answer.ok) return { code: answer.code, origin };
+  const values = Object.fromEntries((answer.details ?? []).map(({ kind, text }) => [kind, text]));
+  let result;
+  try {
+    result = await handOver(tabId, origin, values, inTabDetails);
+  } catch {
+    return { code: 'moved' };
+  }
+  const { filled, left } = result;
+  if (!filled.length && !left.length) return { code: 'moved' };
+  const names = left.map((kind) => chrome.i18n.getMessage(`kind_${kind}`));
+  if (framed) names.push(chrome.i18n.getMessage('kind_framed', [framed]));
+  return names.length ? { code: 'partly', about: names.join(', ') } : { code: 'filled' };
+}
+
+/** What the person chose to fill in is a card and their details. */
+async function details(tabId) {
+  const origin = originOf((await chrome.tabs.get(tabId)).url);
+  if (!origin) return { code: 'page' };
+  const found = await inTabDetails(tabId, 'look', null, origin);
+  return found.kinds.length ? fillDetails(tabId, origin, found) : { code: found.full ? 'full' : 'moved' };
 }
 
 /** Fill in. `sure`: the person has seen that a password is typed there already, and wants another in its place. */
@@ -116,17 +150,29 @@ async function fill(tabId, login, sure) {
   let asksNew;
   let make;
   let held = false;
+  let found;
   try {
     if (mayOffer) held = await standBy(tabId, false);
+    // the card's fields first, so that they are not taken for others
+    found = await inTabDetails(tabId, 'look', null, origin);
     ({ want, typed, asksNew, make } = await inTab(tabId, 'look', null, origin));
   } catch {
     return { code: 'page' };
   }
+  const more = found.kinds.length > 0;
+  // an email alone is a login to come, and beside a name or an address it is a person's
+  const isLogin = typed || asksNew || want.some((w) => w !== 'username');
+  if (!isLogin && !login && !sure) {
+    if (more) return fillDetails(tabId, origin, found);
+    if (found.full) return { code: 'full' };
+  }
   // a new password is the person's to choose, or to have made
-  if (asksNew && !login && !sure) return { code: 'new', fields: want.length > 0 };
+  if (asksNew && !login && !sure) return { code: 'new', fields: want.length > 0, more };
   // to save it or to write over it, also with a password made for the page: only the person knows
-  if (typed && !login && !sure) return { code: 'typed', fields: want.length > 0, make };
+  if (typed && !login && !sure) return { code: 'typed', fields: want.length > 0, make, more };
+  if (more && !login && !sure) return { code: 'both', fields: true, more };
   if (!want?.length) {
+    if (found.framed) return { code: 'framed', about: found.framed };
     if (!mayOffer) return { code: 'no_fields' };
     if (held) return { code: 'held' };
     // nothing to fill, but the site may have a button for passkeys: say whether Scrigno would answer it
@@ -144,7 +190,7 @@ async function fill(tabId, login, sure) {
   if (answer.logins?.length) return { code: 'pick', logins: answer.logins };
   const { username, password, otp } = answer;
   try {
-    const filled = await handOver(tabId, origin, { username, password, otp });
+    const { filled = [] } = await handOver(tabId, origin, { username, password, otp });
     return { code: filled.length ? 'filled' : 'moved' };
   } catch {
     // the browser refuses: the tab went to another site while the person was deciding
@@ -173,7 +219,7 @@ async function create(tabId) {
   if (!answer.ok) return { code: answer.code, origin };
   const { username, password, fresh } = answer;
   try {
-    const filled = await handOver(tabId, origin, { username, password, fresh });
+    const { filled = [] } = await handOver(tabId, origin, { username, password, fresh });
     return { code: filled.length ? 'created' : 'kept' };
   } catch {
     return { code: 'kept' };
@@ -181,14 +227,16 @@ async function create(tabId) {
 }
 
 /** The result on the button too: Scrigno coming to the front may have closed the window that would show it. */
-async function show(tabId, { code, origin }) {
+async function show(tabId, { code, origin, about }) {
   const good = ['filled', 'saved', 'created', 'ready', 'not_found_ready'].includes(code);
-  const marks = { filled: '✓', saved: '✓', created: '✓', ready: '•', not_found_ready: '•', pick: '', typed: '', new: '' };
-  const mark = marks[code] ?? '!';
+  const marks = { filled: '✓', saved: '✓', created: '✓', partly: '~', ready: '•', not_found_ready: '•' };
+  const silent = ['pick', 'typed', 'new', 'both'].includes(code);
+  const mark = silent ? '' : (marks[code] ?? '!');
+  const color = good ? '#0B1F5B' : code === 'partly' ? '#8A5A00' : '#B42318';
   try {
-    await chrome.action.setBadgeBackgroundColor({ tabId, color: good ? '#0B1F5B' : '#B42318' });
+    await chrome.action.setBadgeBackgroundColor({ tabId, color });
     await chrome.action.setBadgeText({ tabId, text: mark });
-    await chrome.action.setTitle({ tabId, title: `Scrigno: ${chrome.i18n.getMessage(code, [origin ?? ''])}` });
+    await chrome.action.setTitle({ tabId, title: `Scrigno: ${chrome.i18n.getMessage(code, [about ?? origin ?? ''])}` });
   } catch {
     // the tab is gone
   }
@@ -213,7 +261,12 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   // the window under the button is in no tab: another extension can open the same page in one, and that is not a gesture
   if (!sender.tab && sender.url === chrome.runtime.getURL('popup.html')) {
     const { tab, act, login, sure } = message;
-    const jobs = { fill: () => fill(tab, login, sure), save: () => save(tab), create: () => create(tab) };
+    const jobs = {
+      fill: () => fill(tab, login, sure),
+      save: () => save(tab),
+      create: () => create(tab),
+      details: () => details(tab),
+    };
     if (Number.isInteger(tab) && Object.hasOwn(jobs, act)) {
       start(tab, jobs[act]).then(reply);
       return true;

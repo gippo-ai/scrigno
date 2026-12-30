@@ -128,5 +128,92 @@
   "keys": {
     "message": "The shortcut $KEYS$ also types a character in the page. Press here and set ⌘⇧Y in its place.",
     "placeholders": { "keys": { "content": "$1" } }
+  },
+  "both": {
+    "message": "This page has a login and fields for your details."
+  },
+  "details": {
+    "message": "Card and identity"
+  },
+  "details_how": {
+    "message": "Scrigno asks you which, every time"
+  },
+  "full": {
+    "message": "The fields for your details are filled in already."
+  },
+  "no_details": {
+    "message": "Scrigno has no card or identity with what this page asks for."
+  },
+  "insecure": {
+    "message": "The connection of this page is not encrypted: Scrigno does not give it a card."
+  },
+  "framed": {
+    "message": "The card fields here belong to another site ($WHAT$), where Scrigno has no access: copy the card from Scrigno.",
+    "placeholders": {
+      "what": {
+        "content": "$1"
+      }
+    }
+  },
+  "partly": {
+    "message": "filled in, but not: $WHAT$",
+    "placeholders": {
+      "what": {
+        "content": "$1"
+      }
+    }
+  },
+  "kind_framed": {
+    "message": "the card, whose fields belong to $WHAT$ (copy it from Scrigno)",
+    "placeholders": {
+      "what": {
+        "content": "$1"
+      }
+    }
+  },
+  "kind_number": {
+    "message": "card number"
+  },
+  "kind_expiry": {
+    "message": "expiry"
+  },
+  "kind_code": {
+    "message": "security code"
+  },
+  "kind_holder": {
+    "message": "cardholder"
+  },
+  "kind_first": {
+    "message": "first name"
+  },
+  "kind_last": {
+    "message": "last name"
+  },
+  "kind_full": {
+    "message": "first and last name"
+  },
+  "kind_email": {
+    "message": "email"
+  },
+  "kind_phone": {
+    "message": "phone"
+  },
+  "kind_street": {
+    "message": "street and number"
+  },
+  "kind_address": {
+    "message": "full address"
+  },
+  "kind_postal": {
+    "message": "postal code"
+  },
+  "kind_city": {
+    "message": "city"
+  },
+  "kind_province": {
+    "message": "province"
+  },
+  "kind_country": {
+    "message": "country"
   }
 }

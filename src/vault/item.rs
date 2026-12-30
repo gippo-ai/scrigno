@@ -1,6 +1,6 @@
 //! Items and their fields, by category.
 
-use super::{Attachment, Passkey, new_id};
+use super::{Attachment, Passkey, known, new_id};
 use crate::time::now;
 use serde::{Deserialize, Serialize};
 use zeroize::{Zeroize, ZeroizeOnDrop};
@@ -49,81 +49,9 @@ impl Category {
         }
     }
     /// Category-specific fields created with a new item, labelled in the current language.
-    pub fn template_fields(self) -> Vec<Field> {
-        use FieldKind::*;
-        use known::*;
-        let f = |k: Known, kind| Field {
-            label: k.label().into(),
-            value: String::new(),
-            kind,
-        };
-        match self {
-            Category::CreditCard => vec![
-                f(CARDHOLDER, Text),
-                f(NUMBER, Concealed),
-                f(EXPIRY, MonthYear),
-                f(SECURITY_CODE, Concealed),
-                f(PIN, Concealed),
-            ],
-            Category::Identity => vec![
-                f(FIRST_NAME, Text),
-                f(LAST_NAME, Text),
-                f(BIRTH_DATE, Text),
-                f(EMAIL, Email),
-                f(PHONE, Phone),
-                f(ADDRESS, Text),
-            ],
-            Category::ApiCredential => vec![f(CREDENTIAL, Concealed), f(HOST, Url), f(EXPIRY, MonthYear)],
-            _ => vec![],
-        }
-    }
     pub fn has_password(self) -> bool {
         matches!(self, Category::Login | Category::Password)
     }
-}
-
-/// A field the templates create, by its label in each language. The label is stored in the item when it is made, so
-/// an item keeps the language it was created in: code that looks such a field up must accept either label.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Known {
-    pub en: &'static str,
-    pub it: &'static str,
-}
-
-impl Known {
-    /// The label for a field made now.
-    pub fn label(self) -> &'static str {
-        crate::i18n::pick(crate::i18n::lang(), self.en, self.it)
-    }
-    /// Whether a stored label is this field, in either language.
-    pub fn matches(self, label: &str) -> bool {
-        label == self.en || label == self.it
-    }
-}
-
-/// The fields the category templates create.
-pub mod known {
-    use super::Known;
-    const fn k(en: &'static str, it: &'static str) -> Known {
-        Known { en, it }
-    }
-    pub const CARDHOLDER: Known = k("Cardholder", "Titolare");
-    pub const NUMBER: Known = k("Number", "Numero");
-    pub const EXPIRY: Known = k("Expiry (MM/YYYY)", "Scadenza (MM/AAAA)");
-    pub const SECURITY_CODE: Known = k("Security code", "Codice di sicurezza");
-    pub const PIN: Known = k("PIN", "PIN");
-    pub const FIRST_NAME: Known = k("First name", "Nome");
-    pub const LAST_NAME: Known = k("Last name", "Cognome");
-    pub const BIRTH_DATE: Known = k("Date of birth", "Data di nascita");
-    pub const EMAIL: Known = k("Email", "Email");
-    pub const PHONE: Known = k("Phone", "Telefono");
-    pub const ADDRESS: Known = k("Address", "Indirizzo");
-    pub const CREDENTIAL: Known = k("Credential", "Credenziale");
-    pub const HOST: Known = k("Host", "Host");
-    pub const ALL: [Known; 13] = [
-        CARDHOLDER, NUMBER, EXPIRY, SECURITY_CODE, PIN, FIRST_NAME, LAST_NAME, BIRTH_DATE, EMAIL, PHONE, ADDRESS,
-        CREDENTIAL, HOST,
-    ];
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -302,14 +230,6 @@ impl Item {
             _ => self.urls.first().cloned().unwrap_or_default(),
         }
     }
-    /// The value of a template field, whichever language its label was stored in; `None` when empty.
-    pub fn field(&self, k: Known) -> Option<String> {
-        self.fields
-            .iter()
-            .find(|f| k.matches(&f.label))
-            .map(|f| f.value.clone())
-            .filter(|v| !v.is_empty())
-    }
     pub fn is_active(&self) -> bool {
         !self.archived && self.trashed_at.is_none()
     }
@@ -388,35 +308,6 @@ mod tests {
         assert!(i.username.is_empty() && i.password.is_empty() && i.otp.is_empty() && i.notes.is_empty());
         assert!(i.fields.is_empty() && i.password_history.is_empty());
         assert!(i.ssh.as_ref().is_none_or(|s| s.private_key.is_empty()));
-    }
-
-    #[test]
-    fn template_fields_are_found_in_either_language() {
-        let mut i = Item::new(Category::CreditCard, "v");
-        let number = i
-            .fields
-            .iter_mut()
-            .find(|f| f.label == known::NUMBER.en)
-            .expect("made in English");
-        number.value = "4111 1111 1111 1234".into();
-        assert_eq!(i.subtitle(), "•••• 1234");
-        // an item made when the window was in Italian keeps its Italian labels
-        let mut old = Item::new(Category::Identity, "v");
-        old.fields = vec![
-            Field {
-                label: "Nome".into(),
-                value: "Anna".into(),
-                kind: FieldKind::Text,
-            },
-            Field {
-                label: "Cognome".into(),
-                value: "Rossi".into(),
-                kind: FieldKind::Text,
-            },
-        ];
-        assert_eq!(old.subtitle(), "Anna Rossi");
-        assert_eq!(old.field(known::FIRST_NAME).as_deref(), Some("Anna"));
-        assert_eq!(old.field(known::ADDRESS), None);
     }
 
     #[test]

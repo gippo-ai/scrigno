@@ -78,6 +78,8 @@ The name is Italian for *casket*. The interface is in English, and in Italian to
   returns their output with the secret values concealed. There is no tool that reveals a value.
 - **Browser logins**: on a login page, one click on the extension fills in the username, password and one-time code, only
   on the address saved in the login. It also saves the login you have typed in a page, or makes the password for a new one, when you ask. Chrome and Chromium, and on macOS Arc and Dia. Off by default.
+- **Cards and identities in the browser**: at a checkout the same click fills in the card, your name and your address, after you have
+  picked them in Scrigno's window. It asks every time, and writes only in empty fields.
 - **Passkeys**: made, kept in the vault and used on sites through the same extension, each time with your approval. The
   private key never leaves Scrigno.
 - **Recovery**: an Emergency Kit, Secret Key shares you can give to people you trust (Shamir's secret sharing, any
@@ -92,7 +94,7 @@ The name is Italian for *casket*. The interface is in English, and in Italian to
   replaces the program and offers to restart; nothing changes if a check fails.
 - **Quick search** (macOS and Windows): a shortcut you turn on in **Settings → General** (`⌥⇧Space`, `Ctrl+Alt+Space` on
   Windows, or your own) opens a small search over any program. Enter copies the password, `⌘Enter` the username,
-  `⌥Enter` the one-time code (Ctrl and Alt on Windows), and you are back where you were, ready to paste. Scrigno has to be running.
+  `⌥Enter` the one-time code (Ctrl and Alt on Windows); of a card, the number, the expiry and the security code. Then you are back where you were, ready to paste. Scrigno has to be running.
 - **Interface**: light and dark themes, English or Italian, keyboard shortcuts (`⌘⇧L` lock, `⌘F` search, `⌘N` new
   item, `⌘,` settings; Ctrl on Linux and Windows), and an item with a problem says so and offers the fix. One native
   binary built on [egui](https://github.com/emilk/egui).
@@ -213,6 +215,19 @@ send the form**: choose **Save this login**, then confirm in Scrigno's window. I
 update one of them instead, and its old password goes to its history. A new password typed on a page to change it is saved
 the same way. Scrigno does not notice new logins by itself: it sees a page only when you press the button there.
 
+### Fill in a card or an address in the browser
+
+Press the same button on a page that asks for a card or for your details. Scrigno's window shows the address of the page and lets
+you pick a card, an identity or both; **Fills in** says exactly what the page will get. Check the address: a card belongs to no
+site, so Scrigno cannot tell whether a shop is the real one, and asks every time. Then look the page over and send it yourself.
+
+- Only empty fields are written. With two addresses on the page, click in the one you want before you press the button.
+- If something could not be written, the button shows `~` and its tooltip says what.
+- Many shops keep the card's fields in a frame of their payment service, which Scrigno cannot reach: the button says so. Copy the
+  card from Scrigno, or from the quick search.
+- An identity has the street, postal code, city, province and country in fields of their own. One made with an earlier version has the
+  whole address in one line: edit it to split it, or only pages with a single field for the address get it.
+
 Where a site asks for a new password, the button offers **Create a password** too. Scrigno's window shows one, made with your
 generator settings: you can ask for another, change its length or add symbols. **Save and fill in** keeps it in the vault first,
 then writes it in the page. On a page to change a password it also fills in the old one, if the page asks for it, and asks which login it is about when the
@@ -332,6 +347,8 @@ vulnerability, follow [SECURITY.md](SECURITY.md); please do not open a public is
   both sides changed it, Scrigno never overwrites the other's work: it offers to merge the two, and **Settings → Data**
   merges any other copy. The version of an item changed last wins, by the clocks of the two computers. Copies
   from before or after a change of the master password or Secret Key cannot be merged.
+- **Cards are filled in only in fields of the page itself**, not in those of a payment service's frame, and never over `http`. A
+  card typed in a page is not saved from there.
 - **No mobile app**. The browser extension saves a login only when you ask, before the form is sent, and it
   skips forms and passkey requests embedded from another page. No Firefox or Safari, nor browsers installed as Snap or Flatpak packages. Filling is tested in Chrome on macOS
   and Chromium on Linux, saving and passkeys in Chrome on macOS; all three were tried by hand in Dia. Windows and Arc have not been tried by hand.

@@ -3,8 +3,8 @@
 
 use super::files::{Files, attach};
 use super::item::{
-    all_text, blank, dates, fill, joined, known_field, list, month_year, name, old_passwords, one_time, push, ssh_key,
-    text,
+    Address, address, all_text, blank, dates, fill, joined, known_field, list, month_year, name, old_passwords,
+    one_time, push, ssh_key, text,
 };
 use super::{Found, Group, LeftOut, Source, passkey, unreadable};
 use crate::export;
@@ -197,10 +197,18 @@ fn details(item: &mut Item, of: &Value) {
     ];
     let is_person = item.category == Category::Identity;
     if is_person {
-        let address = joined(ADDRESS.iter().map(|k| text(of, k).to_string()));
-        if !address.is_empty() {
-            fill(item, known::ADDRESS, address);
-        }
+        let part = |key: &str| text(of, key).to_string();
+        let street = joined(["address1", "address2", "address3"].map(part).into_iter());
+        address(
+            item,
+            Address {
+                street,
+                postal_code: part("postalCode"),
+                city: part("city"),
+                province: part("state"),
+                country: part("country"),
+            },
+        );
     }
     for (key, value) in values {
         let value = all_text(value);

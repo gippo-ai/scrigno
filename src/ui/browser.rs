@@ -3,6 +3,7 @@
 
 use crate::browser::broker::Broker;
 use crate::browser::connect::{Found, Places};
+use crate::browser::details::{self, Filling};
 use crate::browser::passkeys::{Choice, Passkeys};
 use crate::browser::protocol::Browser;
 use crate::browser::saving::{self, Saving};
@@ -11,7 +12,7 @@ use crate::hub::Hub;
 use crate::hub::wire::Code;
 use crate::ui::App;
 use crate::ui::widgets::PromptClock;
-use crate::ui::windows::{PasskeyWindow, SaveWindow};
+use crate::ui::windows::{DetailsWindow, PasskeyWindow, SaveWindow};
 use crate::vault::{ACTIVITY_KEEP, ActivityEntry, data_dir};
 use eframe::egui;
 use std::time::{Duration, Instant};
@@ -30,6 +31,8 @@ pub(super) struct BrowserUi {
     pub passkey_window: PasskeyWindow,
     pub saving: Saving,
     pub save_window: SaveWindow,
+    pub details: Filling,
+    pub details_window: DetailsWindow,
     /// Whether it was switched on the last time the vault was open.
     enabled: bool,
     bell: crate::foreground::Bell,
@@ -41,6 +44,11 @@ pub(super) struct BrowserUi {
 impl BrowserUi {
     /// Whether the person is being asked about anything.
     pub fn is_waiting(&self) -> bool {
+        self.asks_before_details() || self.details.is_waiting()
+    }
+
+    /// Whether a window comes before the one for a card or a person's details.
+    pub fn asks_before_details(&self) -> bool {
         self.broker.is_waiting() || self.passkeys.is_waiting() || self.saving.is_waiting()
     }
 
@@ -51,6 +59,8 @@ impl BrowserUi {
         self.passkey_window.clear();
         self.saving.lock();
         self.save_window = SaveWindow::default();
+        self.details.lock();
+        self.details_window = DetailsWindow::default();
     }
 
     /// The browsers on this computer, looked up again now and then while the settings are open.
@@ -127,10 +137,13 @@ impl App {
         let mut lines = match self.session.as_ref().filter(|s| s.rollback.is_none()) {
             Some(s) => {
                 let (saves, others): (Vec<_>, Vec<_>) = incoming.into_iter().partition(|r| r.question.keep.is_some());
+                let (details, others): (Vec<_>, Vec<_>) =
+                    others.into_iter().partition(|r| r.question.details.is_some());
                 let (passkeys, logins) = others.into_iter().partition(|r| r.question.passkey.is_some());
                 let mut lines = ui.broker.intake(logins, &s.data);
                 lines.extend(ui.saving.intake(saves, &s.data));
                 lines.extend(ui.passkeys.intake(passkeys, &s.data));
+                lines.extend(ui.details.intake(details, &s.data));
                 lines
             }
             None => {
@@ -143,6 +156,7 @@ impl App {
         lines.extend(ui.broker.expire());
         lines.extend(ui.passkeys.expire());
         lines.extend(ui.saving.expire());
+        lines.extend(ui.details.expire());
         // a password typed for a request that is gone must not stay in memory
         if ui.passkeys.front().map(|p| p.serial) != Some(ui.passkey_window.serial()) {
             ui.passkey_window.clear();
@@ -150,7 +164,8 @@ impl App {
         // in the order of the windows
         let asked = ui.broker.front().map(|p| p.serial);
         let asked = asked.or_else(|| ui.passkeys.front().map(|p| p.serial));
-        let on_screen = asked.or_else(|| ui.saving.front().map(|p| p.serial));
+        let asked = asked.or_else(|| ui.saving.front().map(|p| p.serial));
+        let on_screen = asked.or_else(|| ui.details.front().map(|p| p.serial));
         if ui.bell.rings(on_screen) {
             self.come_forward(ctx);
         }
@@ -162,6 +177,14 @@ impl App {
         let Some(s) = self.session.as_ref() else { return };
         let lines = self.browser.broker.decide(login, &s.data);
         self.browser.picked = None;
+        self.store_browser_activity(lines);
+    }
+
+    /// The person's answer to the request for a card or their details on screen.
+    pub(super) fn details_decide(&mut self, choice: details::Choice) {
+        let Some(s) = self.session.as_ref() else { return };
+        let lines = self.browser.details.decide(choice, &s.data);
+        self.browser.details_window = DetailsWindow::default();
         self.store_browser_activity(lines);
     }
 

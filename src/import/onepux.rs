@@ -3,8 +3,8 @@
 
 use super::files::{Files, attach};
 use super::item::{
-    all_text, blank, dates, fill, joined, known_field, list, month_year, name, old_passwords, one_time, push, ssh_key,
-    text,
+    Address, address, all_text, blank, dates, fill, joined, known_field, list, month_year, name, old_passwords,
+    one_time, push, ssh_key, text,
 };
 use super::{Found, Group, LeftOut, Source, unreadable};
 use crate::vault::{Category, FieldKind, Item};
@@ -141,6 +141,17 @@ fn field(item: &mut Item, f: &Value, names: &HashMap<&str, &str>, left_out: &mut
         "monthYear" => {
             let n = v.as_i64().unwrap_or(0);
             (month_year(n % 100, n / 100).unwrap_or_default(), FieldKind::MonthYear)
+        }
+        "address" if v.is_object() && item.category == Category::Identity && id == "address" => {
+            let part = |key: &str| text(v, key).to_string();
+            let parts = Address {
+                street: part("street"),
+                postal_code: part("zip"),
+                city: part("city"),
+                province: part("state"),
+                country: part("country"),
+            };
+            return address(item, parts);
         }
         "address" if v.is_object() => {
             let town = [text(v, "zip"), text(v, "city")].join(" ").trim().to_string();

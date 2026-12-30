@@ -2,6 +2,7 @@
 
 use super::address::Address;
 use super::ceremony::{Asked, Ceremony, Made};
+use super::details::{Details, Given};
 use super::saving::{Keep, Typed, Wanted};
 use crate::hub::Service;
 use crate::hub::wire::Code;
@@ -50,6 +51,9 @@ pub struct Request {
     /// A password wanted for a new login, or in place of the one that a login has.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub create: Option<Wanted>,
+    /// Fields for a card or a person's details.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub details: Option<Details>,
 }
 
 /// One login the person can pick.
@@ -81,6 +85,9 @@ pub struct Response {
     pub logins: Vec<Login>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub passkey: Option<Made>,
+    /// Of a card and of a person.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub details: Vec<Given>,
 }
 
 /// A well-formed request.
@@ -91,6 +98,7 @@ pub struct Question {
     pub login: Option<String>,
     pub passkey: Option<Ceremony>,
     pub keep: Option<Keep>,
+    pub details: Option<Details>,
 }
 
 pub struct Browser;
@@ -123,6 +131,7 @@ impl Service for Browser {
             req.passkey.is_some(),
             req.save.is_some(),
             req.create.is_some(),
+            req.details.is_some(),
         ];
         let one = asks.into_iter().filter(|a| *a).count() == 1;
         let page = Address::page(&req.origin).filter(|_| req.v == VERSION && one && want.len() <= 3);
@@ -147,7 +156,8 @@ impl Service for Browser {
                     (None, Some(wanted)) => wanted.check().map(Keep::Wanted),
                     (None, None) => None,
                 };
-                if keep.is_none() && want.is_empty() && passkey.is_none() {
+                let details = req.details.and_then(Details::check);
+                if keep.is_none() && want.is_empty() && passkey.is_none() && details.is_none() {
                     return no(Code::BadRequest);
                 }
                 Ok(Question {
@@ -156,6 +166,7 @@ impl Service for Browser {
                     login: req.login,
                     passkey,
                     keep,
+                    details,
                 })
             }
         }
@@ -179,6 +190,7 @@ fn is_command_processor(path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::browser::details::{Detail, Part};
 
     fn ask(origin: &str, want: &str) -> Result<Question, Box<Response>> {
         let text = format!(r#"{{"v":1,"origin":"{origin}","want":{want}}}"#);
@@ -210,6 +222,7 @@ mod tests {
             passkey: None,
             save: None,
             create: None,
+            details: None,
         };
         assert_eq!(Browser::check(request(), true, false).unwrap_err().code, "locked");
         assert_eq!(Browser::check(request(), false, true).unwrap_err().code, "disabled");
@@ -280,6 +293,28 @@ mod tests {
         let all = r#"{"username":" anna ","change":true,"current":true,"max":16}"#;
         assert_eq!(ask(all).unwrap(), wanted("anna", true, Some(16)));
         assert_eq!(ask(r#"{"max":4}"#).unwrap_err().code, "bad_request");
+    }
+
+    #[test]
+    fn details_come_alone_and_name_what_the_page_has() {
+        let ask = |details: &str, more: &str, unlocked| {
+            let text = format!(r#"{{"v":1,"origin":"https://a.example","details":{details}{more}}}"#);
+            Browser::check(serde_json::from_str(&text).unwrap(), true, unlocked)
+        };
+        let card = r#"{"kinds":["code","number","code"],"part":"billing"}"#;
+        let details = ask(card, "", true).unwrap().details.unwrap();
+        assert_eq!(details.kinds, [Detail::Number, Detail::Code]);
+        assert_eq!((details.part, details.framed), (Some(Part::Billing), false));
+        assert_eq!(ask(card, "", false).unwrap_err().code, "locked");
+        assert_eq!(ask(r#"{"kinds":[]}"#, "", true).unwrap_err().code, "bad_request");
+        for more in [
+            r#","want":["password"]"#,
+            r#","create":{}"#,
+            r#","passkey":{"kind":"ready"}"#,
+        ] {
+            assert_eq!(ask(card, more, true).unwrap_err().code, "bad_request", "{more}");
+        }
+        assert!(serde_json::from_str::<Details>(r#"{"kinds":["pin"]}"#).is_err());
     }
 
     #[test]

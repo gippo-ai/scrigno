@@ -59,6 +59,62 @@ pub(super) fn fill(item: &mut Item, field: Known, value: String) {
     }
 }
 
+/// Where a person lives, in parts.
+pub(super) struct Address {
+    pub street: String,
+    pub postal_code: String,
+    pub city: String,
+    pub province: String,
+    pub country: String,
+}
+
+/// The fields of an identity that hold an address, the street first.
+const PARTS: [Known; 5] = [
+    known::ADDRESS,
+    known::POSTAL_CODE,
+    known::CITY,
+    known::PROVINCE,
+    known::COUNTRY,
+];
+
+/// Keep an address of an identity in its parts. A second one becomes a field of its own, in one line.
+pub(super) fn address(item: &mut Item, address: Address) {
+    let parts = [
+        address.street, address.postal_code, address.city, address.province, address.country,
+    ];
+    if PARTS.iter().any(|k| item.field(*k).is_some()) {
+        let line = joined(parts.into_iter());
+        return push(item, known::ADDRESS.label(), line, FieldKind::Text);
+    }
+    for (known, part) in PARTS.into_iter().zip(parts) {
+        if !part.trim().is_empty() {
+            fill(item, known, part);
+        }
+    }
+}
+
+/// The identity as earlier versions made it out of the same file: with the address in one line, in each of the ways they
+/// wrote it. Nothing for an item without an address in parts.
+pub(super) fn in_one_line(item: &Item) -> Vec<Item> {
+    let part = |k: Known| item.field(k).unwrap_or_default();
+    let [street, postal_code, city, province, country] = PARTS.map(part);
+    if item.category != Category::Identity || [&postal_code, &city, &province, &country].iter().all(|p| p.is_empty()) {
+        return vec![];
+    }
+    let town = format!("{postal_code} {city}").trim().to_string();
+    let lines = [
+        joined([&street, &postal_code, &city, &province, &country].into_iter().cloned()),
+        joined([&street, &town, &province, &country].into_iter().cloned()),
+    ];
+    let with = |line: String| {
+        let mut old = item.clone();
+        old.fields.retain(|f| !PARTS.iter().any(|k| k.matches(&f.label)));
+        push(&mut old, known::ADDRESS.label(), line, FieldKind::Text);
+        old
+    };
+    lines.into_iter().map(with).collect()
+}
+
 /// Keep a one-time code: the first that can be read is the item's own, any other a hidden field.
 pub(super) fn one_time(item: &mut Item, label: &str, secret: &str) {
     if item.otp.is_empty() && Totp::parse(secret).is_some() {

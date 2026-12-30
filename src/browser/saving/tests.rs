@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::browser::protocol::Question;
+use crate::vault::Category;
 use std::sync::mpsc::Receiver;
 
 const PAGE: &str = "https://www.example.com";
@@ -44,6 +45,7 @@ fn keep_on(page: &str, keep: Keep) -> Asked {
         login: None,
         passkey: None,
         keep: Some(keep),
+        details: None,
     };
     Incoming::for_test(question, peer)
 }

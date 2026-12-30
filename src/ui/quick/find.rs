@@ -2,6 +2,7 @@
 
 use crate::totp::Totp;
 use crate::vault::{Category, Item, Known, known};
+use crate::watchtower::parse_month_year;
 use zeroize::Zeroizing;
 
 /// The most items listed: past these, typing one more letter is quicker.
@@ -15,13 +16,15 @@ type Order = (u8, bool, i64, String);
 pub(super) enum What {
     /// The one thing the item is there for: a password, a card's number, a public key.
     Main,
-    Username,
-    Code,
+    /// The username, or when a card expires.
+    Second,
+    /// The one-time code, or a card's security code.
+    Third,
 }
 
 /// The items in use that have every word of `query`, those it describes best first. With no words: favourites, then the ones
-/// changed last.
-pub(super) fn found<'a>(items: &'a [Item], query: &str) -> Vec<&'a Item> {
+/// changed last, and before them all `recent`, the item something was just copied from.
+pub(super) fn found<'a>(items: &'a [Item], query: &str, recent: Option<&str>) -> Vec<&'a Item> {
     let query = query.trim().to_lowercase();
     let words: Vec<&str> = query.split_whitespace().collect();
     let mut found: Vec<(Order, &Item)> = items
@@ -30,7 +33,7 @@ pub(super) fn found<'a>(items: &'a [Item], query: &str) -> Vec<&'a Item> {
         .filter_map(|i| {
             let title = i.title.to_lowercase();
             let (closeness, changed) = if words.is_empty() {
-                (0, -i.updated)
+                (u8::from(recent != Some(i.id.as_str())), -i.updated)
             } else {
                 (closeness(i, &title, &query, &words)?, 0)
             };
@@ -72,8 +75,12 @@ pub(super) fn name(item: &Item, what: What) -> Option<&'static str> {
             Category::ApiCredential => has(known::CREDENTIAL).then_some(t!("credential", "credenziale")),
             _ => None,
         },
-        What::Username => (!item.username.is_empty()).then_some(t!("username", "nome utente")),
-        What::Code => (!item.otp.is_empty()).then_some(t!("one-time code", "codice monouso")),
+        What::Second if item.category == Category::CreditCard => expiry(item).map(|_| t!("expiry", "scadenza")),
+        What::Third if item.category == Category::CreditCard => {
+            has(known::SECURITY_CODE).then_some(t!("security code", "codice di sicurezza"))
+        }
+        What::Second => (!item.username.is_empty()).then_some(t!("username", "nome utente")),
+        What::Third => (!item.otp.is_empty()).then_some(t!("one-time code", "codice monouso")),
     }
 }
 
@@ -87,10 +94,18 @@ pub(super) fn value(item: &Item, what: What) -> Option<Zeroizing<String>> {
             Category::CreditCard => item.field(known::NUMBER)?,
             _ => item.field(known::CREDENTIAL)?,
         },
-        What::Username => item.username.clone(),
-        What::Code => Totp::parse(&item.otp)?.now().0,
+        What::Second if item.category == Category::CreditCard => expiry(item)?,
+        What::Third if item.category == Category::CreditCard => item.field(known::SECURITY_CODE)?,
+        What::Second => item.username.clone(),
+        What::Third => Totp::parse(&item.otp)?.now().0,
     };
     Some(Zeroizing::new(value))
+}
+
+/// When a card expires, the way it is written on it and most pages want it: `MM/YY`.
+fn expiry(card: &Item) -> Option<String> {
+    let (year, month) = parse_month_year(&card.field(known::EXPIRY)?)?;
+    Some(format!("{month:02}/{:02}", year % 100))
 }
 
 #[cfg(test)]
@@ -107,7 +122,7 @@ mod tests {
     }
 
     fn titles(items: &[Item], query: &str) -> Vec<String> {
-        found(items, query).iter().map(|i| i.title.clone()).collect()
+        found(items, query, None).iter().map(|i| i.title.clone()).collect()
     }
 
     #[test]
@@ -132,6 +147,14 @@ mod tests {
     }
 
     #[test]
+    fn what_was_just_used_comes_first_until_something_is_typed() {
+        let mut items = [login("Card", ""), login("Loved", "")];
+        items[1].favorite = true;
+        let first = |query| found(&items, query, Some(&items[0].id))[0].title.clone();
+        assert_eq!((first(""), first("lo")), ("Card".to_string(), "Loved".to_string()));
+    }
+
+    #[test]
     fn what_is_archived_or_deleted_is_not_found() {
         let mut items = [login("Bank", ""), login("Bank old", ""), login("Bank gone", "")];
         items[1].archived = true;
@@ -150,20 +173,27 @@ mod tests {
     fn each_kind_of_item_gives_what_it_is_for() {
         let given = |i: &Item, what| value(i, what).map(|v| v.to_string());
         let mut l = login("Shop", "anna");
-        assert_eq!((given(&l, What::Main), given(&l, What::Code)), (None, None));
+        assert_eq!((given(&l, What::Main), given(&l, What::Third)), (None, None));
         l.password = "pw".into();
         l.otp = "JBSWY3DPEHPK3PXP".into();
         assert_eq!(given(&l, What::Main).as_deref(), Some("pw"));
-        assert_eq!(given(&l, What::Username).as_deref(), Some("anna"));
-        assert_eq!(given(&l, What::Code).unwrap().len(), 6);
+        assert_eq!(given(&l, What::Second).as_deref(), Some("anna"));
+        assert_eq!(given(&l, What::Third).unwrap().len(), 6);
         l.otp = "not a secret!".into();
-        assert_eq!(given(&l, What::Code), None);
+        assert_eq!(given(&l, What::Third), None);
 
         let mut card = Item::new(Category::CreditCard, "v");
         assert_eq!(name(&card, What::Main), None, "no number yet");
         let number = card.fields.iter_mut().find(|f| f.label == known::NUMBER.en).unwrap();
         number.value = "4111 1111 1111 1111".into();
         assert_eq!(given(&card, What::Main).as_deref(), Some("4111 1111 1111 1111"));
+
+        assert_eq!((name(&card, What::Second), name(&card, What::Third)), (None, None));
+        for (known, text) in [(known::EXPIRY, "8/2030"), (known::SECURITY_CODE, "123")] {
+            card.fields.iter_mut().find(|f| f.label == known.en).unwrap().value = text.into();
+        }
+        assert_eq!(given(&card, What::Second).as_deref(), Some("08/30"));
+        assert_eq!(given(&card, What::Third).as_deref(), Some("123"));
 
         let mut key = Item::new(Category::SshKey, "v");
         let mut ssh = SshData::default();
@@ -181,9 +211,9 @@ mod tests {
         #[test]
         fn any_words_are_searched_for(query in "\\PC{0,20}", title in "\\PC{0,20}") {
             let items = [login(&title, "anna")];
-            let all = found(&items, &query);
+            let all = found(&items, &query, None);
             prop_assert!(all.len() <= 1);
-            prop_assert_eq!(found(&items, &title).len(), 1, "an item is found by its own title");
+            prop_assert_eq!(found(&items, &title, None).len(), 1, "an item is found by its own title");
         }
     }
 }

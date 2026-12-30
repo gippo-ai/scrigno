@@ -76,6 +76,7 @@ impl App {
             login: None,
             passkey: None,
             keep: None,
+            details: None,
         };
         let request = crate::hub::Incoming::detached(question, sample_browser());
         let _ = self.browser.broker.intake(vec![request], data);
@@ -116,6 +117,7 @@ impl App {
             login: None,
             passkey: Some(ceremony),
             keep: None,
+            details: None,
         };
         let request = crate::hub::Incoming::detached(question, sample_browser());
         let _ = self.browser.passkeys.intake(vec![request], data);
@@ -159,12 +161,60 @@ impl App {
             login: None,
             passkey: None,
             keep: Some(keep),
+            details: None,
         };
         if let Some(item) = data.items.iter_mut().find(|i| make && i.category == Category::Login) {
             item.password_history = vec![(crate::time::now() - 120, "earlier".into())];
         }
         let request = crate::hub::Incoming::detached(question, sample_browser());
         let _ = self.browser.saving.intake(vec![request], data);
+    }
+
+    /// Queue a shop's request for a card and an address (`--view details`), or for the address alone where the card is in a
+    /// frame (`--view details-framed`).
+    fn show_details_request(&mut self, data: &mut crate::vault::VaultData, framed: bool) {
+        use crate::browser::address::Address;
+        use crate::browser::details::{Detail, Details, Part};
+        use crate::browser::protocol::Question;
+        use crate::vault::known;
+        let Some(page) = Address::saved("https://shop.example.com") else {
+            return;
+        };
+        if let Some(mut old) = data.items.iter().find(|i| i.category == Category::CreditCard).cloned() {
+            old.id = "old".into();
+            old.title = "Mastercard".into();
+            for (known, value) in [(known::NUMBER, "5555 5555 5555 9876"), (known::EXPIRY, "03/2024")] {
+                if let Some(f) = old.fields.iter_mut().find(|f| known.matches(&f.label)) {
+                    f.value = value.into();
+                }
+            }
+            old.updated -= 1;
+            data.items.push(old);
+        }
+        let card = [Detail::Number, Detail::Expiry, Detail::Code];
+        let person = [
+            Detail::Full,
+            Detail::Email,
+            Detail::Street,
+            Detail::Postal,
+            Detail::City,
+            Detail::Province,
+        ];
+        let details = Details {
+            kinds: card.into_iter().filter(|_| !framed).chain(person).collect(),
+            part: framed.then_some(Part::Shipping),
+            framed,
+        };
+        let question = Question {
+            page,
+            want: vec![],
+            login: None,
+            passkey: None,
+            keep: None,
+            details: Some(details),
+        };
+        let request = crate::hub::Incoming::detached(question, sample_browser());
+        let _ = self.browser.details.intake(vec![request], data);
     }
 
     /// Sets the window up to show one view of the sample vault in one theme, then close (`--screenshot`).
@@ -257,6 +307,8 @@ impl App {
             "save-update" => self.show_save_request(&mut data, true, false),
             "make" => self.show_save_request(&mut data, false, true),
             "make-update" => self.show_save_request(&mut data, true, true),
+            "details" => self.show_details_request(&mut data, false),
+            "details-framed" => self.show_details_request(&mut data, true),
             "passkeys" => {
                 if let Some(i) = data.items.iter_mut().find(|i| i.category == Category::Login) {
                     i.passkeys = crate::demo::passkeys("example.com", &i.username);

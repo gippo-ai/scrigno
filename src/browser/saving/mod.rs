@@ -12,14 +12,14 @@
 //! - A password is made and chosen in the window. The page says only how long it may be.
 
 use super::address::Address;
-use super::broker::{COOLDOWN, Place, log};
+use super::broker::{COOLDOWN, Place, belongs, log};
 use super::passkeys::NOT_SAVED;
 use super::protocol::{Browser, Response};
 use crate::hub::wire::Code;
 use crate::hub::{Incoming, MAX_WAITING, PeerInfo};
 use crate::idle::Activity;
 use crate::textsafe;
-use crate::vault::{ActivityEntry, Category, Item, NewLogin, Session, VaultData, outcome};
+use crate::vault::{ActivityEntry, Item, NewLogin, Session, VaultData, outcome};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
@@ -210,14 +210,9 @@ fn title(page: &Address) -> &str {
 /// Where a login can go, and which of these to propose.
 fn targets(data: &VaultData, page: &Address, keep: &Keep) -> (Vec<Target>, Option<String>) {
     let short = |text: &str| textsafe::short(text, MAX_NAME);
-    let covers = |i: &&Item| {
-        i.category == Category::Login
-            && i.is_active()
-            && i.urls.iter().any(|u| Address::saved(u).is_some_and(|a| a.covers(page)))
-    };
     let username = keep.username();
     let of_this_name = |i: &Item| !username.is_empty() && i.username.trim().eq_ignore_ascii_case(username);
-    let mut logins: Vec<&Item> = data.items.iter().filter(covers).collect();
+    let mut logins: Vec<&Item> = data.items.iter().filter(|i| belongs(i, page)).collect();
     logins.sort_by_key(|i| !of_this_name(i));
     logins.truncate(MAX_LOGINS);
     // a page that asks for a password alone does not say whose it is: the only login there is, or nobody can tell

@@ -198,10 +198,17 @@ fn item(item: &Item, data: &VaultData, folders: &[(String, String)]) -> (Value, 
             });
         }
         Kind::Identity => {
+            // a program may take only a code here
+            let country = item.field(known::COUNTRY).filter(|c| is_country_code(c));
+            let country = country.and_then(|_| place(known::COUNTRY));
             out["identity"] = json!({
                 "firstName": place(known::FIRST_NAME),
                 "lastName": place(known::LAST_NAME),
                 "address1": place(known::ADDRESS),
+                "city": place(known::CITY),
+                "state": place(known::PROVINCE),
+                "postalCode": place(known::POSTAL_CODE),
+                "country": country,
                 "email": place(known::EMAIL),
                 "phone": place(known::PHONE),
             });
@@ -244,6 +251,11 @@ fn some(text: &str) -> Option<&str> {
 /// A program that reads the file may refuse all of it over one date it cannot hold.
 fn moment(t: i64) -> String {
     to_iso(t.clamp(0, now()))
+}
+
+/// Two letters, as in ISO 3166-1.
+fn is_country_code(text: &str) -> bool {
+    text.len() == 2 && text.bytes().all(|b| b.is_ascii_alphabetic())
 }
 
 /// `04/2028` as the month and the year alone, unless something of what was written would be lost.

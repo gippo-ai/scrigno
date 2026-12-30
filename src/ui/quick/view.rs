@@ -44,7 +44,7 @@ pub(super) fn show(ui: &mut egui::Ui, search: &mut Search, items: &[Item]) -> Op
     let what = enter(ui);
     let leave = ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
     field(ui, search);
-    let found = find::found(items, &search.query);
+    let found = find::found(items, &search.query, search.recent.as_deref());
     let last = found.len().saturating_sub(1);
     search.chosen = (search.chosen.min(last) + down).min(last).saturating_sub(up);
     let clicked = rows(ui, &found, search.chosen, &search.query);
@@ -71,8 +71,8 @@ pub(super) fn show(ui: &mut egui::Ui, search: &mut Search, items: &[Item]) -> Op
 fn enter(ui: &egui::Ui) -> Option<What> {
     ui.input_mut(|i| {
         [
-            (Modifiers::COMMAND, What::Username),
-            (Modifiers::ALT, What::Code),
+            (Modifiers::COMMAND, What::Second),
+            (Modifiers::ALT, What::Third),
             (Modifiers::NONE, What::Main),
         ]
         .into_iter()
@@ -182,8 +182,8 @@ fn keys(ui: &egui::Ui, item: Option<&Item>) {
     let main = find::name(item, What::Main).or(Some(t!("open in Scrigno", "apri in Scrigno")));
     for (key, name) in [
         ("↵", main),
-        ("⌘↵", find::name(item, What::Username)),
-        ("⌥↵", find::name(item, What::Code)),
+        ("⌘↵", find::name(item, What::Second)),
+        ("⌥↵", find::name(item, What::Third)),
     ] {
         let Some(name) = name else { continue };
         let key = ui
@@ -259,7 +259,7 @@ mod tests {
     }
 
     fn typed(query: &str) -> Search {
-        let mut search = Search::new();
+        let mut search = Search::new(None);
         search.query = query.into();
         search
     }
@@ -270,7 +270,7 @@ mod tests {
         let id = items[0].id.clone();
         let with = |held| press(&mut typed("git"), &items, &[(held, Key::Enter)]);
         assert_eq!(with(Modifiers::NONE), Some(Decision::Copy(id.clone(), What::Main)));
-        assert_eq!(with(Modifiers::COMMAND), Some(Decision::Copy(id, What::Username)));
+        assert_eq!(with(Modifiers::COMMAND), Some(Decision::Copy(id, What::Second)));
         assert_eq!(with(Modifiers::ALT), None, "no code: nothing is copied in its place");
     }
 

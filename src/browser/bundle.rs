@@ -16,6 +16,7 @@ const FILES: &[(&str, &[u8])] = &files!(
     "manifest.json",
     "worker.js",
     "page.js",
+    "details.js",
     "passkeys.js",
     "popup.html",
     "popup.css",

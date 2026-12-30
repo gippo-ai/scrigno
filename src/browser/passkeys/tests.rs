@@ -33,6 +33,7 @@ fn ask(page: &str, verify: bool, kind: Kind) -> Asked {
             kind,
         }),
         keep: None,
+        details: None,
     };
     Incoming::for_test(question, peer)
 }

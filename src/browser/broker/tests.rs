@@ -53,6 +53,7 @@ fn ask_as(who: PeerInfo, page: &str, want: &[Want], login: Option<&str>) -> Aske
         login: login.map(Into::into),
         passkey: None,
         keep: None,
+        details: None,
     };
     Incoming::for_test(question, who)
 }

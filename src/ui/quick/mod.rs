@@ -31,6 +31,8 @@ const SAY: Duration = Duration::from_millis(900);
 const HAND_OVER: Duration = Duration::from_millis(400);
 /// A search asked for while the vault was locked opens after it is unlocked, if that is soon.
 const UNLOCK: Duration = Duration::from_secs(120);
+/// For this long the item last used comes first: a card is copied three times in a row.
+const RECENT: Duration = Duration::from_secs(120);
 
 /// The choice of this computer: whether there is a shortcut, and which.
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
@@ -62,6 +64,8 @@ impl Choice {
 /// The window, from when it opens to when it is gone.
 pub(super) struct Search {
     query: String,
+    /// The item something was just copied from.
+    recent: Option<String>,
     chosen: usize,
     /// It has had the keyboard: losing it now means the person went elsewhere.
     was_in_front: bool,
@@ -85,9 +89,10 @@ struct Over {
 }
 
 impl Search {
-    pub(super) fn new() -> Search {
+    pub(super) fn new(recent: Option<String>) -> Search {
         Search {
             query: String::new(),
+            recent,
             chosen: 0,
             was_in_front: false,
             set_up: false,
@@ -132,6 +137,8 @@ pub(super) struct Quick {
     pressed: Arc<AtomicBool>,
     open: Option<Search>,
     after_unlock: Option<Activity>,
+    /// The item last copied from, and when.
+    used: Option<(String, Activity)>,
 }
 
 impl Quick {
@@ -145,6 +152,7 @@ impl Quick {
             pressed: Arc::default(),
             open: None,
             after_unlock: None,
+            used: None,
         }
     }
 
@@ -174,6 +182,11 @@ impl Quick {
         }
     }
 
+    fn recent(&self) -> Option<String> {
+        let (id, when) = self.used.as_ref()?;
+        (when.elapsed() <= RECENT).then(|| id.clone())
+    }
+
     /// Whether the front of the screen is still needed.
     pub(super) fn holds_the_front(&self) -> bool {
         self.after_unlock.is_some() || self.open.as_ref().is_some_and(|s| s.over.is_none())
@@ -183,6 +196,7 @@ impl Quick {
     pub(super) fn lock(&mut self) {
         self.open = None;
         self.after_unlock = None;
+        self.used = None;
     }
 }
 
@@ -196,7 +210,7 @@ impl App {
             if self.session.is_some() && self.screen == Screen::Main {
                 self.quick.after_unlock = None;
                 if self.can_search_now() {
-                    self.quick.open = Some(Search::new());
+                    self.quick.open = Some(Search::new(self.quick.recent()));
                 }
             } else if asked.elapsed() > UNLOCK {
                 self.quick.after_unlock = None;
@@ -211,6 +225,7 @@ impl App {
     }
 
     fn quick_pressed(&mut self, ctx: &egui::Context) {
+        let recent = self.quick.recent();
         if let Some(open) = &mut self.quick.open {
             if open.over.is_none() {
                 open.finish(None);
@@ -220,13 +235,13 @@ impl App {
             } else {
                 // the last one is still saying what it copied
                 self.foreground.take();
-                *open = Search::new();
+                *open = Search::new(recent);
             }
             return;
         }
         if self.session.is_some() && self.can_search_now() {
             self.foreground.take();
-            self.quick.open = Some(Search::new());
+            self.quick.open = Some(Search::new(self.quick.recent()));
             return;
         }
         // to unlock, to accept an older vault, to answer a request: that is in the main window
@@ -320,6 +335,9 @@ impl App {
         match value {
             Some((name, value)) => {
                 let copied = self.copy(ctx, &value, name);
+                if copied {
+                    self.quick.used = Some((id.to_owned(), Activity::now()));
+                }
                 let text = self.toast.as_ref().map(|(said, _)| said.clone()).unwrap_or_default();
                 Said { copied, text }
             }
@@ -356,7 +374,7 @@ impl App {
     }
 
     pub(super) fn show_quick_picture(&mut self, query: &str) {
-        let mut search = Search::new();
+        let mut search = Search::new(None);
         search.query = query.into();
         self.quick.open = Some(search);
     }
@@ -409,7 +427,7 @@ mod tests {
 
     #[test]
     fn the_window_waits_for_the_other_program_before_it_closes() {
-        let mut search = Search::new();
+        let mut search = Search::new(None);
         assert!(!search.gone(true) && !search.gone(false), "still in use");
         search.query = "bank".into();
         search.finish(None);

@@ -125,6 +125,11 @@ pub fn parse_month_year(s: &str) -> Option<(i32, u32)> {
     }
 }
 
+/// Whether the last month of a card has passed. What is not a month and a year is not over.
+pub fn is_over(expiry: &str) -> bool {
+    parse_month_year(expiry).is_some_and(|last| last < current_year_month())
+}
+
 fn current_year_month() -> (i32, u32) {
     // days since epoch -> civil date (Howard Hinnant's algorithm)
     let days = crate::time::now().div_euclid(86400);

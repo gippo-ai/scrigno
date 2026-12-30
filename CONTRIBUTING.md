@@ -78,7 +78,7 @@ To look at the window without a vault, render it from sample data:
 
 ```sh
 cargo run -- --screenshot docs/screenshot.png --view home
-# options: --view home|item|login|issue|security|ssh|key|settings|edit|generator|new|menu|approval|browser|browsers|passkey|passkey-new|passkeys|save|save-update|make|make-update|files|file-first|quick|shortcut|import|merge|lock|newer|create, --dark,
+# options: --view home|item|login|issue|security|ssh|key|settings|edit|generator|new|menu|approval|browser|browsers|passkey|passkey-new|passkeys|save|save-update|make|make-update|details|details-framed|files|file-first|quick|shortcut|import|merge|lock|newer|create, --dark,
 #          --size 960x600, --lang it (this run only; the saved choice is untouched)
 #          --ppp 1 (draw at 1x, as on a 1080p monitor, whatever screen the window opens on)
 # use SCRIGNO_HOME=<empty dir> for lock and create, which read the data directory
@@ -114,7 +114,7 @@ src/
 ├── export/        everything in the vault as one file for other password managers (Bitwarden JSON)
 ├── cli/           command line: references, rules (broker), commands (client), MCP server (mcp)
 ├── passkey/       passkeys (WebAuthn): which site a page may name, the authenticator's bytes and signatures
-├── browser/       logins and passkeys for the browser extension: addresses, rules, local program (host), connection
+├── browser/       logins, cards, identities and passkeys for the browser extension: addresses, rules, local program (host), connection
 ├── hub/           listening thread, queue and messages shared by the command line and the browser
 ├── ipc/           local transport of the agent, the command line and the browser: Unix socket, or named pipe on Windows
 ├── peer/          who is on the other end of a local connection
