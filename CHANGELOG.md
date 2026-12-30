@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.22.0](https://github.com/gippo-ai/scrigno/compare/v0.21.0...v0.22.0) (2026-12-30)
+
+### Features
+
+* **browser:** fill in cards and identities ([4732976](https://github.com/gippo-ai/scrigno/commit/4732976d85cf826694e6296b0eb1e9f7e4d68c2e))
+
+### Bug Fixes
+
+* **deps:** update zbus and zvariant for two advisories ([e5a24e2](https://github.com/gippo-ai/scrigno/commit/e5a24e2b341a4026a31fcc50bd40c7049663b22f))
+
 ## [0.21.0](https://github.com/gippo-ai/scrigno/compare/v0.20.0...v0.21.0) (2026-12-29)
 
 ### Features
