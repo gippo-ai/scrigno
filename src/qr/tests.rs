@@ -153,6 +153,16 @@ fn a_picture_the_reader_stops_at_has_no_code() {
     assert_eq!(from_rgba(picture.width, picture.height, &rgba), Err(Problem::NoCode));
 }
 
+/// Found by the fuzzer: corners that sent the reader searching far outside the picture. It took half a second where a
+/// picture of this size takes a few thousandths; the limit leaves room for a slow computer.
+#[test]
+fn a_search_does_not_leave_the_picture() {
+    let picture = squares(include_bytes!("../../fuzz/seeds/qr_squares/slow-to-search")).unwrap();
+    let start = std::time::Instant::now();
+    assert_eq!(picture.codes(false), []);
+    assert!(start.elapsed().as_millis() < 250, "{:?}", start.elapsed());
+}
+
 mod hostile_input {
     use super::*;
     use proptest::prelude::*;
