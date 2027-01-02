@@ -163,7 +163,14 @@ mod tests {
         assert!(text.contains(r#""content":"AAH+/w==""#), "{text}");
         assert_eq!(serde_json::from_str::<Attachment>(&text).unwrap(), a);
         assert!(serde_json::from_str::<Content>(r#""not base64!""#).is_err());
-        assert!(!format!("{a:?}").contains("254"), "a log never has the contents");
+        // not looked for in the whole: the identifier is random and has digits of its own
+        let content = &a.content;
+        assert_eq!(
+            format!("{content:?}"),
+            "Content(4 bytes)",
+            "a log never has the contents"
+        );
+        assert!(format!("{a:?}").contains("content: Content(4 bytes)"));
     }
 
     #[test]
