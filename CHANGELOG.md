@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.23.0](https://github.com/gippo-ai/scrigno/compare/v0.22.1...v0.23.0) (2027-01-02)
+
+### Features
+
+* **import:** read KeePass and KeePassXC databases ([db0a387](https://github.com/gippo-ai/scrigno/commit/db0a38740460abc3626b7427dec919110ccc57ef))
+
 ## [0.22.1](https://github.com/gippo-ai/scrigno/compare/v0.22.0...v0.22.1) (2027-01-02)
 
 ### Bug Fixes
