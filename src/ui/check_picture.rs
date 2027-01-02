@@ -354,6 +354,11 @@ impl App {
                 self.settings_tab = crate::ui::state::SettingsTab::Data;
                 self.show_import();
             }
+            "import-locked" => {
+                self.nav = Nav::Settings;
+                self.settings_tab = crate::ui::state::SettingsTab::Data;
+                self.import.show_locked();
+            }
             "merge" => {
                 self.nav = Nav::Settings;
                 self.settings_tab = crate::ui::state::SettingsTab::Data;

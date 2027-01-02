@@ -1,7 +1,7 @@
 //! The "import" and "export" cards of the settings.
 
 use super::{setting_row, settings_card};
-use crate::import::Found;
+use crate::import::{Found, Source};
 use crate::ui::import::{Format, ImportUi, Step, contents};
 use crate::ui::secret::SecretUi;
 use crate::ui::theme::{danger, good, ink, muted, semibold, warn};
@@ -35,16 +35,24 @@ pub(super) fn import_cards(
         ),
         |ui| {
             ui.label(small(t!(
-                "Reads the file exported by 1Password (1PUX) or Bitwarden (JSON or ZIP, not encrypted), or a CSV file such as those \
-                 of Apple Passwords, browsers and other managers. You see what is in it before anything is added.",
-                "Legge il file esportato da 1Password (1PUX) o Bitwarden (JSON o ZIP non cifrati), oppure un file CSV come quelli di \
-                 Password di Apple, dei browser e di altri gestori. Vedi cosa contiene prima che venga aggiunto qualcosa."
+                "Reads the file exported by 1Password (1PUX) or Bitwarden (JSON or ZIP, not encrypted), a KeePass or KeePassXC \
+                 database (.kdbx), or a CSV file such as those of Apple Passwords, browsers and other managers. You see what is in \
+                 it before anything is added.",
+                "Legge il file esportato da 1Password (1PUX) o Bitwarden (JSON o ZIP non cifrati), un archivio di KeePass o \
+                 KeePassXC (.kdbx), oppure un file CSV come quelli di Password di Apple, dei browser e di altri gestori. Vedi cosa \
+                 contiene prima che venga aggiunto qualcosa."
             )));
             let dropped = ui.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf()));
             if let Some(path) = dropped {
-                state.path = path.display().to_string();
-                step = Some(Step::Read);
+                let named = |end: &str| path.extension().is_some_and(|e| e.eq_ignore_ascii_case(end));
+                if state.locked.is_some() && (named("key") || named("keyx")) {
+                    state.key_file = path.display().to_string();
+                } else {
+                    state.path = path.display().to_string();
+                    step = Some(Step::Read);
+                }
             }
+            state.poll();
             ui.horizontal(|ui| {
                 let hint = t!(
                     "path of the file, or drop it here",
@@ -56,7 +64,7 @@ pub(super) fn import_cards(
                 let typed = ui.add(edit);
                 if typed.changed() {
                     // what was read is of another file
-                    state.found = None;
+                    state.forget();
                 }
                 let enter = typed.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 let ready = !state.path.trim().is_empty();
@@ -65,6 +73,9 @@ pub(super) fn import_cards(
                     step = Some(Step::Read);
                 }
             });
+            if state.locked.is_some() {
+                step = unlock(ui, state).or(step);
+            }
             if let Some(found) = &state.found {
                 summary(ui, found);
                 if found.passkeys() > 0 && !has_passkeys {
@@ -179,6 +190,49 @@ pub(super) fn import_cards(
     step
 }
 
+/// What a KeePass database asks for.
+fn unlock(ui: &mut egui::Ui, state: &mut ImportUi) -> Option<Step> {
+    let mut step = None;
+    ui.add_space(4.0);
+    ui.label(RichText::new(Source::KeePass.label()).family(semibold()).color(ink()));
+    let busy = state.opening.is_some();
+    ui.add_enabled_ui(!busy, |ui| {
+        let edit = egui::TextEdit::singleline(&mut state.password)
+            .hint_text(t!(
+                "password of the KeePass database",
+                "password dell'archivio di KeePass"
+            ))
+            .desired_width(320.0);
+        let typed = ui.secret_edit(edit.password(true));
+        let edit = egui::TextEdit::singleline(&mut state.key_file)
+            .hint_text(t!(
+                "path of the key file, if you use one",
+                "percorso del file chiave, se ne usi uno"
+            ))
+            .desired_width(320.0);
+        let file = ui.add(edit);
+        let enter = (typed.lost_focus() || file.lost_focus()) && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        ui.horizontal(|ui| {
+            if primary_button(ui, t!("Open", "Apri")).clicked() || enter {
+                step = Some(Step::Open);
+            }
+            if ui.button(t!("Cancel", "Annulla")).clicked() {
+                step = Some(Step::Cancel);
+            }
+        });
+    });
+    if busy {
+        ui.horizontal(|ui| {
+            ui.spinner();
+            ui.label(small(t!(
+                "Opening: the database decides how long it takes",
+                "Apertura in corso: quanto dura lo decide l'archivio"
+            )));
+        });
+    }
+    step
+}
+
 fn summary(ui: &mut egui::Ui, found: &Found) {
     ui.add_space(4.0);
     ui.label(RichText::new(found.source.label()).family(semibold()).color(ink()));
@@ -218,12 +272,24 @@ fn summary(ui: &mut egui::Ui, found: &Found) {
     lost(
         n,
         t!(
-            "1 SSH key is of a kind Scrigno cannot use: it is kept as a secure note",
-            "1 chiave SSH è di un tipo che Scrigno non può usare: viene conservata come nota sicura"
+            "1 SSH key is not one Scrigno can use: it is kept as it is, inside its item",
+            "1 chiave SSH non è tra quelle che Scrigno può usare: resta com'è, dentro il suo elemento"
         ),
         tf!(
-            "{n} SSH keys are of a kind Scrigno cannot use: they are kept as secure notes",
-            "{n} chiavi SSH sono di un tipo che Scrigno non può usare: vengono conservate come note sicure"
+            "{n} SSH keys are not ones Scrigno can use: they are kept as they are, inside their items",
+            "{n} chiavi SSH non sono tra quelle che Scrigno può usare: restano come sono, dentro i loro elementi"
+        ),
+    );
+    let n = left.binned;
+    lost(
+        n,
+        t!(
+            "1 item is in the recycle bin: it is not imported",
+            "1 elemento è nel cestino: non viene importato"
+        ),
+        tf!(
+            "{n} items are in the recycle bin: they are not imported",
+            "{n} elementi sono nel cestino: non vengono importati"
         ),
     );
 }

@@ -3821,6 +3821,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
+name = "salsa20"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2f874456e72520ff1375a06c588eaf074b0f01f9e9e1aada45bd9b7954a6e42c"
+dependencies = [
+ "cfg-if",
+ "cipher",
+]
+
+[[package]]
 name = "same-file"
 version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3845,11 +3855,14 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 name = "scrigno"
 version = "0.22.1"
 dependencies = [
+ "aes",
  "aes-gcm",
  "apple-native-keyring-store",
  "arboard",
  "argon2",
  "base64",
+ "cbc",
+ "chacha20",
  "data-encoding",
  "dirs",
  "eframe",
@@ -3872,8 +3885,10 @@ dependencies = [
  "qrcodegen",
  "rand",
  "resvg",
+ "roxmltree",
  "rqrr",
  "rsa",
+ "salsa20",
  "security-framework",
  "serde",
  "serde_json",

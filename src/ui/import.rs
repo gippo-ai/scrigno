@@ -1,17 +1,27 @@
 //! Importing from another password manager and exporting: what the window remembers of it, and the steps.
 
 use crate::export;
-use crate::import::{self, Added, Found};
+use crate::import::{self, Added, Found, Keys, Locked, Read};
 use crate::ui::App;
 use crate::ui::secret::SecretText;
 use crate::vault::{Category, VaultData, csv, write_private_bytes};
+use eframe::egui;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use zeroize::Zeroizing;
 
 #[derive(Default)]
 pub(super) struct ImportUi {
     /// The path typed, or that of a file dropped on the window.
     pub path: String,
+    /// A KeePass database, waiting for its password or its key file.
+    pub locked: Option<Arc<Locked>>,
+    pub password: SecretText,
+    /// The path of the key file, when there is one.
+    pub key_file: String,
+    /// The thread that is opening it. Dropped with the rest when the vault locks: what it finds then goes nowhere.
+    pub opening: Option<Receiver<Result<Found, String>>>,
     /// What was read, waiting for a yes. It holds secrets: it goes when the vault locks.
     pub found: Option<Found>,
     /// Put the items in vaults named as in the file.
@@ -41,10 +51,11 @@ pub(super) enum Format {
 impl ImportUi {
     /// Say what came of the import. The file is offered for deletion only once the vault with its items is on the disk:
     /// until then it may be the only copy.
-    fn finish(&mut self, added: Added, saved: bool) {
+    fn finish(&mut self, added: Added, saved: bool, plain: bool) {
         if saved {
             self.message = Some((true, outcome(added)));
-            self.leftover = Some(typed_path(&self.path));
+            // a KeePass database is encrypted, and the person's own archive rather than a file made for this
+            self.leftover = plain.then(|| typed_path(&self.path));
             self.path.clear();
         } else {
             self.message = Some((
@@ -57,12 +68,92 @@ impl ImportUi {
             ));
         }
     }
+
+    /// Forget what was read: another file was named, or the person changed their mind.
+    pub fn forget(&mut self) {
+        self.found = None;
+        self.locked = None;
+        self.opening = None;
+        self.password.clear();
+        self.key_file.clear();
+    }
+
+    /// The card with a database waiting for its key, for the check picture.
+    pub fn show_locked(&mut self) {
+        self.path = "~/Documents/Passwords.kdbx".into();
+        self.locked = Some(Arc::new(Locked::sample()));
+    }
+
+    fn show(&mut self, found: Result<Found, String>) {
+        match found {
+            Ok(found) => {
+                self.forget();
+                self.keep_vaults = found.groups.iter().any(|g| !g.name.is_empty());
+                self.found = Some(found);
+            }
+            Err(e) => self.message = Some((false, e)),
+        }
+    }
+
+    fn read(&mut self) {
+        self.leftover = None;
+        self.message = None;
+        self.forget();
+        match import::read(&typed_path(&self.path)) {
+            Ok(Read::Found(found)) => self.show(Ok(found)),
+            Ok(Read::Locked(locked)) => self.locked = Some(Arc::new(locked)),
+            Err(e) => self.show(Err(e)),
+        }
+    }
+
+    /// Open the KeePass database with what was typed, on a thread: the file decides how long it takes. `done` is called from there.
+    fn open(&mut self, done: impl FnOnce() + Send + 'static) {
+        let Some(locked) = self.locked.clone().filter(|_| self.opening.is_none()) else {
+            return;
+        };
+        self.message = None;
+        let key_file = match self.key_file.trim() {
+            "" => None,
+            path => match import::read_key_file(&typed_path(path)) {
+                Ok(key) => Some(key),
+                Err(e) => return self.message = Some((false, format!("{path}: {e}"))),
+            },
+        };
+        let keys = Keys {
+            password: self.password.to_zeroizing(),
+            key_file,
+        };
+        let (tx, rx) = channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(locked.open(&keys));
+            done();
+        });
+        self.opening = Some(rx);
+    }
+
+    /// Take what the thread found, if it is done.
+    pub fn poll(&mut self) {
+        let Some(rx) = &self.opening else { return };
+        let found = match rx.try_recv() {
+            Ok(found) => found,
+            Err(TryRecvError::Empty) => return,
+            // it stopped halfway
+            Err(TryRecvError::Disconnected) => Err(t!(
+                "This KeePass database cannot be read",
+                "Impossibile leggere questo archivio di KeePass"
+            )
+            .into()),
+        };
+        self.opening = None;
+        self.show(found);
+    }
 }
 
 /// What the person pressed on the card.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Step {
     Read,
+    Open,
     Add,
     Cancel,
     DeleteFile,
@@ -204,27 +295,19 @@ fn exported(data: &VaultData, format: Format) -> Result<(&'static str, Zeroizing
 }
 
 impl App {
-    pub(super) fn import_step(&mut self, step: Step) {
+    pub(super) fn import_step(&mut self, ctx: &egui::Context, step: Step) {
         let ui = &mut self.import;
         match step {
-            Step::Read => {
-                ui.leftover = None;
-                ui.message = None;
-                match import::read(&typed_path(&ui.path)) {
-                    Ok(found) => {
-                        ui.keep_vaults = found.groups.iter().any(|g| !g.name.is_empty());
-                        ui.found = Some(found);
-                    }
-                    Err(e) => {
-                        ui.found = None;
-                        ui.message = Some((false, e));
-                    }
-                }
+            Step::Read => ui.read(),
+            Step::Open => {
+                let ctx = ctx.clone();
+                ui.open(move || ctx.request_repaint());
             }
             Step::Add => {
                 let (Some(found), Some(s)) = (ui.found.take(), self.session.as_mut()) else {
                     return;
                 };
+                let plain = found.source.is_plain();
                 let into = match s.data.vaults.iter().find(|v| v.id == ui.into) {
                     Some(v) => v.id.clone(),
                     None => s.data.vaults[0].id.clone(),
@@ -232,9 +315,9 @@ impl App {
                 let added = import::add(&mut s.data, found, &into, ui.keep_vaults);
                 // even with nothing new: what is there already may be so only in memory, after a save that failed
                 let saved = self.save();
-                self.import.finish(added, saved);
+                self.import.finish(added, saved, plain);
             }
-            Step::Cancel => ui.found = None,
+            Step::Cancel => ui.forget(),
             Step::DeleteFile => {
                 if let Some(path) = ui.leftover.take() {
                     ui.message = Some(delete(&path));
@@ -370,10 +453,40 @@ mod tests {
             path: "/tmp/a.1pux".into(),
             ..Default::default()
         };
-        ui.finish(Added::default(), false);
+        ui.finish(Added::default(), false, true);
         assert_eq!((ui.leftover.clone(), ui.path.as_str()), (None, "/tmp/a.1pux"));
         assert!(ui.message.as_ref().is_some_and(|(ok, _)| !ok));
-        ui.finish(Added::default(), true);
+        ui.finish(Added::default(), true, true);
         assert_eq!(ui.leftover, Some(PathBuf::from("/tmp/a.1pux")));
+        ui.path = "/tmp/mine.kdbx".into();
+        ui.finish(Added::default(), true, false);
+        assert_eq!(ui.leftover, None, "a database is the person's own archive");
+    }
+
+    #[test]
+    fn a_keepass_database_waits_for_its_password_and_opens_on_a_thread() {
+        let mut ui = ImportUi {
+            path: format!(
+                "{}/src/import/keepass/testdata/keepassxc.kdbx",
+                env!("CARGO_MANIFEST_DIR")
+            ),
+            ..Default::default()
+        };
+        ui.read();
+        assert!(ui.locked.is_some() && ui.found.is_none());
+        let mut open = |password: &str| {
+            ui.password.set(password);
+            let (tx, rx) = channel();
+            ui.open(move || tx.send(()).unwrap());
+            rx.recv().unwrap();
+            ui.poll();
+            assert!(ui.opening.is_none());
+            (ui.locked.is_some(), ui.found.is_some(), ui.message.take())
+        };
+        let (locked, found, said) = open("wrong");
+        assert!(locked && !found, "another try");
+        assert!(said.is_some_and(|(ok, text)| !ok && text.starts_with("Wrong password")));
+        assert_eq!(open("correct horse"), (false, true, None));
+        assert!(ui.password.is_empty(), "not needed any more");
     }
 }

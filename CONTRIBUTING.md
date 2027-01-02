@@ -78,7 +78,7 @@ To look at the window without a vault, render it from sample data:
 
 ```sh
 cargo run -- --screenshot docs/screenshot.png --view home
-# options: --view home|item|login|issue|security|ssh|key|settings|edit|generator|new|menu|approval|browser|browsers|passkey|passkey-new|passkeys|save|save-update|make|make-update|details|details-framed|files|file-first|quick|shortcut|import|merge|lock|newer|create, --dark,
+# options: --view home|item|login|issue|security|ssh|key|settings|edit|generator|new|menu|approval|browser|browsers|passkey|passkey-new|passkeys|save|save-update|make|make-update|details|details-framed|files|file-first|quick|shortcut|import|import-locked|merge|lock|newer|create, --dark,
 #          --size 960x600, --lang it (this run only; the saved choice is untouched)
 #          --ppp 1 (draw at 1x, as on a 1080p monitor, whatever screen the window opens on)
 # use SCRIGNO_HOME=<empty dir> for lock and create, which read the data directory
@@ -110,7 +110,7 @@ src/
 ├── watchtower.rs  security review
 ├── generator/     password generation, strength meter, word lists
 ├── vault/         items, settings, storage, session, CSV, device key, rollback revision, backups, merging two copies
-├── import/        moving in from other password managers: 1PUX, Bitwarden JSON, CSV, with attached files
+├── import/        moving in from other password managers: 1PUX, Bitwarden JSON, KeePass databases, CSV, with attached files
 ├── export/        everything in the vault as one file for other password managers (Bitwarden JSON)
 ├── cli/           command line: references, rules (broker), commands (client), MCP server (mcp)
 ├── passkey/       passkeys (WebAuthn): which site a page may name, the authenticator's bytes and signatures

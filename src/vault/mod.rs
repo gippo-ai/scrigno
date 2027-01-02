@@ -19,7 +19,7 @@ mod settings;
 pub(crate) mod storage;
 mod template;
 
-pub use attachment::{Attachment, MAX_FILE, MAX_TOTAL, free_name};
+pub use attachment::{Attachment, MAX_FILE, MAX_TOTAL, free_name, safe_name};
 pub use changes::Removed;
 pub use data::{ACTIVITY_KEEP, ActivityEntry, RecoveryInfo, VaultData, VaultInfo, outcome};
 pub use device_key::{Location, device_key_hint};

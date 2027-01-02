@@ -405,7 +405,7 @@ impl App {
             self.save();
         }
         if let Some(step) = import_step {
-            self.import_step(step);
+            self.import_step(ui.ctx(), step);
         }
         if read_copy {
             self.read_copy();

@@ -85,7 +85,8 @@ The name is Italian for *casket*. The interface is in English, and in Italian to
 - **Recovery**: an Emergency Kit, Secret Key shares you can give to people you trust (Shamir's secret sharing, any
   *k* of *n*), and Secret Key rotation that retires old kits and shares.
 - **Backups, import and export**: verified copies of the sealed vault in a folder you choose, restorable on a new
-  machine; import from 1Password (1PUX), Bitwarden (JSON with its passkeys, or ZIP with the attached files) and CSV files;
+  machine; import from 1Password (1PUX), Bitwarden (JSON with its passkeys, or ZIP with the attached files), KeePass and KeePassXC (the
+  `.kdbx` file itself, without writing anything in plain text) and CSV files;
   export of everything as JSON that other managers read (a ZIP when there are attached files), or of the logins as CSV; OpenSSH and PKCS#8 key export.
 - **Two computers**: when two copies of the vault were both changed, Scrigno merges them, item by item, after showing what
   would happen. It reads a file; it does not send or fetch one.
@@ -265,9 +266,10 @@ refuse to open it.
 ## Move from another password manager
 
 1. Export from the other program. In 1Password: **File → Export**, format 1PUX. In Bitwarden: **Export vault**, format
-   `.json`, or `.zip` for the attached files too (not the encrypted one). Apple Passwords, browsers and most other managers export a CSV file.
+   `.json`, or `.zip` for the attached files too (not the encrypted one). With KeePass and KeePassXC there is nothing to export:
+   see [below](#from-keepass-or-keepassxc). Apple Passwords, browsers and most other managers export a CSV file.
 2. In **Settings → Data** drop the file on the window, or type its path, and read it. Scrigno shows what is in it.
-3. Add it. Vaults keep their names, Bitwarden's folders become tags, and an item that is already there is not added again.
+3. Add it. Vaults keep their names, folders become tags, and an item that is already there is not added again.
 4. Check that everything arrived, then delete the exported file: **it holds every secret in plain text**.
 
 1PUX and JSON bring everything Scrigno has a place for: logins, one-time codes, cards, identities, notes, SSH keys, custom
@@ -277,11 +279,29 @@ title: when two have the same one, the files go into a secure note with that tit
 left out, and the window says how many there are. If you imported before with a version that left files out, import again: each goes
 into the item that is already there. The first one changes the vault's format, as [above](#attach-a-file).
 
-**Passkeys come from Bitwarden's JSON only.** Those in 1Password's file are not imported: make new ones on their sites. Left out
+**Passkeys come from Bitwarden's JSON and from KeePassXC.** Those in 1Password's file are not imported: make new ones on their sites. Left out
 too, and counted, are those with a key other than ES256 and those that count their signatures: Scrigno keeps no count,
 and a site that remembers one would refuse them. If you imported from Bitwarden with a version that left passkeys out,
 import again: each goes into the login that is already there. An imported passkey also keeps working in Bitwarden, so try
 it in Scrigno before you delete it there. The first one changes the vault's format, as [above](#use-a-passkey).
+
+### From KeePass or KeePassXC
+
+Give Scrigno the `.kdbx` file you open in the other program, then type its password, the path of its key file, or both. Everything is
+decrypted in memory and nothing is written in plain text, so there is no file to delete afterwards.
+
+- **What comes over:** logins, with every address, the notes, the other fields (protected ones stay hidden), one-time codes, attached files and
+  old passwords. Folders and tags become tags (`Work/Servers`), a reference to another entry (`{REF:…}`) becomes the value it stands
+  for, and the notes of a folder become a secure note. A reference to a password in a title, a user name, an address or the notes
+  stays as it is written, so that the password is not shown there.
+- **From KeePassXC also** passkeys and SSH keys. A key stays attached to its login and becomes an item for the SSH agent too.
+- **Left out, and counted:** the recycle bin, files with no room, passkeys Scrigno could not sign in with.
+- **Left out without a word:** icons, colours, auto-type, what browser plug-ins keep there, and older versions of an entry except for its passwords.
+- **A one-time code Scrigno does not make** (Steam's, one that counts, one of ten digits) stays as a hidden field: keep using the other
+  program for it.
+
+Scrigno cannot open a `.kdb` file of KeePass 1 (save it as `.kdbx` first), a database encrypted with Twofish, or one that also needs a hardware key or
+the Windows account.
 
 ## Move to another password manager
 

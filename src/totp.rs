@@ -44,7 +44,8 @@ fn decode_b32(s: &str) -> Option<Vec<u8>> {
         .or_else(|| data_encoding::BASE32.decode(padded.as_bytes()).ok())
 }
 
-fn url_decode(s: &str) -> String {
+/// `s` with its `%` escapes and `+` read, as in a query.
+pub(crate) fn url_decode(s: &str) -> String {
     let b = s.as_bytes();
     let mut out = Vec::new();
     let mut i = 0;

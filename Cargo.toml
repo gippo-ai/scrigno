@@ -56,6 +56,14 @@ signature = "3"
 # their own could drift from the one aes-gcm uses, and the feature would then be on a crate nothing calls.
 # `crypto/seal.rs` fails to compile if the wiping is ever lost.
 aes-gcm = { version = "0.11", features = ["zeroize"] }
+# KeePass databases (`import/keepass/`), read and never written. `aes`, `chacha20` and `argon2` are here already for other uses;
+# the two others are of the same family
+aes = "0.9"
+cbc = { version = "0.2", default-features = false, features = ["block-padding"] }
+chacha20 = { version = "0.10", default-features = false, features = ["cipher"] }
+salsa20 = { version = "0.11", features = ["zeroize"] }
+# the contents of such a database; `resvg` brings it anyway
+roxmltree = "0.21"
 pbkdf2 = "0.13"
 hkdf = "0.13"
 hmac = "0.13"

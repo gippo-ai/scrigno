@@ -19,7 +19,7 @@ line and the browser run on their own threads (one listener, one per connection)
 | `src/lib.rs` | the module tree, the global allocator and `run`: applies hardening first, loads the interface language, parses `--screenshot` (with `--view`, `--dark`, `--size`, `--lang`), opens the window |
 | `src/hardening.rs` | best-effort process hardening: no core dumps and no debugger attach on Unix; on Windows an access list for the process and crash reports without the heap |
 | `src/crypto/` | Secret Key, key derivation (Argon2id; legacy PBKDF2 for format 1), AES-256-GCM sealing with associated data, and `random`: the one place random values come from (the operating system's generator) |
-| `src/import/` | reading what other password managers export (1PUX, Bitwarden JSON with its passkeys, CSV), with the files attached (`files`), and merging it into the vault |
+| `src/import/` | reading what other password managers export (1PUX, Bitwarden JSON with its passkeys, CSV), with the files attached (`files`), and KeePass databases as they are (`keepass`: the container, its key, what is inside); merging it all into the vault |
 | `src/export/` | everything in the vault as one JSON file in Bitwarden's format, passkeys included, or an archive with the attached files beside it; `import` reads it back |
 | `src/vault/` | items, settings, the decrypted `VaultData`, the on-disk envelope, `Session`, device key, rollback revision, backups and restore, merging two copies (`merge`, from the marks `changes` leaves at each save), CSV |
 | `src/generator/` | password generation, strength meter, word lists |
