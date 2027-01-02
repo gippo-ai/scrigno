@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.1](https://github.com/gippo-ai/scrigno/compare/v0.22.0...v0.22.1) (2027-01-02)
+
+### Bug Fixes
+
+* **deps:** update zbus for RUSTSEC-2026-0752 ([ea03e7b](https://github.com/gippo-ai/scrigno/commit/ea03e7b35a26f455ce3e697ebba7d5111f725673))
+* **totp:** stop the QR reader from searching outside a picture ([d9f4df8](https://github.com/gippo-ai/scrigno/commit/d9f4df898f59d4c89b2c35f0bb17a6e19a51d214))
+
 ## [0.22.0](https://github.com/gippo-ai/scrigno/compare/v0.21.0...v0.22.0) (2026-12-30)
 
 ### Features
